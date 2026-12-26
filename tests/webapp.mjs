@@ -1105,7 +1105,7 @@ try{
       const c=document.createElement('canvas');c.width=40;c.height=30;c.getContext('2d').fillRect(0,0,40,30);const blob=await new Promise(r=>c.toBlob(r,'image/png'));
       const w=await (await d.getFileHandle('Diner.png',{create:true})).createWritable();await w.write(blob);await w.close()})()`);
     await js(`document.querySelector('.tabs [data-t="f"]').click()`);await sleep(200);await js(`document.querySelector('.tv [data-tv="bible"]').click()`);await sleep(800);
-    const pm=await js(`(()=>{const v=document.querySelector('#ed .cm-content'),l=v.querySelector('.cm-line'),b=l.getBoundingClientRect();l.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:b.left+5,clientY:b.top+5}));return [...document.querySelectorAll('#ctx button')].map(x=>x.textContent)})()`);
+    await js(`(()=>{const v=document.querySelector('#ed .cm-content'),l=v.querySelector('.cm-line'),b=l.getBoundingClientRect();l.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:b.left+5,clientY:b.top+5}));})()`);
     await sleep(400);
     const sub=await js(`(()=>{const b=[...document.querySelectorAll('#ctx button')].find(x=>/^Insert picture here/.test(x.textContent));if(!b)return [];b.click();return [...document.querySelectorAll('#ctx button')].map(x=>x.textContent)})()`);
     ok(sub.includes('From a file…')&&sub.includes('From a file, kept in the Bible…')&&sub.includes('Diner.png'),'in a Bible, Insert picture offers a file (kept here or in the Bible) or the Bible\'s pictures ('+sub.join('|')+')');
