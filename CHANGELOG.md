@@ -8,6 +8,11 @@ Versions before 0.15.0 were assigned afterwards, by retracing the project's revi
 delivered. Dates are local (Pacific time). Separate from the app version, two file formats carry their own version numbers:
 the InText Pack (`intext.json`, format 1) and the binder (`.binder/binder.json`, format 1).
 
+## [Unreleased]
+
+### Added
+- In the Characters tab, clicking a character's name opens their Character Card beside the screenplay; a character without one gets a small menu offering Create and open Character Card. The names are tab stops, and Enter opens the card too.
+
 ## [0.47.1] - 2026-12-26
 
 ### Changed

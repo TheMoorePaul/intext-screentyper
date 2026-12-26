@@ -684,6 +684,26 @@ try{
     await js(`document.body.click()`);await sleep(200);
     await js(`document.querySelector('#cardpEd .cm-content').focus()`);await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await sleep(400);
     ok(await js(`document.getElementById('cardp').hidden`),'Escape closes the card');
+    const esc=async()=>{await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await sleep(300)};
+    const shut=async()=>{if(!(await js(`document.getElementById('cardp').hidden`))){await js(`document.querySelector('#cardpEd .cm-content').focus()`);await esc()}};
+    // The Characters tab: clicking a name opens that character's card (a name with no card yet offers to make one first)
+    await infobar('c');await sleep(300);
+    await js(`[...document.querySelectorAll('#list .ch .chh .rn')].find(b=>b.dataset.rn==='MAYA').click()`);
+    ok(await seen(`!document.getElementById('cardp').hidden&&document.getElementById('cardpT').title==='Maya'`),'clicking Maya in the Characters tab opens her Character Card beside the screenplay');
+    await shut();
+    // a character with no card yet (the Waitress's card taken away): a click offers to make it, and never makes it on its own
+    await js(`navigator.storage.getDirectory().then(d=>d.getDirectoryHandle('Pilot')).then(d=>d.getDirectoryHandle('Characters')).then(d=>d.removeEntry('Waitress.md'))`);
+    await js(`[...document.querySelectorAll('#list .ch .chh .rn')].find(b=>b.dataset.rn==='WAITRESS').click()`);await sleep(500);
+    ok(await js(`document.getElementById('cardp').hidden&&!document.getElementById('ctx').hidden&&[...document.querySelectorAll('#ctx button')].map(b=>b.textContent).join('|')==='Create and open Character Card'`)&&!(await fileIn('Characters','Waitress.md')),
+      'clicking a character with no card offers Create and open Character Card (nothing is made yet)');
+    await js(`[...document.querySelectorAll('#ctx button')].find(b=>b.textContent==='Create and open Character Card').click()`);
+    ok(await seen(`!document.getElementById('cardp').hidden&&document.getElementById('cardpT').title==='Waitress'`)&&!!(await fileIn('Characters','Waitress.md')),'and Create and open makes the card and shows it');
+    await shut();
+    await js(`(()=>{const n=document.querySelector('#list .ch .chh .rn[data-rn="MAYA"]');n.focus()})()`);
+    await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+    ok(await js(`(()=>{const n=document.querySelector('#list .ch .chh .rn');return n.tabIndex===0&&n.getAttribute('role')==='button'})()`)&&await seen(`!document.getElementById('cardp').hidden&&document.getElementById('cardpT').title==='Maya'`),
+      'the names are tab stops, and Enter on one opens its card');
+    await shut();
   }
   await js(`document.getElementById('sh').click()`);await sleep(300);
   // renaming a character (Find and replace from the Characters tab, Replace all) offers to rename their card too

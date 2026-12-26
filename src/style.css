@@ -829,6 +829,9 @@ body:not(.focus) #sc.has-notes{--pg:max(14px,min(24px,calc((100vw - 340px)/51)))
 
 /* Characters tab: right-click a name to find and replace it */
 .chh b.rn,.alts .rn.alt{cursor:context-menu}
+/* in a Binder a name opens its Character Card: a pointer, and an underline on hover (no lasting decoration: the list stays quiet) */
+.ch:not(.pick) .rn.cardable{cursor:pointer}
+@media (hover:hover){.ch:not(.pick) .rn.cardable:hover{text-decoration:underline;text-underline-offset:3px}}
 
 /* stats box: the PDF's own page count, when text sizes make it differ from the standard count */
 #stPdf{display:block;font-size:10px;color:var(--mute)}

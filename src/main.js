@@ -80,6 +80,8 @@ loadAl();
 function saveAl(){store(AKEY(),JSON.stringify(aliases))}
 // Follow alias links to the surviving name. The step limit guards against an accidental cycle.
 function canon(n){var k=0;while(aliases[n]&&k++<20)n=aliases[n];return n}
+// Character Cards live in a Binder: a screenplay outside one (or the browser's single screenplay) has none to open
+function cardsHere(){return !!(binder&&!loose&&!mdMode&&fileRel)}
 /* Speaking characters grouped by merged name, with the scene numbers they appear in */
 // Scene numbers are counted exactly as in the Scenes tab, so a chip always matches the scene it names.
 function analyze(){
@@ -148,8 +150,8 @@ function renderDrawer(){
       // Lead (automatic) and the writer's role, beside the name; the role chip opens the list of roles
       var tags=(c.name===lead?'<em class="lead" title="Speaks the most">Lead</em>':'')+(merging?'':'<button class="role'+(rl?' r-'+rl:' none')+'" data-role="'+esc(c.name)+'" aria-label="Role of '+esc(c.name)+': '+(rl?roleLabel(rl):'none')+'">'+(rl?roleLabel(rl):'+ Role')+'</button>');
       // right-click the name (or a merged alternate) to find and replace it in the screenplay
-      h+='<div class="ch'+(merging?' pick':'')+(k>-1?' on':'')+'" data-n="'+esc(c.name)+'"><div class="chh"><b class="rn" data-rn="'+esc(c.name)+'" title="Right-click to find and replace '+esc(c.name)+'">'+esc(c.name)+'</b>'+tags+(k>-1?'<i class="ord">'+(k+1)+'</i>':'')+'<span>'+ns+(ns===1?' scene':' scenes')+'</span></div>'
-        +(c.alts.length?'<div class="alts">Also: '+c.alts.map(function(a){return '<span class="rn alt" data-rn="'+esc(a)+'" title="Right-click to find and replace '+esc(a)+'">'+esc(a)+'</span>'}).join(', ')+'<button data-split="'+esc(c.name)+'">Split</button></div>':'')
+      h+='<div class="ch'+(merging?' pick':'')+(k>-1?' on':'')+'" data-n="'+esc(c.name)+'"><div class="chh"><b class="rn'+(cardsHere()?' cardable" tabindex="0" role="button':'')+'" data-rn="'+esc(c.name)+'" title="'+(cardsHere()?'Click to open the Character Card. ':'')+'Right-click to find and replace '+esc(c.name)+'">'+esc(c.name)+'</b>'+tags+(k>-1?'<i class="ord">'+(k+1)+'</i>':'')+'<span>'+ns+(ns===1?' scene':' scenes')+'</span></div>'
+        +(c.alts.length?'<div class="alts">Also: '+c.alts.map(function(a){return '<span class="rn alt'+(cardsHere()?' cardable" tabindex="0" role="button':'')+'" data-rn="'+esc(a)+'" title="'+(cardsHere()?'Click to open the Character Card. ':'')+'Right-click to find and replace '+esc(a)+'">'+esc(a)+'</span>'}).join(', ')+'<button data-split="'+esc(c.name)+'">Split</button></div>':'')
         // (a colored scene's note takes its color: colors.js, style.css .chips)
         +'<div class="chips">'+(c.sc.map(function(s){var it=items[a.idx[s]],col=it&&it.color;return '<button data-i="'+a.idx[s]+'"'+(col?' data-color="'+col+'"':'')+'>'+s+'</button>'}).join('')||'<em>Not in a scene yet</em>')+'</div></div>';
     });
@@ -198,6 +200,9 @@ $('list').addEventListener('click',function(e){
     Object.keys(aliases).forEach(function(k){if(aliases[k]===b.dataset.split)delete aliases[k]});
     saveAl();renderDrawer();return;
   }
+  // a character's name (or a merged alternate): its Character Card
+  var nm=tab==='c'&&!merging&&e.target.closest('.rn');
+  if(nm&&cardsHere()){var nr=nm.getBoundingClientRect();openCharCard(nm.dataset.rn,nr.left,nr.bottom+4).catch(failed);return}
   if(merging){
     var ch=e.target.closest('.ch');
     if(ch){var n=ch.dataset.n,k=sel.indexOf(n);if(k<0)sel.push(n);else sel.splice(k,1);renderDrawer()}
@@ -3989,13 +3994,36 @@ async function cardAt(pos){
   if(!binder||loose||mdMode||!fileRel)return null;
   var its=getItems(view.state),ln=view.state.doc.lineAt(pos).number-1,it=its[ln];
   if(!it||(it.type!=='scene'&&it.type!=='char'))return null;
-  var kind=it.type==='scene'?'scenes':'characters',title=screenplayTitle({title:mget('Title')},baseName(fileRel));
-  var list=cardCandidates(kind,its,aliases,roles,title),c;
-  if(kind==='scenes')c=list.find(function(x){return x.i===ln});
-  else{var n=cueName(it.text),k=0;while(aliases[n]&&k++<20)n=aliases[n];c=list.find(function(x){return x.key===n})}
+  if(it.type==='char')return charCard(cueName(it.text));
+  var title=screenplayTitle({title:mget('Title')},baseName(fileRel));
+  var c=cardCandidates('scenes',its,aliases,roles,title).find(function(x){return x.i===ln});
   if(!c)return null;
-  return {kind:kind,kindLabel:kind==='scenes'?'Scene Card':'Character Card',rel:c.file,b:binder,title:title,its:its,have:await exists(absPath(c.file))};
+  return {kind:'scenes',kindLabel:'Scene Card',rel:c.file,b:binder,title:title,its:its,have:await exists(absPath(c.file))};
 }
+// A character's Character Card (by any of its names: a merged alternate leads to the character it was merged into), and
+// whether it exists yet. Used by a cue's right-click menu and by a name in the Characters tab.
+async function charCard(name){
+  if(!cardsHere())return null;
+  var its=getItems(view.state),title=screenplayTitle({title:mget('Title')},baseName(fileRel)),n=canon(name);
+  var c=cardCandidates('characters',its,aliases,roles,title).find(function(x){return x.key===n});
+  if(!c)return null;
+  return {kind:'characters',kindLabel:'Character Card',rel:c.file,b:binder,title:title,its:its,have:await exists(absPath(c.file))};
+}
+// Clicking a name in the Characters tab: its card beside the screenplay, or (no card yet) a small menu offering to make it,
+// so a plain click never creates a file on its own
+async function openCharCard(name,x,y){
+  var card=await charCard(name);if(!card)return;
+  // on a narrow screen the Infodrawer covers the page, so it steps aside for the card (as it does for a scene)
+  var aside=function(){if(mobile||matchMedia('(max-width:753px)').matches)body.classList.remove('open')};
+  if(card.have){aside();await openCardPanel(card.rel);return}
+  showCtx(x,y,[{header:canon(name)},{label:'Create and open Character Card',run:function(){aside();createCard(card).catch(failed)}}]);
+}
+// From the keyboard: a name is a tab stop (tabindex in renderDrawer), Enter or Space opens its card like a click
+$('list').addEventListener('keydown',function(e){
+  if(e.key!=='Enter'&&e.key!==' ')return;
+  var nm=tab==='c'&&!merging&&e.target.closest&&e.target.closest('.rn.cardable');if(!nm)return;
+  e.preventDefault();var r=nm.getBoundingClientRect();openCharCard(nm.dataset.rn,r.left,r.bottom+4).catch(failed);
+});
 // Create and open: the card file as Create Cards would make it (never over one that's there by now), its place in the card list
 async function createCard(card){
   var b=card.b;if(b!==binder)return;

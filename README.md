@@ -559,7 +559,10 @@ text, to find it in the note.
 
 The Characters tab lists everyone who speaks, with the scenes they're in. The chip beside a name gives a character a role: Main,
 Supporting, Guest or Extra. Whoever speaks most gets a **Lead** tag by itself. Roles are kept with the screenplay (in its
-`.binder/styles` file, so they move with it), and Character Cards include them. Right-click a name for Find and replace: it opens with
+`.binder/styles` file, so they move with it), and Character Cards include them. In a Binder, click (or tap) a name to open that
+character's Character Card beside the screenplay; a character without one yet gets a small menu offering **Create and open
+Character Card** (a click never makes a card by itself). From the keyboard, Tab reaches each name and Enter opens its card.
+Right-click a name for Find and replace: it opens with
 that name, whole words only, and **Keep capitalization** on, so Replace all renames the character everywhere (ROY becomes DREW in
 cues, Roy becomes Drew in action); if the character has a Character Card, InText offers to rename it too (the file, its title
 and its link in the card list). Names spelled two ways can be merged into one character, and the merged spellings work the
