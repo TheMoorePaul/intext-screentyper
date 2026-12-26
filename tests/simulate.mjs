@@ -2192,7 +2192,7 @@ console.log('\nSeries episodes on the title page');
     'the PDF title page prints "Pilot" a line under the title, Episode 102 on the next line, then the credit');
   ok(/(&quot;|")Pilot(&quot;|")/.test(fdx.fountainToFdx(t))&&/Episode 102/.test(fdx.fountainToFdx(t)),'the Final Draft export\'s title page has the episode too');
   const M=fs.readFileSync(path.join(root,'src/main.js'),'utf8');
-  ok(/function tpFields\(series\)/.test(M)&&/tpFields\(isSeries\(\)\)/.test(M)&&/askTitlePage\(whereIn\(dir\),isSeries\)/.test(M)&&!/askTitlePage\(await looseWhere\(\),/.test(M),
+  ok(/function tpFields\(series\)/.test(M)&&/tpFields\(isSeries\(\)\)/.test(M)&&/askTitlePage\(whereIn\(dir\),isSeries(,await bibleStart\(\))?\)/.test(M)&&!/askTitlePage\(await looseWhere\(\),/.test(M),
     'the title page panel and New Screenplay ask for the episode in a Series Binder (a screenplay outside any Binder isn\'t an episode)');
   ok((M.match(/episodesForKind\(b,was,k\)/g)||[]).length===3,'every way of changing a Binder\'s label (Set Up, Binder Settings, the Shelf) asks about the episode titles');
 }
