@@ -18,6 +18,36 @@ const KINDS_KEY='fountain:kinds';
 const KIND_LABEL={feature:'Feature',series:'Series',short:'Short'};
 const readKinds=()=>{try{const o=JSON.parse(localStorage.getItem(KINDS_KEY)||'{}');return o&&typeof o==='object'?o:{}}catch(e){return {}}};
 export function rememberKind(p,k){const o=readKinds();if(o[p]===k)return false;o[p]=k;try{localStorage.setItem(KINDS_KEY,JSON.stringify(o))}catch(e){}return true}
+// Bibles (bible.js): folders of Binders. The Shelf shows a Bible as one stack in place of its Binders, so it remembers which
+// folders are Bibles and what each is (Series, Franchise, Mixed): {path: label}. main.js keeps it up to date as Bibles are found,
+// made and changed; boot.js notes the ones the launch-time search turns up (noteBibles).
+const BIBLES_KEY='fountain:bibles';
+const BIBLE_LABEL={series:'Series',franchise:'Franchise',mixed:'Mixed'};
+export const readBibles=()=>{try{const o=JSON.parse(localStorage.getItem(BIBLES_KEY)||'{}');return o&&typeof o==='object'?o:{}}catch(e){return {}}};
+const writeBibles=o=>{try{localStorage.setItem(BIBLES_KEY,JSON.stringify(o))}catch(e){}};
+export function rememberBible(p,label){const o=readBibles();if(o[p]===label)return false;o[p]=label||'mixed';writeBibles(o);return true}
+export function forgetBible(p){const o=readBibles();if(!(p in o))return;delete o[p];writeBibles(o)}
+const up=p=>{p=String(p).replace(/[\\/]+$/,'');const i=Math.max(p.lastIndexOf('/'),p.lastIndexOf('\\'));return i>0?p.slice(0,i):''};
+// The Bible a Shelf entry belongs to (as far as the Shelf knows), or ''
+export function shelfBible(p,bibles){bibles=bibles||readBibles();const u=up(p);return u&&Object.prototype.hasOwnProperty.call(bibles,u)?u:''}
+export const isBiblePath=(p,bibles)=>Object.prototype.hasOwnProperty.call(bibles||readBibles(),p);
+// The Shelf's list with each Bible's Binders gathered into the Bible, which stands where the first of them would have
+export function groupShelf(list){
+  const bibles=readBibles(),out=[],seen=new Set();
+  for(const p of list){const q=isScriptPath(p)?p:(shelfBible(p,bibles)||p);if(!seen.has(q)){seen.add(q);out.push(q)}}
+  return out;
+}
+// The launch-time search found these Binders: those whose folder above is a Bible are noted (exists checks a path). Answers
+// whether anything new was noted.
+export async function noteBibles(found,exists){
+  const known=readBibles();let changed=false;
+  for(const u of new Set(found.map(up).filter(Boolean))){
+    if(Object.prototype.hasOwnProperty.call(known,u))continue;
+    try{if(await exists(join(u,'.bible'))){known[u]='mixed';changed=true}}catch(e){}
+  }
+  if(changed)writeBibles(known);
+  return changed;
+}
 export function setFound(list){
   const sorted=[...new Set(list)].sort((a,b)=>base(a).localeCompare(base(b),undefined,{sensitivity:'base'}));
   try{localStorage.setItem(FOUND,JSON.stringify(sorted))}catch(e){}
@@ -33,10 +63,12 @@ const DUSTY='Looking a little dusty...<br>Start writing to add some Binders to y
 export function shelfHtml(list,{heading='On Your Shelf',empty=DUSTY}={}){
   const h='<h3>'+heading+'</h3>';
   // An empty shelf still shows itself, with a nudge, so the splash screen doesn't look broken on a first launch
+  list=groupShelf(list);
   if(!list.length)return h+'<div class="shelf empty"><p class="dusty">'+empty+'</p></div>';
-  const kinds=readKinds();
+  const kinds=readKinds(),bibles=readBibles();
   return h+'<div class="shelf'+(list.length>SPINES_FROM?' spines':'')+'"><div class="srow">'+list.map(p=>{
-    const s=isScriptPath(p),kind=s?(/\.fountain$/i.test(p)?'script':'note'):'binder',kl=kind==='binder'&&KIND_LABEL[kinds[p]];
+    // (a Bible: a stack of Binders, labeled with what it is)
+    const s=isScriptPath(p),bib=!s&&isBiblePath(p,bibles),kind=s?(/\.fountain$/i.test(p)?'script':'note'):bib?'bible':'binder',kl=bib?BIBLE_LABEL[bibles[p]]||'Bible':kind==='binder'&&KIND_LABEL[kinds[p]];
     return '<button class="rc '+kind+(s?' loose':'')+'" data-p="'+esc(p)+'" title="'+esc(p)+'"><i class="spine"></i><b>'+esc(s?base(p).replace(SCRIPTX,''):base(p))+'</b><em>'+(kl||({binder:'Binder',script:'Screenplay',note:'Note'})[kind])+'</em></button>';
   }).join('')+'</div></div>';
 }
@@ -84,7 +116,7 @@ export async function scanShelf(exists){
   const gone=[];
   for(const p of shelf()){
     try{
-      const ok=isScriptPath(p)?await exists(p):(await exists(join(p,'.binder')))||(await exists(join(p,'.intext')));
+      const ok=isScriptPath(p)?await exists(p):(await exists(join(p,'.binder')))||(await exists(join(p,'.intext')))||(await exists(join(p,'.bible')));
       if(!ok)gone.push(p);
     }catch(e){}
   }

@@ -117,6 +117,31 @@ could be salvaged. You get a message saying what was fixed.
 - **An older InText opening a newer Binder** says so and asks before opening it. If you go ahead, your screenplays and notes work as
   usual, and InText doesn't run its health check on the newer `.binder` (it can't tell new from damaged), so nothing is lost.
 
+## Bibles (the `.bible` folder)
+
+A **Bible** is a folder that holds several Binders (the seasons of a show, the films of a franchise). Nothing about a Binder
+changes inside one: each keeps its own `.binder` folder and works as before, alone or in an InText that knows nothing of Bibles.
+
+```
+Night Owl/                 the Bible
+  .bible/bible.json        what it is
+  Bible Notes/             notes that belong to the whole Bible (ordinary .md / .txt files)
+  Season 1/                a Binder, unchanged inside
+  Season 2/
+```
+
+- A Binder knows it's in a Bible because the folder it sits in has a `.bible` folder. Moved out, it's simply a Binder again.
+- `bible.json`: `{"app": "InText", "version": 1, "label": "series" | "franchise" | "mixed", "numbering": "season" | "show",
+  "created": "<date>"}`. `version` is the **Bible format**, with the same promise as the Binder format above (a newer one is
+  opened only by a newer InText). `numbering` is how a Series suggests new Episode numbers: `season` (Season 2's are 201,
+  202…) or `show` (counting on through the whole show).
+- In a Series Bible each Binder is a season, shown as "Season 2" from `"season": 2` in its `binder.json`; in a Franchise, each is
+  a film. A Binder's own `"kind"` is never changed by its Bible's label, only set aside; when a Series or Franchise Bible becomes
+  Mixed, a Binder without one gets `series` or `feature`.
+- **Make a Bible** makes the folder beside the first Binder picked and moves the Binders into it. On the same drive that's a
+  rename. A Binder on another drive is copied in, every file checked, and only then is the original sent to the Trash (never
+  deleted); if the check fails, both are kept.
+
 ## What stays on this computer only
 
 A few things are settings of the app on one computer, not part of a Binder, so they don't travel with it:

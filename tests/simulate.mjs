@@ -41,7 +41,7 @@ export function unzipSync(b){const buf=Buffer.from(b),out={};let p=buf.length-22
     const lnl=buf.readUInt16LE(lo+26),lel=buf.readUInt16LE(lo+28);out[name]=new Uint8Array(buf.subarray(lo+30+lnl+lel,lo+30+lnl+lel+sz));q+=46+nl+el+cl}return out}
 `);
 const M=n=>import(pathToFileURL(path.join(work,'src',n+'.js')).href);
-const [meta,parser,pdf,pack,tools,spell,sun,imp,mdm,em,shelfM,keysM,diffM,epM]=await Promise.all(['meta','parser','pdf','pack','tools','spell','sun','import','markdown','emphasis','shelf','keys','diff','episode'].map(M));
+const [meta,parser,pdf,pack,tools,spell,sun,imp,mdm,em,shelfM,keysM,diffM,epM,bibleM]=await Promise.all(['meta','parser','pdf','pack','tools','spell','sun','import','markdown','emphasis','shelf','keys','diff','episode','bible'].map(M));
 
 // ---- tiny test runner ----
 let fails=0,passes=0;
@@ -216,13 +216,13 @@ const ctx=vm.createContext(Object.assign({
   isNative:()=>true,isTauri:()=>true,isWeb:()=>false,pickFolder:async()=>tmp,pickFile:async()=>null,saveAs:async(o,data)=>{const p=path.join(tmp,'..',o.name);fs.writeFileSync(p,data);saved.push(p);return p},
   getKey:keysM.getKey,keyText:keysM.display,matches:keysM.matches,
   diffLines:diffM.diffLines,wordDiff:diffM.wordDiff,hunks:diffM.hunks,diffStats:diffM.stats,backupTime:diffM.backupTime,
-  ...epM,importFile:imp.importFile,splitMeta:meta.splitMeta,liftSubtitle:meta.liftSubtitle,joinMeta:meta.joinMeta,draftDate:meta.draftDate,draftDateLike:meta.draftDateLike,plain:meta.plain,buildPack:pack.buildPack,
+  ...epM,...bibleM,importFile:imp.importFile,splitMeta:meta.splitMeta,liftSubtitle:meta.liftSubtitle,joinMeta:meta.joinMeta,draftDate:meta.draftDate,draftDateLike:meta.draftDateLike,plain:meta.plain,buildPack:pack.buildPack,
   pictureSize:async()=>[300,200],toJpeg:async b=>b,mimeOf:n=>/\.png$/i.test(n)?'image/png':'image/jpeg',
   optimizeImage:async(b,n)=>(ctx.__opt?ctx.__opt(b,n):{bytes:b,name:n,changed:false,before:b.length,after:b.length}),
   resetDoc:(v,t,m)=>{docText=t;edMode=m||'fountain'},EditorView:{scrollIntoView:()=>({})},setImageHost(){},refreshImages:{of:()=>({})},jpegInfo:pdf.jpegInfo,URL,Blob,TextDecoder,TextEncoder,
   Image:class{set src(v){setTimeout(()=>this.onload&&this.onload(),0)}get naturalWidth(){return 300}get naturalHeight(){return 200}},getFontMarks:()=>marks.map(m=>({...m})),setFontMarks:(v,m)=>{marks=(m||[]).map(x=>({...x}))},getSizeMarks:()=>sizeMarks.map(m=>({...m})),setSizeMarks:(v,m)=>{sizeMarks=(m||[]).map(x=>({...x}))},getColorMarks:()=>colorMarks.map(m=>({...m})),setColorMarks:(v,m)=>{colorMarks=(m||[]).filter(x=>x&&colorsStub.COLORS.includes(x.color)).map(x=>({...x}))},applyColor:(v,from,to,color)=>{colorMarks=colorMarks.filter(m=>m.to<=from||m.from>=to);if(color)colorMarks.push({from,to,color,text:docText.slice(from,to)})},applySize:(v,from,to,size)=>{sizeMarks=sizeMarks.filter(m=>m.to<=from||m.from>=to);if(size)sizeMarks.push({from,to,size,text:docText.slice(from,to)})},applyFont:(v,from,to,font)=>{marks.push({from,to,font,text:docText.slice(from,to)})},refreshSpell:{of:()=>({})},
   tokens:spell.tokens,isMisspelled:spell.isMisspelled,suggest:spell.suggest,setDict:spell.setDict,getDict:spell.getDict,addWord:spell.addWord,removeWord:spell.removeWord,inDict:spell.inDict,ignoreWord:spell.ignoreWord,ensureEngine:async()=>{},requestIdleCallback:undefined,
-  navigator:{platform:'Linux',userAgent:''},guessLocation:sun.guessLocation,shelfHtml:shelfM.shelfHtml,isScriptPath:shelfM.isScriptPath,rememberKind:shelfM.rememberKind,loadPdf:async()=>pdf,updateStats(){},pageCount:parser.pageCount,
+  navigator:{platform:'Linux',userAgent:''},guessLocation:sun.guessLocation,shelfHtml:shelfM.shelfHtml,isScriptPath:shelfM.isScriptPath,rememberKind:shelfM.rememberKind,rememberBible:shelfM.rememberBible,readBibles:shelfM.readBibles,isBiblePath:shelfM.isBiblePath,loadPdf:async()=>pdf,updateStats(){},pageCount:parser.pageCount,
 },nfs,fontStubs));
 Object.assign(ctx,{MAX_TEXT:limitsStub.MAX_TEXT,MAX_PICTURE:limitsStub.MAX_PICTURE,MAX_FONT:limitsStub.MAX_FONT,MAX_IMPORT:limitsStub.MAX_IMPORT,TREE_FILES:limitsStub.TREE_FILES,TREE_DIRS:limitsStub.TREE_DIRS,tooBig:limitsStub.tooBig});
 vm.runInContext('function sync(){items=__parse(view.state.doc.toString().split("\\n"));items.meta=lowerMeta()}',Object.assign(ctx,{__parse:parser.parse}));
@@ -697,7 +697,7 @@ section('Binders found on this computer, and the All binders view');
   const removed=await shelfM.scanShelf(async p=>!p.startsWith('/x/zeta'));
   ok(removed.includes('/x/zeta')&&!shelfM.shelf().includes('/x/zeta'),'a found binder that disappears is dropped at the next launch too');
   const bsrc=fs.readFileSync(path.join(root,'src/boot.js'),'utf8'),rs=fs.readFileSync(path.join(root,'src-tauri/src/lib.rs'),'utf8');
-  ok(/invoke\('find_binders'\)/.test(bsrc)&&/setFound/.test(bsrc)&&/fn find_binders/.test(rs)&&/generate_handler!\[set_dock_icon, find_binders(, email_file)?(, move_to_trash)?(, trash_moved_loose)?(, binder_trash, empty_binder_trash)?(, report_problem)?(, open_guide)?(, open_releases)?(, install_version)?\]/.test(rs),'launch runs the binder search in the background and puts what it finds on the shelf');
+  ok(/invoke\('find_binders'\)/.test(bsrc)&&/setFound/.test(bsrc)&&/fn find_binders/.test(rs)&&/generate_handler!\[set_dock_icon, find_binders(, make_bible, trash_moved_binder)?(, email_file)?(, move_to_trash)?(, trash_moved_loose)?(, binder_trash, empty_binder_trash)?(, report_problem)?(, open_guide)?(, open_releases)?(, install_version)?\]/.test(rs),'launch runs the binder search in the background and puts what it finds on the shelf');
   // the app's view of the shelf and the All binders view
   const other=fs.mkdtempSync(path.join(os.tmpdir(),'intext-other-'));fs.mkdirSync(path.join(other,'.binder'));fs.mkdirSync(path.join(other,'Act 1'));
   fs.writeFileSync(path.join(other,'Act 1','Pilot.fountain'),'INT. A - DAY\n');fs.writeFileSync(path.join(other,'Ideas.md'),'# x\n');
@@ -2126,6 +2126,45 @@ console.log('\nAndroid update offer');
   ok(/\.put\("id", packageName\)/.test(pm)&&/android:scheme="obtainium"/.test(pm)&&/"obtainium:\/\/refresh\?id=" \+ Uri\.encode\(packageName\)/.test(pm),
     'Obtainium tracks InText by its package name (so it sees the installed version), and InText may see it (manifest queries)');
   ok(/if\(updMode\(\)!=='auto'\|\|obtainiumOn\(\)\)\{apkPending=null;return\}/.test(src),'Automatic updates don\'t download a version once Obtainium has the updates');
+}
+
+// --- Bibles (bible.js, shelf.js, lib.rs), Dec 26 ---
+console.log('\nBibles');
+{
+  const B=await import(pathToFileURL(path.join(root,'src/bible.js')).href);
+  ok(B.binderLabel('series',{season:2})==='Season 2'&&B.binderLabel('series',{})==='Season'&&B.binderLabel('franchise',{kind:'short'})==='Film'&&B.binderLabel('mixed',{kind:'short'})==='Short'&&B.binderLabel('mixed',{})==='Undefined',
+    'a Binder in a Bible shows "Season 2" (Series), "Film" (Franchise), or its own label (Mixed)');
+  ok(B.labelFromKinds(['series','series'])==='series'&&B.labelFromKinds(['feature','feature'])==='franchise'&&B.labelFromKinds(['series','feature'])==='mixed'&&B.labelFromKinds([])==='mixed',
+    'a new Bible is a Series if its Binders are all Series, a Franchise if all Features, otherwise Mixed');
+  ok(B.mixedKind('series',{})==='series'&&B.mixedKind('franchise',{kind:'undefined'})==='feature'&&B.mixedKind('series',{kind:'short'})===null&&B.mixedKind('mixed',{})===null,
+    'going back to Mixed, a Binder keeps its own label; one that never had one becomes Series (from a Series) or Feature (from a Franchise)');
+  ok(B.holdsEpisodes('series','feature')&&B.holdsEpisodes('mixed','series')&&B.holdsEpisodes('','series')&&!B.holdsEpisodes('franchise','series')&&!B.holdsEpisodes('mixed','feature'),
+    'a Binder holds episodes in a Series Bible (a season), or as a Series Binder on its own or in a Mixed Bible');
+  ok(B.nextEpisode('season',2,['201','202'],0)==='203'&&B.nextEpisode('season',2,[],0)==='201'&&B.nextEpisode('season',1,['101','205'],0)==='102'&&B.nextEpisode('show',2,['11','12'],10)==='13'&&B.nextEpisode('show',1,[],0)==='1',
+    'the next episode number: 201, 202… for Season 2, or counting on through the show');
+  ok(B.cleanBible({label:'odd'}).label==='mixed'&&B.cleanBible(null).numbering==='season'&&B.parentOf('/a/b/c')==='/a/b'&&B.parentOf('C:\\x\\y')==='C:\\x'&&B.bibleFolderName(' Night: Owl? ')==='Night Owl',
+    'unknown settings read as Mixed and season + episode; folder names lose the characters a folder can\'t have');
+  // the Shelf: a Bible's Binders stand as one stack (a fresh, in-memory localStorage)
+  const mem=new Map(),was=globalThis.localStorage;globalThis.localStorage={getItem:k=>mem.has(k)?mem.get(k):null,setItem:(k,v)=>mem.set(k,String(v)),removeItem:k=>mem.delete(k)};
+  globalThis.localStorage.setItem('fountain:bibles',JSON.stringify({'/w/Night Owl':'series'}));
+  const g=shelfM.groupShelf(['/w/Night Owl/S1','/w/Other','/w/Night Owl/S2','/w/Loose.fountain']);
+  ok(JSON.stringify(g)==='["/w/Night Owl","/w/Other","/w/Loose.fountain"]','the Shelf gathers a Bible\'s Binders into the Bible, where the first of them stood');
+  const sh=shelfM.shelfHtml(['/w/Night Owl/S1','/w/Other']);
+  ok(/class="rc bible" data-p="\/w\/Night Owl"/.test(sh)&&/<em>Series<\/em>/.test(sh)&&!/S1/.test(sh),'a Bible is drawn as a stack labeled with what it is, in place of its Binders');
+  const noted=await shelfM.noteBibles(['/w/Saga/One','/w/Plain'],async p=>p==='/w/Saga/.bible');
+  ok(noted&&shelfM.readBibles()['/w/Saga']==='mixed'&&!('/w' in shelfM.readBibles()),'Binders the launch-time search finds inside a Bible get that Bible onto the Shelf');
+  globalThis.localStorage=was;
+  // lib.rs: the two Bible commands check what they're asked, whatever the page says
+  const rs=fs.readFileSync(path.join(root,'src-tauri/src/lib.rs'),'utf8');
+  const mk=rs.slice(rs.indexOf('fn make_bible'),rs.indexOf('fn make_bible')+1600),tm=rs.slice(rs.indexOf('async fn trash_moved_binder'),rs.indexOf('async fn trash_moved_binder')+1400);
+  ok(/join\("\.binder"\)\.is_dir\(\)/.test(mk)&&/is_allowed/.test(mk)&&/dir\.exists\(\)/.test(mk)&&/starts_with\('\.'\)/.test(mk),
+    'make_bible makes a folder only beside a Binder InText has, under a new, plain folder name');
+  ok(/same_files/.test(tm)&&/in_bible/.test(tm)&&/is_allowed/.test(tm)&&/to_system_trash/.test(tm)&&!/remove_dir_all|remove_file/.test(tm),
+    'trash_moved_binder sends a Binder to the Trash only once its copy in a Bible has every file, the same size (never deleted)');
+  ok(/if is_bible \{\s*bibles\.push/.test(rs)&&/for b in &bibles \{\s*let _ = scope\.allow_directory\(b, true\);/.test(rs),'the launch-time search opens the Bibles it finds to file access, and still looks inside them for Binders');
+  const M=fs.readFileSync(path.join(root,'src/main.js'),'utf8');
+  ok(/catch\(e\)\{if\(!isTauri\(\)\|\|!acrossDrives\(e\)\)throw e\}\s*\/\/[^\n]*\n\s*await copyFolder\(from,to\);\s*await trashMovedBinder\(from,to\);/.test(M),'a Binder on another drive is copied, then the original goes to the Trash once checked; any other failed move stays where it was');
+  ok(/function carryPathKeys/.test(M)&&/carryPathKeys\(b,to\)/.test(M),'what InText remembers by a Binder\'s path follows it into the Bible');
 }
 
 // --- Series episodes on the title page (episode.js), Dec 26 ---

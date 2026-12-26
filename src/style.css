@@ -559,6 +559,17 @@ html.native #splash .sp-in{padding-top:56px}
 .tv{display:grid;grid-template-columns:1fr 1fr;gap:2px;margin:2px 4px 10px;padding:2px;border:1px solid var(--line);border-radius:var(--r)}
 .tv button{padding:5px 0;font:600 12px/1.2 system-ui,sans-serif;color:var(--mute);border-radius:calc(var(--r) - 1px)}
 .tv button.on{background:var(--line);color:var(--fg)}
+.tv.t3{grid-template-columns:1fr 1fr 1fr}                 /* in a Bible: This Binder, This Bible, On Your Shelf */
+/* The breadcrumb at the top of the Binder tab, in a Bible: the Bible's name, then this Binder (bible.js) */
+.crumb{display:flex;align-items:baseline;gap:6px;margin:0 6px 6px;font-size:12px;color:var(--mute);min-width:0}
+.crumb button{font:600 12px/1.3 system-ui,sans-serif;color:var(--fg);padding:1px 2px;border-radius:var(--r);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crumb span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crumb i{font-style:normal}
+@media (hover:hover){.crumb button:hover{text-decoration:underline;text-underline-offset:3px}}
+/* The Bible view: its name and label, then its Binders (each with what it is) and its Bible Notes */
+.bbh{display:flex;align-items:baseline;gap:4px}.bbh .bkind{cursor:pointer}
+#list .bsec{margin:12px 10px 4px;font-size:11px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.05em}
+#list .fr .blab{margin-left:auto;padding-left:8px;font-style:normal;font-size:11px;color:var(--mute);white-space:nowrap}
 /* One row per binder on the shelf; it opens like a folder */
 .bh{display:flex;align-items:center;gap:6px;padding:6px 4px;cursor:pointer;border-radius:var(--r);user-select:none}
 @media (hover:hover){.bh:hover{background:color-mix(in srgb,var(--line) 60%,transparent)}}
@@ -786,6 +797,22 @@ body:not(.focus) #sc.has-notes{--pg:max(14px,min(24px,calc((100vw - 340px)/51)))
 .shelf .rc .spine{position:absolute;left:0;top:0;bottom:0;width:12px;border-radius:2px 0 0 2px}
 .shelf .rc.binder .spine{background:var(--accent);
   background-image:radial-gradient(circle at 50% 30%,var(--paper) 0 2px,transparent 2.5px),radial-gradient(circle at 50% 70%,var(--paper) 0 2px,transparent 2.5px)}
+/* Bible: a stack of Binders. Two more covers peek out behind it, up and to the right (drawn with shadows, so the button keeps
+   one shape to click), and its spine is a deeper shade of the accent with three rings, so it reads as "more than a Binder". */
+.shelf .rc.bible{margin:8px 8px 0 0;
+  box-shadow:4px -4px 0 -1px var(--paper),4px -4px 0 0 var(--line),8px -8px 0 -1px var(--paper),8px -8px 0 0 var(--line),0 1px 2px #0002}
+.shelf .rc.bible .spine{background:color-mix(in srgb,var(--accent) 78%,#000);
+  background-image:radial-gradient(circle at 50% 22%,var(--paper) 0 2px,transparent 2.5px),radial-gradient(circle at 50% 50%,var(--paper) 0 2px,transparent 2.5px),radial-gradient(circle at 50% 78%,var(--paper) 0 2px,transparent 2.5px)}
+.shelf .rc.bible:focus-visible{box-shadow:4px -4px 0 -1px var(--paper),4px -4px 0 0 var(--line),8px -8px 0 -1px var(--paper),8px -8px 0 0 var(--line),0 6px 12px #0003}
+@media (hover:hover){.shelf .rc.bible:hover{box-shadow:4px -4px 0 -1px var(--paper),4px -4px 0 0 var(--line),8px -8px 0 -1px var(--paper),8px -8px 0 0 var(--line),0 6px 12px #0003}}
+/* as a spine: a wider one in the deeper accent, with a line down it for each Binder behind */
+.shelf.spines .rc.bible{width:44px;margin:0;background:color-mix(in srgb,var(--accent) 78%,#000);border-color:transparent;
+  box-shadow:inset 3px 0 0 color-mix(in srgb,var(--paper) 35%,transparent),inset 6px 0 0 transparent,inset 8px 0 0 color-mix(in srgb,var(--paper) 35%,transparent),0 1px 2px #0002}
+.shelf.spines .rc.bible b{color:var(--paper)}
+.shelf.spines .rc.bible.open,.shelf.spines .rc.bible:focus-visible{width:104px;margin:8px 8px 0 0;background:var(--paper);border-color:var(--line);
+  box-shadow:4px -4px 0 -1px var(--paper),4px -4px 0 0 var(--line),8px -8px 0 -1px var(--paper),8px -8px 0 0 var(--line),0 1px 2px #0002}
+@media (hover:hover){.shelf.spines .rc.bible:hover{width:104px;margin:8px 8px 0 0;background:var(--paper);border-color:var(--line);
+  box-shadow:4px -4px 0 -1px var(--paper),4px -4px 0 0 var(--line),8px -8px 0 -1px var(--paper),8px -8px 0 0 var(--line),0 1px 2px #0002}}
 /* Loose screenplay: a script with brass brads (top and bottom holes, as in a three-hole punched script with two brads) */
 .shelf .rc.script{height:126px;width:96px}
 .shelf .rc.script .spine{background:radial-gradient(circle at 50% 14%,#c9a646 0 2.5px,transparent 3px),radial-gradient(circle at 50% 86%,#c9a646 0 2.5px,transparent 3px)}
@@ -1395,6 +1422,20 @@ button.fc:focus-visible{transform:translateY(-2px);box-shadow:0 6px 14px #0002}@
    new Binder setup and in Binder settings. */
 .kinds{display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin:2px 18px 10px;padding:2px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg)}
 #bsetd .kinds{margin:2px 0 6px}
+/* Bibles (bible.js): three choices (Series, Franchise, Mixed) or two (the numbering) in a row */
+.kinds.k3{grid-template-columns:repeat(3,1fr)}.kinds.k2{grid-template-columns:repeat(2,1fr)}
+#bibled .kinds,#mkbd .kinds{margin:2px 0 6px}
+#bsBible .hint{margin:0 0 6px}#bsSeasonL span{display:flex;align-items:center;gap:8px;font-size:13px}
+/* Make a Bible: the Binders to pick, one checkbox each; one that can't move (a folder chosen on this computer, in a browser)
+   is shown, unpicked, with why */
+.mkb label{padding:4px 0}.mkb label small{display:block;color:var(--mute);font-size:12px}
+.mkb label.off{opacity:.55;cursor:default}
+/* Select on the Shelf: picked covers are lifted and ringed in the accent; covers that can't be picked are dimmed */
+#spRecent.selecting .rc{cursor:pointer}
+#spRecent.selecting .rc.nopick{opacity:.4;cursor:default}
+#spRecent .rc.picked{outline:2px solid var(--accent);outline-offset:2px;transform:translateY(-4px)}
+#spSel{display:flex;align-items:center;gap:8px;margin:6px 0 0;font-size:13px}#spSel[hidden]{display:none}
+#spSel span{flex:1;color:var(--mute)}
 #lookd .kinds{margin:2px 0 8px}
 .kinds6{grid-template-columns:repeat(6,1fr)}
 @media (max-width:520px){.kinds6{grid-template-columns:repeat(3,1fr)}}

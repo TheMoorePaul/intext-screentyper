@@ -477,6 +477,7 @@ async fn find_binders(app: tauri::AppHandle) -> Result<Vec<String>, String> {
         }
         let start = Instant::now();
         let (mut found, mut visited) = (Vec::new(), 0usize);
+        let mut bibles: Vec<String> = Vec::new();
         let mut stack: Vec<(std::path::PathBuf, usize)> = roots.into_iter().map(|r| (r, 0)).collect();
         while let Some((dir, depth)) = stack.pop() {
             visited += 1;
@@ -489,6 +490,7 @@ async fn find_binders(app: tauri::AppHandle) -> Result<Vec<String>, String> {
             };
             let mut subdirs = Vec::new();
             let mut is_binder = false;
+            let mut is_bible = false;
             for entry in entries.flatten() {
                 let name = entry.file_name().to_string_lossy().to_string();
                 let ft = match entry.file_type() {
@@ -500,6 +502,8 @@ async fn find_binders(app: tauri::AppHandle) -> Result<Vec<String>, String> {
                 }
                 if name == ".binder" || name == ".intext" {
                     is_binder = true;
+                } else if name == ".bible" {
+                    is_bible = true; // a Bible: a folder of Binders (looked into like any folder, below)
                 } else if !name.starts_with('.') && !SKIP.contains(&name.as_str()) && depth < 12 {
                     subdirs.push(entry.path());
                 }
@@ -508,20 +512,112 @@ async fn find_binders(app: tauri::AppHandle) -> Result<Vec<String>, String> {
                 found.push(dir.to_string_lossy().to_string());
                 continue; // binders don't hold other binders
             }
+            if is_bible {
+                bibles.push(dir.to_string_lossy().to_string());
+            }
             stack.extend(subdirs.into_iter().map(|d| (d, depth + 1)));
         }
-        found
+        (found, bibles)
     })
     .await
     .map_err(|e| e.to_string())
-    .map(|found| {
+    .map(|(found, bibles)| {
         use tauri_plugin_fs::FsExt;
         let scope = app.fs_scope();
         for b in &found {
             let _ = scope.allow_directory(b, true);
         }
+        // A Bible is opened to file access as a whole (its .bible folder, its Bible Notes, and every Binder in it): the page
+        // reads its settings and checks whether a Binder sits in one. Only the Bibles themselves are returned as Binders aren't:
+        // the page finds them by their Binders (a Binder whose folder above has .bible).
+        for b in &bibles {
+            let _ = scope.allow_directory(b, true);
+        }
         found
     })
+}
+
+// ---- Bibles: a folder of Binders (src/bible.js) ----
+// The page may only reach the Binders it opened or found, never the folder they sit in, so the two steps that touch that folder
+// happen here, each checked whatever the page asks:
+// make_bible: a new, empty Bible folder beside a Binder you have (its name new there, a plain folder name), with its .bible
+// folder; it's opened to file access, so the page can then move Binders into it and write its settings.
+#[tauri::command]
+fn make_bible(app: tauri::AppHandle, first: String, name: String) -> Result<String, String> {
+    use tauri_plugin_fs::FsExt;
+    let refused = || "InText can only make a Bible beside a Binder it has opened.".to_string();
+    let b = std::fs::canonicalize(&first).map_err(|_| refused())?;
+    let allowed = app.try_fs_scope().map_or(false, |s| s.is_allowed(&b));
+    if !b.join(".binder").is_dir() || !allowed {
+        return Err(refused());
+    }
+    let clean = name.trim();
+    if clean.is_empty() || clean.starts_with('.') || clean.chars().any(|c| matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control()) {
+        return Err("That name can't be a folder name.".into());
+    }
+    let parent = b.parent().ok_or_else(refused)?;
+    let dir = parent.join(clean);
+    if dir.exists() {
+        return Err(format!("“{clean}” already exists there."));
+    }
+    std::fs::create_dir(&dir).map_err(|e| format!("Couldn't make the Bible's folder: {e}"))?;
+    std::fs::create_dir(dir.join(".bible")).map_err(|e| format!("Couldn't make the Bible's folder: {e}"))?;
+    if let Some(s) = app.try_fs_scope() {
+        let _ = s.allow_directory(&dir, true);
+    }
+    Ok(dir.to_string_lossy().to_string())
+}
+
+// After a Binder on another drive was copied into a Bible (a move across drives has to copy), the original goes to the Trash /
+// Recycle Bin, never deleted. All must hold: the original is a Binder you have (opened or found); the copy is a Binder inside
+// a Bible, and not the same folder; and every file of the original is in the copy, the same size. Anything else is refused,
+// and the original stays where it is.
+#[cfg(desktop)]
+#[tauri::command]
+async fn trash_moved_binder(app: tauri::AppHandle, path: String, copy: String) -> Result<(), String> {
+    use tauri_plugin_fs::FsExt;
+    let refused = |why: &str| format!("The original Binder was kept: {why}.");
+    let p = std::fs::canonicalize(&path).map_err(|_| refused("it can't be found"))?;
+    let c = std::fs::canonicalize(&copy).map_err(|_| refused("its copy can't be found"))?;
+    let allowed = app.try_fs_scope().map_or(false, |s| s.is_allowed(&p));
+    let in_bible = c.parent().map_or(false, |b| b.join(".bible").is_dir());
+    if !p.join(".binder").is_dir() || !allowed || !c.join(".binder").is_dir() || !in_bible || c == p || c.starts_with(&p) {
+        return Err(refused("InText couldn't confirm the copy"));
+    }
+    let (pp, cc) = (p.clone(), c.clone());
+    let same = tauri::async_runtime::spawn_blocking(move || same_files(&pp, &cc)).await.map_err(|e| e.to_string())?;
+    if !same {
+        return Err(refused("its copy isn't complete"));
+    }
+    to_system_trash(p).await
+}
+#[cfg(not(desktop))]
+#[tauri::command]
+async fn trash_moved_binder(_path: String, _copy: String) -> Result<(), String> {
+    Err("The original Binder was kept: phones keep their Binders on one drive.".into())
+}
+// Every file under a is in b at the same place with the same size (b may have more). Symlinks aren't followed.
+#[cfg(desktop)]
+fn same_files(a: &std::path::Path, b: &std::path::Path) -> bool {
+    let mut stack = vec![std::path::PathBuf::new()];
+    while let Some(rel) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(a.join(&rel)) else { return false };
+        for e in entries.flatten() {
+            let Ok(ft) = e.file_type() else { return false };
+            let r = rel.join(e.file_name());
+            if ft.is_symlink() {
+                continue;
+            } else if ft.is_dir() {
+                stack.push(r);
+            } else {
+                let (Ok(ma), Ok(mb)) = (e.metadata(), std::fs::metadata(b.join(&r))) else { return false };
+                if !mb.is_file() || ma.len() != mb.len() {
+                    return false;
+                }
+            }
+        }
+    }
+    true
 }
 
 // After an update on macOS, make Finder and the Dock show the new icon. The updater swaps the whole InText.app, icon included,
@@ -668,7 +764,7 @@ pub fn run() {
             refresh_icon_after_update(_app);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![set_dock_icon, find_binders, email_file, move_to_trash, trash_moved_loose, binder_trash, empty_binder_trash, report_problem, open_guide, open_releases, install_version])
+        .invoke_handler(tauri::generate_handler![set_dock_icon, find_binders, make_bible, trash_moved_binder, email_file, move_to_trash, trash_moved_loose, binder_trash, empty_binder_trash, report_problem, open_guide, open_releases, install_version])
         .run(tauri::generate_context!())
         .expect("error while running InText");
 }

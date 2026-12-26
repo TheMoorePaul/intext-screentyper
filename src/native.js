@@ -276,3 +276,31 @@ export async function readJson(path,fallback){
   try{return JSON.parse(await readText(path))}catch(e){return fallback}
 }
 export const writeJson=(path,obj)=>writeText(path,JSON.stringify(obj,null,2));
+
+// ---- Bibles (bible.js): a new Bible folder, and moving a Binder into one ----
+// A new, empty Bible folder beside a Binder: the installed apps ask lib.rs (make_bible), which may reach the folder the Binder
+// sits in; the web app and the server make it themselves. Answers its path.
+export async function makeBibleFolder(first,name){
+  if(isTauri()){const {invoke}=await import('@tauri-apps/api/core');return invoke('make_bible',{first,name})}
+  const i=Math.max(first.lastIndexOf('/'),first.lastIndexOf('\\')),dir=join(first.slice(0,i),name);
+  if(await exists(dir))throw new Error('“'+name+'” already exists there.');
+  await ensureDir(join(dir,'.bible'));
+  return dir;
+}
+// Every file and folder under from, copied to to (hidden ones too: a Binder's .binder holds its backups and styling). Used only
+// when a Binder moves to another drive, where a rename can't; the original is removed after (trashMovedBinder).
+export async function copyFolder(from,to){
+  await ensureDir(to);
+  for(const e of await listDir(from)){
+    const a=join(from,e.name),b=join(to,e.name);
+    if(e.dir)await copyFolder(a,b);else await copyFile(a,b);
+  }
+}
+// After copyFolder: the original Binder to the Trash, once lib.rs has checked every file arrived (trash_moved_binder)
+export async function trashMovedBinder(path,copy){
+  if(!isTauri())throw new Error('The original Binder was kept.');
+  const {invoke}=await import('@tauri-apps/api/core');
+  await invoke('trash_moved_binder',{path,copy});
+}
+// A rename that failed because the two places are on different drives (it has to be a copy there)
+export const acrossDrives=e=>/cross-device|EXDEV|os error 18\b|os error 17\b|not same device|different (disk|drive|device)/i.test(String((e&&e.message)||e));

@@ -420,6 +420,28 @@ nowhere to put them. On a phone or tablet the file is saved next to the screenpl
 browser's own storage (or on an InText server); in a browser without that storage, there are no Binders: one screenplay lives
 in the browser and the start page is skipped.
 
+## Bibles: Binders that belong together
+
+A **Bible** holds several Binders, such as the seasons of a show or the films of a franchise. On the Shelf it's one stack of
+covers; open it and the Binder tab's **This Bible** view lists its Binders and its **Bible Notes**, notes that belong to the whole
+Bible rather than one Binder. A breadcrumb at the top of the Binder tab ("Night Owl › Season 2") says where you are; click the
+Bible's name for the Bible view.
+
+- **Making one.** Right-click (or long-press) a Binder on the Shelf for **Make a Bible…**, or **Select** to pick several (Shift-click
+  picks too), then **Make a Bible…** under the Shelf. The ⋯ beside a Binder in the Binder tab has Make a Bible… as well. Name it (the
+  screenplay's title is suggested), tick its Binders, and choose what it is. It becomes a folder beside the first Binder, with the
+  Binders moved inside. A Binder on another drive is copied in, checked file by file, and only then is the original sent to the
+  Trash. In the web app, a folder chosen on your computer can't be moved, so it can't join a Bible.
+- **What it is** (Bible Settings, at the bottom of the Bible view): a **Series** (each Binder a season, numbered in its Binder
+  Settings, each screenplay an episode), a **Franchise** (each Binder a film), or **Mixed** (Binders of every kind, each with its own
+  label). A Binder's own label is only set aside in a Series or a Franchise, and comes back when the Bible is Mixed again. A Series
+  also chooses how new episodes are numbered: Season 2's as 201, 202…, or counting on through the whole show. A Series Bible
+  becoming anything else asks once about its screenplays' episode titles, like a Series Binder does.
+- **On disk** it's a plain folder: `.bible` (what it is), `Bible Notes`, and the Binders, each unchanged inside
+  ([docs/FILE-FORMAT.md](docs/FILE-FORMAT.md)).
+
+Sharing character cards, spelling words, title page defaults and more between a Bible's Binders comes next.
+
 ## The Shelf, loose screenplays, and moving between Binders
 
 The start page's **On Your Shelf** is a shelf of covers, side by side: your recent Binders (with a colored spine and rings),

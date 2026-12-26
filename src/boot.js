@@ -1,7 +1,7 @@
 // The first script the page runs. It is deliberately small: it draws the splash screen's shelf straight away and makes the splash
 // usable, then loads the rest of InText (main.js, the editor, the spell checker ...) in the background behind it.
 // A button pressed before the app is ready is remembered and pressed again as soon as it is.
-import {shelf,shelfHtml,scanShelf,setFound} from './shelf.js';
+import {shelf,shelfHtml,scanShelf,setFound,noteBibles} from './shelf.js';
 import {quoteHtml} from './quotes.js';
 
 // native: InText has files (the installed app, or the web app with the browser's storage); index.html set the class before first paint
@@ -27,7 +27,13 @@ if(native){
   const exists=tauri?undefined:p=>import('./native.js').then(n=>n.exists(p));
   scanShelf(exists).then(gone=>{if(gone.length)redraw()}).catch(()=>{})
     .then(()=>tauri?import('@tauri-apps/api/core').then(core=>core.invoke('find_binders')):webBinders())
-    .then(found=>{setFound(found||[]);redraw()}).catch(()=>{});
+    .then(async found=>{
+      setFound(found||[]);
+      // Binders found inside a Bible (a folder with .bible above them) stand on the Shelf as that Bible's stack
+      const ex=exists||(await import('@tauri-apps/plugin-fs')).exists;
+      await noteBibles(found||[],ex).catch(()=>{});
+      redraw();
+    }).catch(()=>{});
   document.getElementById('splash').addEventListener('click',e=>{
     if(root.classList.contains('booted'))return;                 // the app is running: its own handlers take over
     const b=e.target.closest('button');if(!b)return;
@@ -39,7 +45,14 @@ async function webBinders(){
   const fs=await import('./webfs.js'),out=[];
   for(const d of [fs.WEB_ROOT,fs.WEB_ROOT+'/Documents']){
     let list=[];try{list=await fs.listDir(d)}catch(e){continue}
-    for(const e of list)if(e.dir&&e.name[0]!=='.'&&await fs.exists(d+'/'+e.name+'/.binder').catch(()=>false))out.push(d+'/'+e.name);
+    for(const e of list){
+      if(!e.dir||e.name[0]==='.')continue;
+      const p=d+'/'+e.name;
+      if(await fs.exists(p+'/.binder').catch(()=>false))out.push(p);
+      // a Bible: the Binders inside it (shelf.js gathers them into the Bible's stack)
+      else if(await fs.exists(p+'/.bible').catch(()=>false))
+        for(const k of await fs.listDir(p).catch(()=>[]))if(k.dir&&k.name[0]!=='.'&&await fs.exists(p+'/'+k.name+'/.binder').catch(()=>false))out.push(p+'/'+k.name);
+    }
   }
   return out.concat((await fs.knownDiskFolders()).map(m=>m.path));
 }
