@@ -31,10 +31,16 @@ export function cleanBible(info){
   });
 }
 export async function readBible(b){return cleanBible(await readJson(bibleJson(b),null))}
-export async function saveBible(b,more){
-  const cur=await readJson(bibleJson(b),{});
-  await ensureDir(join(b,'.bible'));
-  await writeJson(bibleJson(b),Object.assign({},cur&&typeof cur==='object'?cur:{},more,{app:'InText',version:Math.max(BIBLE_FORMAT,(cur&&cur.version)|0)}));
+// One write at a time per Bible: each reads what's there and adds to it, so two quick changes (the title in Bible Settings, then
+// a color's meaning) must not both read the file before either writes, or the second would undo the first.
+const saving=new Map();
+export function saveBible(b,more){
+  const run=(saving.get(b)||Promise.resolve()).catch(()=>{}).then(async()=>{
+    const cur=await readJson(bibleJson(b),{});
+    await ensureDir(join(b,'.bible'));
+    await writeJson(bibleJson(b),Object.assign({},cur&&typeof cur==='object'?cur:{},more,{app:'InText',version:Math.max(BIBLE_FORMAT,(cur&&cur.version)|0)}));
+  });
+  saving.set(b,run);return run;
 }
 // Made by a newer InText (a higher format number than this one knows)? Then it isn't changed: answers false.
 export async function bibleIsCurrent(b){const i=await readJson(bibleJson(b),null);return !(i&&Number.isInteger(i.version)&&i.version>BIBLE_FORMAT)}

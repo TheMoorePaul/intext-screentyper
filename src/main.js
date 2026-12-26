@@ -22,7 +22,7 @@ import {splitMeta,joinMeta,draftDateLike,plain,liftSubtitle} from './meta.js';
 import {EP,EPT,episodeLines,episodeToSubtitle,subtitleToEpisode,retitle,hasEpisode} from './episode.js';
 import {ask,showCtx,hideCtx,initUi} from './ui.js';
 import {shelfHtml,wireShelf,isScriptPath,rememberKind,rememberBible,forgetBible,readBibles,isBiblePath} from './shelf.js';
-import {BIBLE_LABELS,BIBLE_NOTES,parentOf,readBible,saveBible,bibleIsCurrent,bibleOf,forgetBibleOf,bibleBinders,binderLabel,labelFromKinds,mixedKind,holdsEpisodes,bibleFolderName} from './bible.js';
+import {BIBLE_LABELS,BIBLE_NOTES,nextEpisode,parentOf,readBible,saveBible,bibleIsCurrent,bibleOf,forgetBibleOf,bibleBinders,binderLabel,labelFromKinds,mixedKind,holdsEpisodes,bibleFolderName} from './bible.js';
 import {cueName,cardFact,setCardRole,isCharacterCard,missingQuestions,addQuestions,isCardList,listLinks,setCardColor,removeCardLine,cardList,cardSummary,characterListFile,sceneListFile,CARDS_DIR,CARD_FOLDERS,cardHref,listKind,legacyList,relinkList,resolveRel,leadCharacter,charactersOf,scenesOf,isProperName,titleCase,renameCardLink,characterFile,sceneFile,characterCard,sceneCard,screenplayTitle} from './cards.js';
 import {WEB_ROOT,hasDiskFolders,pickDiskFolder,keepStorage,trashList,restoreFromTrash,onServer} from './webfs.js';
 import {chooseBinder} from './movepanel.js';
@@ -356,7 +356,7 @@ function fillSpelling(){
   var c=getDict('central'),b=binder&&!loose?getDict('binder'):null;
   $('dictCentral').innerHTML=c.length?c.map(row('central')).join(''):'<p class="hint">No words yet.</p>';
   $('dictBinderL').hidden=$('dictBinder').hidden=$('dictBinderRow').hidden=!b;$('dictBinderNone').hidden=!!b;
-  if(b){$('dictBinderN').textContent=baseName(binder);$('dictBinder').innerHTML=b.length?b.map(row('binder')).join(''):'<p class="hint">No words yet.</p>'}
+  if(b){$('dictBinderN').textContent=bible?baseName(bible)+' (a Bible: its Binders share these)':baseName(binder);$('dictBinder').innerHTML=b.length?b.map(row('binder')).join(''):'<p class="hint">No words yet.</p>'}
   dictTab(dictTabNow);
 }
 // The three dictionaries are tabs (a .kinds row): Your dictionary, This Binder's, Global dictionary (other languages)
@@ -2011,7 +2011,7 @@ async function newScriptIn(dir,tp){
   view.dispatch({selection:{anchor:view.state.doc.length},scrollIntoView:true});view.focus();
 }
 // New screenplay, as the writer asks for it (the menu, right-click › New screenplay here): the title page first
-async function newScriptAsk(dir){var tp=await askTitlePage(whereIn(dir),isSeries);if(tp)await newScriptIn(dir,tp)}
+async function newScriptAsk(dir){var tp=await askTitlePage(whereIn(dir),isSeries,await bibleStart());if(tp)await newScriptIn(dir,tp)}
 // Where a new file in this Binder will go, as the panels that ask for its name say it: "Night Shift › Drafts"
 function whereIn(dir){return [baseName(binder)].concat(dir?dir.split('/'):[]).join(' › ')}
 // The screenplays InText makes on its own (an empty Binder opened, the last screenplay moved to the Trash) start as Untitled at
@@ -2020,7 +2020,7 @@ function whereIn(dir){return [baseName(binder)].concat(dir?dir.split('/'):[]).jo
 // typing, or moved on); the file then takes its name from the title (maybeRename). Cancel keeps it Untitled.
 // The panel waits its turn behind any other (dialogs.js), so a new Binder's Set Up comes first.
 function offerTitlePage(rel){
-  askTitlePage(whereIn(dirOf(rel)),isSeries).then(function(tp){
+  bibleStart().then(function(more){return askTitlePage(whereIn(dirOf(rel)),isSeries,more)}).then(function(tp){
     if(!tp||fileRel!==rel||view.state.doc.length||mget('Title'))return;
     // (the title page isn't in the editor's text: it's kept beside it, as the header's title page panel keeps it)
     Object.keys(tp).forEach(function(k){mset(k,tp[k])});setMetaInputs();queueSave();view.focus();
@@ -2034,7 +2034,8 @@ function offerTitlePage(rel){
 var NS_KEEP='fountain:newtitlepage';
 // series: whether it's for a Series Binder, asked when the panel shows (a new Binder's label is chosen in Set Up, which comes
 // first): Episode and Episode Title then show in place of Subtitle. Both sets are in the panel; the hidden one isn't answered.
-function askTitlePage(where,series){
+// more: what a Bible fills in (bibleStart: the show's Title, Credit, Contact, Copyright, and the next Episode number)
+function askTitlePage(where,series,more){
   return new Promise(function(resolve){
     var kept={};try{kept=JSON.parse(store(NS_KEEP)||'{}')||{}}catch(e){}
     var dp=defaultPen(pens());                                 // (Author: the default pen name, Settings › Profile)
@@ -2043,6 +2044,8 @@ function askTitlePage(where,series){
     // that's otherwise typed the same way every time
     var cpFor=function(a){return a.trim()?'© '+new Date().getFullYear()+' '+oneLine(a):''},cpAuto=cpFor(start.Author);
     start.Copyright=cpAuto;
+    more=more||{};Object.keys(more).forEach(function(k){if(more[k])start[k]=more[k]});
+    if(more.Copyright)cpAuto='\u0000';                         // (the Bible's copyright stays put when Author changes)
     $('nsF').innerHTML=tpFields(false).concat(EPF).map(function(f){
       var id='ns'+f[0].replace(/\W/g,''),v=esc(start[f[0]]||''),ph=esc(f[0]==='Title'?'Required':f[2]);
       // one-line boxes that grow with the text, as in the title page panel
@@ -2551,12 +2554,45 @@ async function newBibleNote(){
   await openPath(p);tab='f';treeView='bible';renderDrawer();
 }
 
+// The Bible's dictionary: words every Binder in it shares (a Binder keeps its own dictionary.json too)
+function bibleDict(){return join(join(bible,'.bible'),'dictionary.json')}
+// What New Screenplay fills in, in a Binder in a Bible: the show's Title, Credit, Contact and Copyright (Bible Settings ›
+// Title Page), and in a Series the next Episode number (bible.js nextEpisode: 201, 202… for Season 2, or on through the show)
+async function bibleStart(){
+  if(!bible||!bibleInfo||!binder||loose)return {};
+  var tp=bibleInfo.titlePage||{},out={};
+  ['Title','Credit','Contact','Copyright'].forEach(function(k){if(typeof tp[k]==='string'&&tp[k].trim())out[k]=tp[k]});
+  if(bibleInfo.label==='series')try{out[EP]=await nextEpisodeHere()}catch(e){}
+  return out;
+}
+async function episodesIn(b){
+  var t=b===binder&&!loose?tree:await readTree(b).catch(function(){return []}),out=[];
+  for(var r of flatRels(t).filter(function(x){return /\.fountain$/i.test(x)})){
+    try{var m=b===binder&&r===fileRel&&!mdMode?meta:splitMeta(await readText(join(b,r))).meta,k=Object.keys(m).find(function(x){return x.toLowerCase()==='episode'});if(k)out.push(String(m[k]))}catch(e){}
+  }
+  return out;
+}
+async function nextEpisodeHere(){
+  var season=(binderInfos[binder]||{}).season,mine=await episodesIn(binder),before=0;
+  if(bibleInfo.numbering==='show'){
+    // the highest number in the seasons before this one (every other season when they aren't numbered)
+    for(var k of bibleKids){
+      if(k===binder)continue;var s2=parseInt((binderInfos[k]||{}).season,10),s1=parseInt(season,10);
+      if(s1>0&&s2>0&&s2>=s1)continue;
+      (await episodesIn(k)).forEach(function(n){var v=parseInt(String(n).replace(/\D+/g,''),10);if(v>before)before=v});
+    }
+  }
+  return nextEpisode(bibleInfo.numbering,season,mine,before);
+}
 /* Bible Settings: what the Bible is, and how its seasons number their episodes */
 async function openBibleSettings(){
   if(!bible)return;
   bibleInfo=await readBible(bible);
   $('bibleH').textContent='Bible Settings';$('biWhere').textContent=baseName(bible)+' · '+bible;
   pickSeg($('biKinds'),'kind',bibleInfo.label);pickSeg($('biNum'),'num',bibleInfo.numbering);biTexts();
+  var tp=bibleInfo.titlePage||{};['Title','Credit','Contact','Copyright'].forEach(function(k){$('bi'+k).value=tp[k]||''});
+  var key=bibleInfo.colorKey||{};
+  $('biKey').innerHTML=COLORS.map(function(c){return '<label class="bik"><i class="csw" data-color="'+c+'"></i><span>'+COLOR_NAMES[c]+'</span><input data-ck="'+c+'" value="'+esc(key[c]||'')+'" placeholder="What '+COLOR_NAMES[c].toLowerCase()+' means in this Bible" autocomplete="off"></label>'}).join('');
   $('bibled').hidden=false;
   requestAnimationFrame(function(){segMark($('biKinds'));segMark($('biNum'))});
 }
@@ -2577,6 +2613,16 @@ $('biNum').addEventListener('click',function(e){
   saveBible(bible,{numbering:x.dataset.num}).catch(failed);
 });
 $('biX').onclick=function(){$('bibled').hidden=true};
+// Title Page (what New Screenplay fills in, in this Bible's Binders) and Color Key (what each color means, in the color menus)
+['Title','Credit','Contact','Copyright'].forEach(function(k){$('bi'+k).addEventListener('change',function(){
+  if(!bible)return;var tp=Object.assign({},bibleInfo.titlePage||{});tp[k]=this.value.trim();if(!tp[k])delete tp[k];
+  bibleInfo.titlePage=tp;saveBible(bible,{titlePage:tp}).catch(failed);
+})});
+$('biKey').addEventListener('change',function(e){
+  var i=e.target.closest('[data-ck]');if(!i||!bible)return;var key=Object.assign({},bibleInfo.colorKey||{});
+  key[i.dataset.ck]=i.value.trim();if(!key[i.dataset.ck])delete key[i.dataset.ck];
+  bibleInfo.colorKey=key;saveBible(bible,{colorKey:key}).catch(failed);
+});
 // A Bible's label changed. Binders' own labels are only set aside in a Series or a Franchise; going back to Mixed gives them
 // back (one that never had one becomes Series or Feature: bible.js mixedKind). A Series Bible becoming anything else asks once
 // about its screenplays' episode titles; becoming a Series offers to make their subtitles episode titles.
@@ -3668,7 +3714,9 @@ $('boardGrid').addEventListener('click',function(e){
 // card colors, scene colors and comment colors, so choosing a color works the same everywhere.
 function colorItems(now,pick){
   var off=colorsOn?[]:[{header:'Colors are off (Settings › Theme)'}];   // a choice still counts; it shows when colors are on
-  return off.concat(COLORS.map(function(c){return {label:COLOR_NAMES[c],swatch:c,hint:now===c?'✓':'',run:function(){pick(c)}}})
+  // (in a Bible, each color's meaning from its color key: "Red — Maya's storyline", Bible Settings)
+  var key=bible&&bibleInfo&&bibleInfo.colorKey||{};
+  return off.concat(COLORS.map(function(c){var k=typeof key[c]==='string'&&key[c].trim();return {label:COLOR_NAMES[c]+(k?' — '+k:''),swatch:c,hint:now===c?'✓':'',run:function(){pick(c)}}})
     .concat([{sep:1},{label:'No color',disabled:!now,run:function(){pick(null)}}]));
 }
 function colorCard(href,color){
@@ -4152,7 +4200,9 @@ async function loadDicts(){
   try{
     if(native){
       setDict('central',await readJson(join(await appConfigPath(),'dictionary.json'),[]));
-      setDict('binder',binder?await readJson(bpath('dictionary.json'),[]):[]);
+      // (a Binder in a Bible: its own words and the Bible's, which every Binder in the Bible shares: bible.js)
+      var own=binder?await readJson(bpath('dictionary.json'),[]):[],shared=binder&&!loose&&bible?await readJson(bibleDict(),[]):[];
+      setDict('binder',own.concat(shared.filter(function(w){return own.indexOf(w)<0})));
     }else{
       setDict('central',JSON.parse(store('fountain:dict:central')||'[]'));
       setDict('binder',JSON.parse(store('fountain:dict:binder')||'[]'));
@@ -4167,10 +4217,12 @@ async function saveDict(which){
   if(which==='central'){var d=await appConfigPath();await ensureDir(d);await writeJson(join(d,'dictionary.json'),getDict('central'));return}
   // A shared binder may have the dictionary edited by someone else too. Words added on disk since we loaded it are kept (unless
   // we deliberately removed them here), so two people adding words never erase each other's.
-  var path=bpath('dictionary.json'),disk=await readJson(path,[]);
+  // In a Bible the words go to the Bible's dictionary, shared by its Binders; a word removed here goes from the Binder's own too.
+  var inBible=binder&&!loose&&bible,path=inBible?bibleDict():bpath('dictionary.json'),disk=await readJson(path,[]);
   disk.forEach(function(w){if(!dictBase.binder.has(w)&&!dictGone.binder.has(w))addWord('binder',w)});
   var words=getDict('binder');
   await writeJson(path,words);
+  if(inBible){var own=await readJson(bpath('dictionary.json'),[]),keep=own.filter(function(w){return words.indexOf(w.toLowerCase())>-1||words.indexOf(w)>-1});if(keep.length!==own.length)await writeJson(bpath('dictionary.json'),keep)}
   dictBase.binder=new Set(words);refreshSpellUi();
 }
 // The spelling dictionary takes a moment to build, so it loads when the browser is idle and only AFTER start-up (the splash screen,
@@ -4182,7 +4234,7 @@ function warmSpell(){
   if(window.requestIdleCallback)window.requestIdleCallback(go,{timeout:5000});else setTimeout(go,1500);
 }
 function refreshSpellUi(){if(view)view.dispatch({effects:refreshSpell.of(null)})}
-function addToDict(which,w){dictGone[which].delete(w.toLowerCase());addWord(which,w);refreshSpellUi();saveDict(which).catch(failed);toast('Added “'+w+'” to '+(which==='binder'?'this Binder’s':'your')+' dictionary')}
+function addToDict(which,w){dictGone[which].delete(w.toLowerCase());addWord(which,w);refreshSpellUi();saveDict(which).catch(failed);toast('Added “'+w+'” to '+(which==='binder'?(bible&&!loose?'this Bible’s':'this Binder’s'):'your')+' dictionary')}
 function dropFromDict(which,w){dictGone[which].add(w.toLowerCase());removeWord(which,w);refreshSpellUi();saveDict(which).catch(failed)}
 
 /* --- editor context menu: spelling, fonts, clipboard --- */

@@ -1426,6 +1426,12 @@ button.fc:focus-visible{transform:translateY(-2px);box-shadow:0 6px 14px #0002}@
 .kinds.k3{grid-template-columns:repeat(3,1fr)}.kinds.k2{grid-template-columns:repeat(2,1fr)}
 #bibled .kinds,#mkbd .kinds{margin:2px 0 6px}
 #bibled .dbtns.l{justify-content:flex-start;padding:4px 0 0}
+/* Bible Settings › Color Key: a swatch, the color's name, and a box for what it means */
+.bikey .bik{display:grid;grid-template-columns:14px 64px 1fr;align-items:center;gap:8px;margin:0 0 6px}
+.bikey .bik .csw{width:14px;height:14px;border-radius:2px;background:var(--csw-bg,var(--csw))}
+.bikey .bik span{font-size:13px}
+.bikey .bik input{font:13px/1.4 system-ui,sans-serif;color:var(--fg);background:none;border:0;border-bottom:1px solid var(--line);padding:3px 0;min-width:0}
+.bikey .bik input:focus{outline:none;border-bottom-color:var(--accent)}
 #bsBible .hint{margin:0 0 6px}#bsSeasonL span{display:flex;align-items:center;gap:8px;font-size:13px}
 /* Make a Bible: the Binders to pick, one checkbox each; one that can't move (a folder chosen on this computer, in a browser)
    is shown, unpicked, with why */

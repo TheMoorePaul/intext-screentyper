@@ -1065,6 +1065,37 @@ try{
     await js(`(()=>{const i=document.getElementById('bsSeason');i.value='2';i.dispatchEvent(new Event('change',{bubbles:true}))})()`);await sleep(800);
     await js(`document.getElementById('bsetX').click()`);await sleep(300);
     ok(await js(`/Night Owl\\s*›\\s*Season 2/.test(document.querySelector('.crumb').innerText)`),'the breadcrumb then says "Night Owl › Season 2"');
+    // Phase 2: Bible Settings › Title Page and Color Key; New Screenplay in a season fills them in, with the next episode number
+    await js(`document.querySelector('.tv [data-tv="bible"]').click()`);await sleep(400);
+    await js(`document.querySelector('#list [data-bset]').click()`);await sleep(400);
+    await js(`(()=>{const t=document.getElementById('biTitle');t.value='Night Owl';t.dispatchEvent(new Event('change',{bubbles:true}));const k=document.querySelector('#biKey [data-ck="red"]');k.value='Maya’s storyline';k.dispatchEvent(new Event('change',{bubbles:true}))})()`);await sleep(600);
+    ok(await js(`navigator.storage.getDirectory().then(d=>d.getDirectoryHandle('Night Owl')).then(d=>d.getDirectoryHandle('.bible')).then(d=>d.getFileHandle('bible.json')).then(f=>f.getFile()).then(f=>f.text()).then(t=>{const o=JSON.parse(t);return o.titlePage.Title==='Night Owl'&&o.colorKey.red==='Maya’s storyline'})`),
+      'Bible Settings keeps the title page defaults and the color key in bible.json');
+    await js(`document.getElementById('biX').click()`);await sleep(300);
+    await js(`document.querySelector('.tv [data-tv="this"]').click()`);await sleep(300);
+    await js(`document.getElementById('bMenu').click()`);await sleep(150);await js(`document.querySelector('#menu [data-m="new"]').click()`);
+    ok(await seen(`!document.getElementById('nsd').hidden&&document.getElementById('nsEpisode').value==='201'&&document.getElementById('nsTitle').value==='Night Owl'`,5000),
+      'New Screenplay in Season 2 suggests Episode 201 and fills in the Bible’s title');
+    await js(`document.getElementById('nsX').click()`);await sleep(400);
+    // the color key in a color menu (right-click a scene in the Scenes tab)
+    await js(`document.querySelector('.tabs [data-t="s"]').click()`);await sleep(300);
+    const cm=await js(`(()=>{const r=document.querySelector('#list .sb[data-sc]'),b=r.getBoundingClientRect();r.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:b.left+20,clientY:b.top+5}));return [...document.querySelectorAll('#ctx button')].map(x=>x.textContent)})()`);
+    ok(cm.some(x=>/Red — Maya’s storyline/.test(x)),'color menus show the color key ('+cm.slice(0,3).join('|')+')');
+    await js(`document.body.click()`);await sleep(200);
+    // spelling words in the Bible's dictionary count in every Binder in it
+    await js(`(async()=>{const b=await (await (await navigator.storage.getDirectory()).getDirectoryHandle('Night Owl')).getDirectoryHandle('.bible');const w=await (await b.getFileHandle('dictionary.json',{create:true})).createWritable();await w.write('["Zorbly"]');await w.close()})()`);
+    await js(`document.querySelector('.tabs [data-t="f"]').click()`);await sleep(300);
+    await js(`document.querySelector('.tv [data-tv="bible"]').click()`);await sleep(500);
+    await js(`[...document.querySelectorAll('#list .bbin')].find(r=>/Beta/.test(r.innerText)).click()`);await sleep(2500);
+    await js(`document.getElementById('bMenu').click()`);await sleep(150);await js(`document.querySelector('#menu [data-m="look"]').click()`);await sleep(300);
+    await js(`document.querySelector('#lookd [data-pt="spell"]').click()`);await sleep(400);
+    ok(await js(`/zorbly/i.test(document.getElementById('dictBinder').textContent)&&/Night Owl/.test(document.getElementById('dictBinderN').textContent)`),
+      'a word in the Bible’s dictionary counts in another of its Binders');
+    await js(`document.getElementById('lookX')&&document.getElementById('lookX').click()`);await sleep(300);
+    await js(`document.querySelector('.tabs [data-t="f"]').click()`);await sleep(300);
+    await js(`[...document.querySelectorAll('.tv button')].find(b=>b.dataset.tv==='bible').click()`);await sleep(400);
+    await js(`[...document.querySelectorAll('#list .bbin')].find(r=>/Alpha/.test(r.innerText)).click()`);await sleep(2500);
+    await js(`document.querySelector('.tv [data-tv="this"]').click()`);await sleep(300);
     // back to Mixed: own labels again, and the episode titles asked about once
     await js(`document.querySelector('.tv [data-tv="bible"]').click()`);await sleep(500);
     await js(`document.querySelector('#list [data-bset]').click()`);await sleep(400);

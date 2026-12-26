@@ -134,7 +134,10 @@ Night Owl/                 the Bible
 - `bible.json`: `{"app": "InText", "version": 1, "label": "series" | "franchise" | "mixed", "numbering": "season" | "show",
   "created": "<date>"}`. `version` is the **Bible format**, with the same promise as the Binder format above (a newer one is
   opened only by a newer InText). `numbering` is how a Series suggests new Episode numbers: `season` (Season 2's are 201,
-  202…) or `show` (counting on through the whole show).
+  202…) or `show` (counting on through the whole show). Optional: `"titlePage": {"Title", "Credit", "Contact", "Copyright"}`
+  (what New Screenplay fills in, in its Binders) and `"colorKey": {"red": "Maya's storyline", …}` (what each color means).
+- `.bible/dictionary.json`: spelling words every Binder in the Bible shares (a list, like a Binder's `dictionary.json`; a Binder's
+  own words still count too).
 - In a Series Bible each Binder is a season, shown as "Season 2" from `"season": 2` in its `binder.json`; in a Franchise, each is
   a film. A Binder's own `"kind"` is never changed by its Bible's label, only set aside; when a Series or Franchise Bible becomes
   Mixed, a Binder without one gets `series` or `feature`.

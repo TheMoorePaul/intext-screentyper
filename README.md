@@ -445,7 +445,13 @@ Bible's name for the Bible view.
 - **On disk** it's a plain folder: `.bible` (what it is), `Bible Notes`, and the Binders, each unchanged inside
   ([docs/FILE-FORMAT.md](docs/FILE-FORMAT.md)).
 
-Sharing character cards, spelling words, title page defaults and more between a Bible's Binders comes next.
+What a Bible's Binders share (Bible Settings):
+- **Spelling words.** A word added to the dictionary in one of its Binders counts in all of them (it's kept in the Bible).
+- **Title Page.** The show's Title, Credit, Contact and Copyright, filled in by New Screenplay in any of its Binders. In a Series,
+  New Screenplay also suggests the next Episode number: Season 2's next one (201, 202…), or the next through the whole show.
+- **Color Key.** What each of the eight colors means in this Bible, shown wherever you pick a color ("Red — Maya's storyline").
+
+Shared character cards, pictures and export settings come next.
 
 ## The Shelf, loose screenplays, and moving between Binders
 
