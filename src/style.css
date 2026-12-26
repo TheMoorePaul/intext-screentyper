@@ -1530,6 +1530,8 @@ button,.fr,.bh,.sb,.krow{transition:background-color var(--t-fast) var(--ease),b
 #cardp .cardph button{cursor:pointer;flex:none;font:12px system-ui,sans-serif;padding:4px 8px;border:1px solid var(--line);border-radius:var(--r);background:none;color:var(--fg)}
 @media (hover:hover){#cardp .cardph button:hover{border-color:var(--mute)}}
 #cardp .cardph .x{border:0;font-size:18px;line-height:1;padding:2px 8px;color:var(--mute)}
+#cardp .cardph small{flex:none;font-size:11px;color:var(--mute);white-space:nowrap}   /* a Bible card: "Shared by 3 seasons" */
+#cardp .cardph small[hidden],#cardp .cardph button[hidden]{display:none}
 #cardpEd{flex:1;min-height:0;position:relative}
 #cardpEd .cm-editor{height:100%;background:none}
 #cardpEd .cm-editor.cm-focused{outline:0}

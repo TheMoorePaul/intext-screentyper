@@ -1033,7 +1033,7 @@ try{
   // -- Bibles (bible.js): two Binders on the Shelf made into a Bible, its view, its settings, a Bible note, its stack on the Shelf
   {
     await js(`(async()=>{const r=await navigator.storage.getDirectory();
-      for(const [n,kind,t] of [['Alpha','series','Title: Night Owl\\nEpisode Title: Pilot\\n\\nINT. DINER - NIGHT\\n\\nShe waits.\\n'],['Beta','feature','Title: Night Owl\\n\\nEXT. ROAD - DAY\\n\\nHe drives.\\n']]){
+      for(const [n,kind,t] of [['Alpha','series','Title: Night Owl\\nEpisode Title: Pilot\\n\\nINT. DINER - NIGHT\\n\\nShe waits.\\n\\nMAYA\\nWe are open.\\n'],['Beta','feature','Title: Night Owl\\n\\nEXT. ROAD - DAY\\n\\nHe drives.\\n']]){
         const d=await r.getDirectoryHandle(n,{create:true}),bd=await d.getDirectoryHandle('.binder',{create:true});
         let w=await (await bd.getFileHandle('binder.json',{create:true})).createWritable();await w.write(JSON.stringify({app:'InText',version:1,kind}));await w.close();
         w=await (await d.getFileHandle('Episode.fountain',{create:true})).createWritable();await w.write(t);await w.close();}})()`);
@@ -1077,6 +1077,23 @@ try{
     ok(await seen(`!document.getElementById('nsd').hidden&&document.getElementById('nsEpisode').value==='201'&&document.getElementById('nsTitle').value==='Night Owl'`,5000),
       'New Screenplay in Season 2 suggests Episode 201 and fills in the Bible’s title');
     await js(`document.getElementById('nsX').click()`);await sleep(400);
+    // A character's card in a season, promoted to the Bible: the Bible card holds it, the season keeps a short card linking to it
+    await js(`document.querySelector('.tabs [data-t="c"]').click()`);await sleep(300);
+    await js(`[...document.querySelectorAll('#list .ch .chh .rn')].find(b=>b.dataset.rn==='MAYA').click()`);await sleep(500);
+    await js(`[...document.querySelectorAll('#ctx button')].find(b=>b.textContent==='Create and open Character Card').click()`);
+    ok(await seen(`!document.getElementById('cardp').hidden&&!document.getElementById('cardpSw').hidden&&document.getElementById('cardpSw').textContent==='Promote to Bible…'`,6000),
+      'in a Bible, a character\'s card offers Promote to Bible… when the Bible has no card for them');
+    await js(`document.getElementById('cardpSw').click()`);await until(`!document.getElementById('ask').hidden`);
+    await js(`document.getElementById('askOk').click()`);
+    ok(await seen(`!document.getElementById('cardp').hidden&&document.getElementById('cardpT').textContent==='Character Card · Bible'&&/Shared by 2 seasons/.test(document.getElementById('cardpS').textContent)&&document.getElementById('cardpSw').textContent==='This Season'`,6000),
+      'Promote shows the Bible card, "Shared by 2 seasons", with This Season one tap away');
+    const cards=await js(`(async()=>{const r=await navigator.storage.getDirectory(),b=await r.getDirectoryHandle('Night Owl');const t=async (d,n)=>(await (await d.getFileHandle(n)).getFile()).text();
+      return [await t(await b.getDirectoryHandle('Characters'),'Maya.md'),await t(await (await b.getDirectoryHandle('Alpha')).getDirectoryHandle('Characters'),'Maya.md')]})()`);
+    ok(/#character/.test(cards[0])&&/\]\(<\.\.\/\.\.\/Characters\/Maya\.md>\)/.test(cards[1])&&/## This season/.test(cards[1])&&!/#character/.test(cards[1]),
+      'the card\'s text moved to Night Owl/Characters/Maya.md; the season\'s card is a short one linking to it');
+    await js(`document.getElementById('cardpSw').click()`);
+    ok(await seen(`document.getElementById('cardpT').textContent==='Character Card'&&document.getElementById('cardpSw').textContent==='Bible Card'`,5000),'This Season switches to the season\'s card, with Bible Card one tap away');
+    await js(`document.querySelector('#cardpEd .cm-content').focus()`);await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await sleep(300);
     // the color key in a color menu (right-click a scene in the Scenes tab)
     await js(`document.querySelector('.tabs [data-t="s"]').click()`);await sleep(300);
     const cm=await js(`(()=>{const r=document.querySelector('#list .sb[data-sc]'),b=r.getBoundingClientRect();r.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:b.left+20,clientY:b.top+5}));return [...document.querySelectorAll('#ctx button')].map(x=>x.textContent)})()`);
@@ -1085,7 +1102,8 @@ try{
     // spelling words in the Bible's dictionary count in every Binder in it
     await js(`(async()=>{const b=await (await (await navigator.storage.getDirectory()).getDirectoryHandle('Night Owl')).getDirectoryHandle('.bible');const w=await (await b.getFileHandle('dictionary.json',{create:true})).createWritable();await w.write('["Zorbly"]');await w.close()})()`);
     await js(`document.querySelector('.tabs [data-t="f"]').click()`);await sleep(300);
-    await js(`document.querySelector('.tv [data-tv="bible"]').click()`);await sleep(500);
+    await js(`document.querySelector('.tv [data-tv="bible"]').click()`);
+    await until(`[...document.querySelectorAll('#list .bbin')].some(r=>/Beta/.test(r.innerText))`,6000);
     await js(`[...document.querySelectorAll('#list .bbin')].find(r=>/Beta/.test(r.innerText)).click()`);await sleep(2500);
     await js(`document.getElementById('bMenu').click()`);await sleep(150);await js(`document.querySelector('#menu [data-m="look"]').click()`);await sleep(300);
     await js(`document.querySelector('#lookd [data-pt="spell"]').click()`);await sleep(400);

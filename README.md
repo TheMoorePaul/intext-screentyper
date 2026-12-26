@@ -451,7 +451,11 @@ What a Bible's Binders share (Bible Settings):
   New Screenplay also suggests the next Episode number: Season 2's next one (201, 202…), or the next through the whole show.
 - **Color Key.** What each of the eight colors means in this Bible, shown wherever you pick a color ("Red — Maya's storyline").
 
-Shared character cards, pictures and export settings come next.
+- **Character cards.** A character can have a card in the Bible (its `Characters` folder) for what lasts about them, while each
+  Binder's own card is that season's part. A character's card opens on this season's part, with **Bible Card** one tap away in the
+  card's title bar (and **This Season** back); a Bible card says how many seasons share it. A character without a Bible card gets
+  **Promote to Bible…** there instead: the card's text moves up to the Bible card (under its own heading, if the Bible already has
+  one), and the Binder keeps a short card for this season that links to it. A backup of the Binder's card is kept first.
 
 ## The Shelf, loose screenplays, and moving between Binders
 

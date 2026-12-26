@@ -2487,7 +2487,7 @@ async function episodesAcross(binders,out,nm,phrase){
 /* --- Bibles (bible.js) ---
    A folder of Binders that share things. Here: knowing which Bible the open Binder (or Bible note) belongs to, the Binder tab's
    Bible view (its Binders and Bible Notes, with a breadcrumb at the top of the tab), Bible Settings, and Make a Bible. */
-var bible=null,bibleInfo=null,bibleKids=[],bibleNotes=[],binderInfos={};   // the Bible, its settings, its Binders, its notes; binder.json per Binder
+var bible=null,bibleInfo=null,bibleKids=[],bibleNotes=[],binderInfos={},bibleLoads=0;   // the Bible, its settings, its Binders, its notes; binder.json per Binder
 // b: the Binder just opened; notePath: a loose file just opened (a note in a Bible's Bible Notes folder belongs to the Bible)
 async function noteBible(b,notePath){
   var bb=null;
@@ -2500,7 +2500,9 @@ async function noteBible(b,notePath){
   else{bible=null;bibleInfo=null;bibleKids=[];bibleNotes=[];if(treeView==='bible')treeView='this'}
 }
 async function loadBibleKids(){
-  bibleKids=bible?await bibleBinders(bible):[];
+  var mine=++bibleLoads,kids=bible?await bibleBinders(bible):[];
+  if(mine!==bibleLoads)return;                               // (a newer look at the Bible started meanwhile: its answer wins)
+  bibleKids=kids;
   for(var k of bibleKids){
     var info=await readJson(join(join(k,'.binder'),'binder.json'),{}).catch(function(){return {}});binderInfos[k]=info&&typeof info==='object'?info:{};
     if(Object.prototype.hasOwnProperty.call(KINDS,binderInfos[k].kind))binderKinds[k]=binderInfos[k].kind;
@@ -4349,7 +4351,7 @@ function editorMenu(pos,more,card){
     var si=sceneOfLine(getItems(st),line.number-1);if(si>=0)items.push({label:'Scene color',sub:sceneColorMenu(si)});
   }
   // the card of the scene or character on this line, beside the screenplay (made first if there isn't one yet)
-  if(card)items.push({label:(card.have?'Open ':'Create and open ')+card.kindLabel,run:function(){(card.have?openCardPanel(card.rel):createCard(card)).catch(failed)}});
+  if(card)items.push({label:(card.have||card.haveBible?'Open ':'Create and open ')+card.kindLabel,run:function(){(card.have?openCardPanel(card.rel):card.haveBible?openCardPanel(card.rel,'bible'):createCard(card)).catch(failed)}});
   if(native&&binder&&!mdMode)items.push({label:'Insert picture here…',run:function(){insertImage(pos).catch(failed)}});
   items.push({sep:1},{label:'Undo',hint:keyText(getKey('undo')),run:function(){undo(view);view.focus()}},{label:'Redo',hint:keyText(getKey('redo')),run:function(){redo(view);view.focus()}});
   // Cut, Copy and Paste are on the phone's own text toolbar, which appears with a long press anyway
@@ -4416,7 +4418,8 @@ async function charCard(name){
   var its=getItems(view.state),title=screenplayTitle({title:mget('Title')},baseName(fileRel)),n=canon(name);
   var c=cardCandidates('characters',its,aliases,roles,title).find(function(x){return x.key===n});
   if(!c)return null;
-  return {kind:'characters',kindLabel:'Character Card',rel:c.file,b:binder,title:title,its:its,have:await exists(absPath(c.file))};
+  var bp=bibleCardPath(c.file),haveBible=bp?await exists(bp).catch(function(){return false}):false;
+  return {kind:'characters',kindLabel:'Character Card',rel:c.file,b:binder,title:title,its:its,have:await exists(absPath(c.file)),haveBible:haveBible};
 }
 // Clicking a name in the Characters tab: its card beside the screenplay, or (no card yet) a small menu offering to make it,
 // so a plain click never creates a file on its own
@@ -4425,6 +4428,7 @@ async function openCharCard(name,x,y){
   // on a narrow screen the Infodrawer covers the page, so it steps aside for the card (as it does for a scene)
   var aside=function(){if(mobile||matchMedia('(max-width:753px)').matches)body.classList.remove('open')};
   if(card.have){aside();await openCardPanel(card.rel);return}
+  if(card.haveBible){aside();await openCardPanel(card.rel,'bible');return}   // (only a Bible card: that one)
   showCtx(x,y,[{header:canon(name)},{label:'Create and open Character Card',run:function(){aside();createCard(card).catch(failed)}}]);
 }
 // From the keyboard: a name is a tab stop (tabindex in renderDrawer), Enter or Space opens its card like a click
@@ -4447,16 +4451,20 @@ async function createCard(card){
   tree=await scanTree();renderDrawer();
   await openCardPanel(card.rel);
 }
-async function openCardPanel(rel){
+// side 'bible': the character's Bible card (in a Bible: its Characters folder, the same file name as the Binder's card), which
+// holds what lasts about them; the Binder's own card is then this season's part (bible.js)
+async function openCardPanel(rel,side){
   if(!binder||loose)return;
-  if(cardp&&cardp.b===binder&&cardp.rel===rel){cardp.view.focus();return}
+  var onBible=side==='bible'&&!!bibleCardPath(rel);
+  if(cardp&&cardp.b===binder&&cardp.rel===rel&&!!cardp.bibleSide===onBible){cardp.view.focus();return}
   await closeCardPanel();
-  if(fileRel===rel){view.focus();return}                    // it's the file the editor is showing: nothing to float
-  var path=absPath(rel),text=await readDoc(path);
-  var c={b:binder,rel:rel,path:path,disk:text,eol:/\r\n/.test(text)?'\r\n':'\n',dirty:false,t:0};
+  if(fileRel===rel&&!onBible){view.focus();return}         // it's the file the editor is showing: nothing to float
+  var path=onBible?bibleCardPath(rel):absPath(rel),text=await readDoc(path);
+  var c={b:binder,rel:rel,path:path,disk:text,eol:/\r\n/.test(text)?'\r\n':'\n',dirty:false,t:0,bibleSide:onBible};
   // the title bar says what kind of card it is; the card's own first heading already says whose (or which scene)
   var nm=baseName(rel).replace(/\.md$/i,''),kd=rel.indexOf(CARD_FOLDERS.characters+'/')===0?'Character Card':rel.indexOf(CARD_FOLDERS.scenes+'/')===0?'Scene Card':nm;
-  $('cardpT').textContent=kd;$('cardpT').title=nm;$('cardp').setAttribute('aria-label',kd+': '+nm);$('cardp').hidden=false;placeCardPanel();
+  $('cardpT').textContent=kd+(onBible?' · Bible':'');$('cardpT').title=nm;$('cardp').setAttribute('aria-label',kd+(onBible?' in the Bible':'')+': '+nm);$('cardp').hidden=false;placeCardPanel();
+  cardSides(rel,onBible).catch(function(){});
   c.view=createEditor($('cardpEd'),{mode:'md',doc:text.replace(/\r\n?/g,'\n'),
     onChange:function(){c.dirty=true;clearTimeout(c.t);c.t=setTimeout(function(){flushCard().catch(failed)},800)},
     onRenamed:function(){},onFocus:function(){},onBlur:function(){flushCard().catch(failed)}});
@@ -4522,7 +4530,49 @@ $('cardpH').addEventListener('pointerdown',function(e){
 });
 $('cardp').addEventListener('pointerup',function(){keepCardPlace()});          // (after a resize from the corner)
 $('cardpX').onclick=function(){closeCardPanel().then(function(){view.focus()}).catch(failed)};
-$('cardpOpen').onclick=function(){var rel=cardp&&cardp.rel;if(!rel)return;closeCardPanel().then(function(){return openScript(rel)}).catch(failed)};
+$('cardpOpen').onclick=function(){var c=cardp;if(!c)return;var rel=c.rel,bp=c.bibleSide?c.path:null;closeCardPanel().then(function(){return bp?openPath(bp):openScript(rel)}).catch(failed)};
+/* A character's card in a Bible: this season's part (the Binder's own card) and the Bible card (what lasts), one tap apart.
+   The panel's title bar has the switch; a character with no Bible card yet gets Promote to Bible… there instead: the card's text
+   moves up to the Bible card (merged under a heading if the Bible already has one), and the Binder keeps a short card for this
+   season that links to it. A backup of the Binder's card is kept first. */
+function bibleCardPath(rel){return bible&&!loose&&rel&&rel.indexOf(CARD_FOLDERS.characters+'/')===0?rel.split('/').reduce(join,bible):null}
+async function cardSides(rel,onBible){
+  var sw=$('cardpSw'),sh=$('cardpS'),bp=bibleCardPath(rel);
+  sw.hidden=sh.hidden=true;if(!bp)return;
+  var haveBible=await exists(bp).catch(function(){return false}),haveSeason=await exists(absPath(rel)).catch(function(){return false});
+  if(!cardp||cardp.rel!==rel)return;
+  if(onBible){
+    var n=bibleKids.length;sh.textContent=n>1?'Shared by '+n+' '+(bibleInfo&&bibleInfo.label==='series'?'seasons':'Binders'):'In the Bible';sh.hidden=false;
+    if(haveSeason){sw.textContent=bibleInfo&&bibleInfo.label==='series'?'This Season':'This Binder';sw.dataset.go='season';sw.hidden=false}
+  }else if(haveBible){sw.textContent='Bible Card';sw.dataset.go='bible';sw.hidden=false}
+  else{sw.textContent='Promote to Bible…';sw.dataset.go='promote';sw.hidden=false}
+}
+$('cardpSw').onclick=function(){
+  var c=cardp;if(!c)return;var go=this.dataset.go;
+  if(go==='bible')openCardPanel(c.rel,'bible').catch(failed);
+  else if(go==='season')openCardPanel(c.rel).catch(failed);
+  else if(go==='promote')promoteCard(c.rel).catch(failed);
+};
+async function promoteCard(rel){
+  var bp=bibleCardPath(rel);if(!bp)return;
+  await flushCard().catch(failed);
+  var sp=absPath(rel),text=await readText(sp),eol=/\r\n/.test(text)?'\r\n':'\n';text=text.replace(/\r\n?/g,'\n');
+  var head=(text.match(/^#\s+(.+)$/m)||[])[1]||baseName(rel).replace(/\.md$/i,''),label=binderLabelOf(binder),where=label+(bibleInfo.label==='mixed'?'':' ('+baseName(binder)+')');
+  if(bibleInfo.label==='mixed')where=baseName(binder);
+  var ok=await ask({title:'Promote '+head+'’s card to the Bible?',message:'What this card says moves to '+head+'’s card in “'+baseName(bible)+'”, shared by its Binders'+(await exists(bp)?' (added under its own heading, since the Bible already has a card for '+head+')':'')+'. This Binder keeps a short card for '+head+' here, linking to it. A backup of this card is kept first.',ok:'Promote'});
+  if(!ok)return;
+  await closeCardPanel();
+  var bd=bpath('backups');await ensureDir(bd);await writeText(join(bd,backupName(rel)),text);   // (the backup, as a screenplay's)
+  var bible0=await exists(bp)?(await readText(bp)).replace(/\r\n?/g,'\n'):null;
+  var body=text.replace(/^#\s+.+\n?/m,'').replace(/^\n+/,'');
+  var bt=bible0==null?text:bible0.replace(/\s+$/,'')+'\n\n## From '+where+'\n\n'+body;
+  await ensureDir(dirPart(bp));await writeText(bp,bt.replace(/\n/g,eol));
+  var link='../'.repeat(rel.split('/').length)+rel;
+  var season='# '+head+(bibleInfo.label==='mixed'?'':' — '+label)+'\n\nWhat lasts about '+head+' is on the Bible’s card: ['+head+' in '+baseName(bible)+'](<'+link+'>)\n\n## '+(bibleInfo.label==='series'?'This season':'Here')+'\n\n';
+  await writeText(sp,season.replace(/\n/g,eol));
+  await openCardPanel(rel,'bible');
+  toast(head+'’s card is in the Bible now; this Binder keeps a short card for '+(bibleInfo.label==='series'?'this season':'here')+'.',5000);
+}
 // Right-click (or long-press) in the card: its spelling, then the editing basics. Nothing that only makes sense in a screenplay
 // (Force element, fonts, pictures, comments in the margin).
 function cardMenu(v,pos,more){

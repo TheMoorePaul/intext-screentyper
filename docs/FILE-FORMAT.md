@@ -136,6 +136,9 @@ Night Owl/                 the Bible
   opened only by a newer InText). `numbering` is how a Series suggests new Episode numbers: `season` (Season 2's are 201,
   202…) or `show` (counting on through the whole show). Optional: `"titlePage": {"Title", "Credit", "Contact", "Copyright"}`
   (what New Screenplay fills in, in its Binders) and `"colorKey": {"red": "Maya's storyline", …}` (what each color means).
+- `Characters/` (beside `Bible Notes`): the Bible's character cards, ordinary notes named like a Binder's (`Maya.md`), for what
+  lasts about each character. A Binder's own `Characters/Maya.md` is that season's part; after Promote to Bible it's a short card
+  whose link (`[Maya in Night Owl](<../../Characters/Maya.md>)`) leads to the Bible card.
 - `.bible/dictionary.json`: spelling words every Binder in the Bible shares (a list, like a Binder's `dictionary.json`; a Binder's
   own words still count too).
 - In a Series Bible each Binder is a season, shown as "Season 2" from `"season": 2` in its `binder.json`; in a Franchise, each is
