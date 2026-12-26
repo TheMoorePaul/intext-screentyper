@@ -1083,6 +1083,17 @@ try{
     ok(await js(`!!document.querySelector('#spRecent .rc.bible[data-p="/web/Night Owl"]')&&!document.querySelector('#spRecent .rc[data-p="/web/Night Owl/Alpha"]')`),'the Shelf shows the Bible as one stack, not its Binders');
     await js(`document.querySelector('#spRecent .rc.bible').click()`);
     ok(await seen(`document.getElementById('splash').classList.contains('closed')&&(document.querySelector('.tv .on')||{}).textContent==='This Bible'`,8000),'opening the stack opens the Bible, on its Bible view');
+    // Take Out of Bible (right-click a Binder in the Bible view): it moves back beside the Bible
+    await js(`(()=>{const r=[...document.querySelectorAll('#list .bbin')].find(x=>/Beta/.test(x.innerText)),b=r.getBoundingClientRect();r.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:b.left+20,clientY:b.top+5}))})()`);await sleep(250);
+    await js(`[...document.querySelectorAll('#ctx button')].find(b=>b.textContent==='Take Out of Bible').click()`);await sleep(1500);
+    const out=await js(`(async()=>{const r=await navigator.storage.getDirectory();let a=false,b=true;try{await (await r.getDirectoryHandle('Beta')).getDirectoryHandle('.binder');a=true}catch(e){}try{await (await r.getDirectoryHandle('Night Owl')).getDirectoryHandle('Beta')}catch(e){b=false}return [a,b]})()`);
+    ok(out[0]&&!out[1]&&await js(`[...document.querySelectorAll('#list .bbin')].length===1`),'Take Out of Bible moves the Binder back beside the Bible, a Binder on its own again');
+    // Delete Bible, keeping its Binders: they move out first; the Bible (with its notes) goes to InText's Trash
+    await js(`document.querySelector('#list [data-bset]').click()`);await sleep(400);
+    await js(`document.getElementById('biDel').click()`);await until(`!document.getElementById('ask').hidden`);
+    await js(`[...document.querySelectorAll('#askL button')].find(b=>b.textContent==='Keep its Binders').click()`);await sleep(2500);
+    const del=await js(`(async()=>{const r=await navigator.storage.getDirectory();let bible=true,alpha=false;try{await r.getDirectoryHandle('Night Owl')}catch(e){bible=false}try{await (await r.getDirectoryHandle('Alpha')).getDirectoryHandle('.binder');alpha=true}catch(e){}return [bible,alpha]})()`);
+    ok(!del[0]&&del[1]&&await js(`!document.querySelector('.crumb')`),'Delete Bible › Keep its Binders moves them back out, and the Bible goes to the Trash (not deleted)');
   }
   ok(await js(`window.__csp.length===0`),'still nothing blocked after using it (Binders, the Trash, the service worker)'+(await js(`window.__csp.join(', ')`).then(x=>x?': '+x:'')));
   // anything marked hidden really is hidden (a display rule in the stylesheet can override the hidden attribute; modals fade out instead)

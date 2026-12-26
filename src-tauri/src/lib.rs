@@ -596,6 +596,54 @@ async fn trash_moved_binder(app: tauri::AppHandle, path: String, copy: String) -
 async fn trash_moved_binder(_path: String, _copy: String) -> Result<(), String> {
     Err("The original Binder was kept: phones keep their Binders on one drive.".into())
 }
+// Take Out of Bible: a Binder in a Bible moves back out, beside the Bible (renamed "Name 2" there if its name is taken). It must
+// be a Binder you have, right inside a Bible; it stays on the same drive, so it's a rename.
+#[tauri::command]
+fn leave_bible(app: tauri::AppHandle, binder: String) -> Result<String, String> {
+    use tauri_plugin_fs::FsExt;
+    let refused = || "InText can only take out a Binder that's in a Bible.".to_string();
+    let b = std::fs::canonicalize(&binder).map_err(|_| refused())?;
+    let allowed = app.try_fs_scope().map_or(false, |s| s.is_allowed(&b));
+    let bible = b.parent().ok_or_else(refused)?;
+    if !b.join(".binder").is_dir() || !bible.join(".bible").is_dir() || !allowed {
+        return Err(refused());
+    }
+    let out = bible.parent().ok_or_else(refused)?;
+    let name = b.file_name().map(|n| n.to_string_lossy().to_string()).ok_or_else(refused)?;
+    let mut dest = out.join(&name);
+    let mut k = 1;
+    while dest.exists() {
+        k += 1;
+        dest = out.join(format!("{name} {k}"));
+    }
+    std::fs::rename(&b, &dest).map_err(|e| format!("Couldn't move it out of the Bible: {e}"))?;
+    if let Some(s) = app.try_fs_scope() {
+        let _ = s.allow_directory(&dest, true);
+    }
+    Ok(dest.to_string_lossy().to_string())
+}
+
+// Delete Bible: the Bible's folder to the Trash / Recycle Bin (never deleted), with whatever is still in it: only its .bible and
+// Bible Notes once its Binders were taken out, or every Binder in it when the writer chose that (the page asks first, naming
+// them). It must be a Bible you have.
+#[cfg(desktop)]
+#[tauri::command]
+async fn trash_bible(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    use tauri_plugin_fs::FsExt;
+    let refused = || "InText only moves a Bible it has opened to the Trash.".to_string();
+    let p = std::fs::canonicalize(&path).map_err(|_| refused())?;
+    let allowed = app.try_fs_scope().map_or(false, |s| s.is_allowed(&p));
+    if !p.join(".bible").is_dir() || !allowed {
+        return Err(refused());
+    }
+    to_system_trash(p).await
+}
+#[cfg(not(desktop))]
+#[tauri::command]
+async fn trash_bible(_path: String) -> Result<(), String> {
+    Err("On a phone, delete a Bible in a file manager app. Nothing was deleted.".into())
+}
+
 // Every file under a is in b at the same place with the same size (b may have more). Symlinks aren't followed.
 #[cfg(desktop)]
 fn same_files(a: &std::path::Path, b: &std::path::Path) -> bool {
@@ -764,7 +812,7 @@ pub fn run() {
             refresh_icon_after_update(_app);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![set_dock_icon, find_binders, make_bible, trash_moved_binder, email_file, move_to_trash, trash_moved_loose, binder_trash, empty_binder_trash, report_problem, open_guide, open_releases, install_version])
+        .invoke_handler(tauri::generate_handler![set_dock_icon, find_binders, make_bible, trash_moved_binder, leave_bible, trash_bible, email_file, move_to_trash, trash_moved_loose, binder_trash, empty_binder_trash, report_problem, open_guide, open_releases, install_version])
         .run(tauri::generate_context!())
         .expect("error while running InText");
 }

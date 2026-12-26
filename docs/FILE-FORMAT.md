@@ -141,6 +141,8 @@ Night Owl/                 the Bible
 - **Make a Bible** makes the folder beside the first Binder picked and moves the Binders into it. On the same drive that's a
   rename. A Binder on another drive is copied in, every file checked, and only then is the original sent to the Trash (never
   deleted); if the check fails, both are kept.
+- **Take Out of Bible** moves a Binder back beside its Bible (as "Name 2" if the name is taken there). **Delete Bible** sends the
+  Bible's folder to the Trash, with its Binders or after moving them back out, as the writer chooses.
 
 ## What stays on this computer only
 

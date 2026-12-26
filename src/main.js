@@ -13,7 +13,7 @@ import {runTime,sectionEighths,secLevel,moveScene} from './scenes.js';
 import {diffLines,wordDiff,hunks,stats as diffStats,backupTime} from './diff.js';
 import {isNight} from './sun.js';
 import {locSetting,saveLocSetting,currentLocation,describe as describeLoc,fromSystem,lookUp,MODES as LOC_MODES} from './location.js';
-import {isNative,fileSize,caseOnly,binderTrash,emptyBinderTrash,fileTime,isTauri,isWeb,pickFile,pickFolder,saveAs,writeText,readText,exists,ensureDir,renameFile,readTree as readTreeRaw,removePath,trashMovedLoose,trashName,copyFile,readBytes,writeBytes,appConfigPath,documentPath,pickSavePath,pathKind,listDir,appWindow,readJson,writeJson,join,baseName,isAndroid,ANDROID_STORAGE,setFolderBrowser,makeBibleFolder,copyFolder,trashMovedBinder,acrossDrives} from './native.js';
+import {isNative,fileSize,caseOnly,binderTrash,emptyBinderTrash,fileTime,isTauri,isWeb,pickFile,pickFolder,saveAs,writeText,readText,exists,ensureDir,renameFile,readTree as readTreeRaw,removePath,trashMovedLoose,trashName,copyFile,readBytes,writeBytes,appConfigPath,documentPath,pickSavePath,pathKind,listDir,appWindow,readJson,writeJson,join,baseName,isAndroid,ANDROID_STORAGE,setFolderBrowser,makeBibleFolder,copyFolder,trashMovedBinder,acrossDrives,leaveBibleFolder,trashBible} from './native.js';
 import {repairTop,textAbove,scriptLike,blockMeta,splitAuthors,splitAuthorList,joinAuthorList,authorsNeedMemory,authorsShown,canonKey,canonMeta} from './titlepage.js';
 import {esc} from './html.js';
 import {outlinesFor,outlineById,outlineText} from './outlines.js';
@@ -21,7 +21,7 @@ import {PROFILE_KEYS,EXT as PROF_EXT,initialsOf,cleanInitials,cleanName as clean
 import {splitMeta,joinMeta,draftDateLike,plain,liftSubtitle} from './meta.js';
 import {EP,EPT,episodeLines,episodeToSubtitle,subtitleToEpisode,retitle,hasEpisode} from './episode.js';
 import {ask,showCtx,hideCtx,initUi} from './ui.js';
-import {shelfHtml,wireShelf,isScriptPath,rememberKind,rememberBible,readBibles,isBiblePath} from './shelf.js';
+import {shelfHtml,wireShelf,isScriptPath,rememberKind,rememberBible,forgetBible,readBibles,isBiblePath} from './shelf.js';
 import {BIBLE_LABELS,BIBLE_NOTES,parentOf,readBible,saveBible,bibleIsCurrent,bibleOf,forgetBibleOf,bibleBinders,binderLabel,labelFromKinds,mixedKind,holdsEpisodes,bibleFolderName} from './bible.js';
 import {cueName,cardFact,setCardRole,isCharacterCard,missingQuestions,addQuestions,isCardList,listLinks,setCardColor,removeCardLine,cardList,cardSummary,characterListFile,sceneListFile,CARDS_DIR,CARD_FOLDERS,cardHref,listKind,legacyList,relinkList,resolveRel,leadCharacter,charactersOf,scenesOf,isProperName,titleCase,renameCardLink,characterFile,sceneFile,characterCard,sceneCard,screenplayTitle} from './cards.js';
 import {WEB_ROOT,hasDiskFolders,pickDiskFolder,keepStorage,trashList,restoreFromTrash,onServer} from './webfs.js';
@@ -2625,7 +2625,7 @@ $('spRecent').addEventListener('contextmenu',function(e){
   var c=e.target.closest('.rc');if(!c)return;var p=c.dataset.p;
   if(SCRIPTX.test(p))return;
   e.preventDefault();
-  if(isBiblePath(p)){showCtx(e.clientX,e.clientY,[{header:baseName(p)},{label:'Open',run:function(){openBible(p).catch(failed)}}]);return}
+  if(isBiblePath(p)){showCtx(e.clientX,e.clientY,[{header:baseName(p)},{label:'Open',run:function(){openBible(p).catch(failed)}},{sep:1},{label:'Delete Bible…',run:function(){deleteBible(p).catch(failed)}}]);return}
   var items=[{header:baseName(p)},{label:'Open',run:function(){openBinder(p).catch(failed)}}];
   if(canJoinBible(p))items.push({sep:1},{label:'Make a Bible…',run:function(){openMakeBible([p]).catch(failed)}},{label:'Select',run:function(){spSelect(true,p)}});
   showCtx(e.clientX,e.clientY,items);
@@ -2723,6 +2723,48 @@ async function makeBible(name,binders,label){
   showSplashIfOpen();
   toast('Made the Bible “'+name+'” with '+(moved.length===1?'1 Binder':moved.length+' Binders')+(kept.length?'. Kept where they were: '+kept.join('; '):'')+'.',kept.length?9000:4500);
 }
+/* Take Out of Bible, and Delete Bible */
+// A Binder moves back beside its Bible (native.js leaveBibleFolder), and is a Binder on its own again; what InText remembers by
+// its path follows it. If it was open, it opens again at its new place.
+async function takeOutOfBible(b){
+  var wasOpen=b===binder&&!loose,bib=parentOf(b);
+  if(wasOpen){await flush();await closeCardPanel().catch(function(){})}
+  var to=await leaveBibleFolder(b);
+  carryPathKeys(b,to);forgetBibleOf(b);forgetBibleOf(to);addRecent(to);
+  if(wasOpen){await openBinder(to);treeView='this'}
+  else if(bible===bib){await loadBibleKids()}
+  renderDrawer();showSplashIfOpen();
+  toast('“'+baseName(to)+'” is out of “'+baseName(bib)+'”, beside it, and a Binder on its own again.',5000);
+  return to;
+}
+// Delete Bible: either its Binders move back out first (each on its own again) and only the Bible itself (its .bible and Bible
+// Notes) goes to the Trash, or the whole Bible goes, Binders and all, after a second question that names each one. Never deleted.
+async function deleteBible(b){
+  var kids=await bibleBinders(b),name=baseName(b);
+  var v=await ask({title:'Delete “'+name+'”?',message:'The Bible goes to the '+trashName+', with its Bible Notes. Its '+(kids.length===1?'Binder':kids.length+' Binders')+' can move back out first, each a Binder on its own again, or go to the '+trashName+' with it.',
+    choices:[{label:'Keep its Binders',value:'keep'},{label:'Delete its Binders too',value:'all'}],cancel:'Cancel'});
+  if(!v)return;
+  if(v==='all'){
+    var sure=await ask({title:'Delete '+(kids.length===1?'its Binder':'all '+kids.length+' Binders')+' too?',message:'These go to the '+trashName+' with “'+name+'”, every screenplay and note in them: '+kids.map(baseName).join(', ')+'.',ok:'Delete Bible and Binders',danger:true});
+    if(!sure)return;
+  }
+  var inside=binder&&(binder===b||parentOf(binder)===b||(loose&&filePath&&filePath.indexOf(b+'/')===0)),reopen=null;
+  await flush();await closeCardPanel().catch(function(){});
+  if(v==='keep'){
+    for(var k of kids){
+      try{var to=await leaveBibleFolder(k);carryPathKeys(k,to);forgetBibleOf(k);forgetBibleOf(to);addRecent(to);if(k===binder&&!loose)reopen=to}
+      catch(e){toast('Couldn’t move “'+baseName(k)+'” out, so the Bible was kept: '+((e&&e.message)||e),9000);return}
+    }
+  }
+  await trashBible(b);
+  forgetBible(b);forgetBibleOf();
+  $('bibled').hidden=true;
+  if(reopen){await openBinder(reopen);treeView='this';renderDrawer()}
+  else if(inside){bible=null;bibleInfo=null;binder=null;showSplash()}
+  else showSplashIfOpen();
+  toast(v==='keep'?'Deleted “'+name+'”. Its Binders are back beside where it was, each on its own.':'Moved “'+name+'” and its Binders to the '+trashName+'.',6000);
+}
+$('biDel').onclick=function(){if(!bible)return;$('bibled').hidden=true;deleteBible(bible).catch(failed)};   // (Bible Settings closes first: one panel at a time, dialogs.js)
 async function moveBinderTo(from,to){
   if(await exists(to))throw new Error('a folder with its name is already in the Bible');
   try{await renameFile(from,to);return}
@@ -3437,6 +3479,7 @@ function binderMenu(b){
     {label:'Create Scene Cards…',run:function(){openCards('scenes',b).catch(failed)}}];
   // (a Binder not yet in a Bible: make one with it, bible.js)
   if(canJoinBible(b)&&!(b===binder&&bible))items.push({sep:1},{label:'Make a Bible…',run:function(){openMakeBible([b]).catch(failed)}});
+  else if(readBiblesParent(b)||(b===binder&&bible))items.push({sep:1},{label:'Take Out of Bible',run:function(){takeOutOfBible(b).catch(failed)}});
   return items;
 }
 
@@ -3853,6 +3896,9 @@ $('list').addEventListener('contextmenu',function(e){
   if(scn){e.preventDefault();var sr=scn.getBoundingClientRect();showCtx(e.clientX||sr.left+12,e.clientY||sr.bottom,[{header:'Scene color'}].concat(sceneColorMenu(+scn.dataset.i)));return}
   var rn=e.target.closest&&e.target.closest('.rn');
   if(rn&&tab==='c'&&!merging){e.preventDefault();charMenu(rn.dataset.rn,e.clientX,e.clientY);return}
+  // a Binder in the Bible view: open it, or take it out of the Bible
+  var bbr=tab==='f'&&treeView==='bible'&&e.target.closest('[data-bbin]');
+  if(bbr){e.preventDefault();var bp=bbr.dataset.bbin;showCtx(e.clientX,e.clientY,[{header:baseName(bp)},{label:'Open',run:function(){openBinder(bp).catch(failed)}},{sep:1},{label:'Take Out of Bible',run:function(){takeOutOfBible(bp).catch(failed)}}]);return}
   // a Binder's label (Feature, Series…) under On Your Shelf: what it's for
   var bk=tab==='f'&&e.target.closest('[data-bkind]');
   if(bk){e.preventDefault();showCtx(e.clientX,e.clientY,kindMenu(bk.dataset.bkind));return}

@@ -304,3 +304,19 @@ export async function trashMovedBinder(path,copy){
 }
 // A rename that failed because the two places are on different drives (it has to be a copy there)
 export const acrossDrives=e=>/cross-device|EXDEV|os error 18\b|os error 17\b|not same device|different (disk|drive|device)/i.test(String((e&&e.message)||e));
+// Take Out of Bible: the Binder moves back beside its Bible (lib.rs leave_bible; the web app and the server rename it
+// themselves). "Name 2" there if its name is taken. Answers the new path.
+export async function leaveBibleFolder(binder){
+  if(isTauri()){const {invoke}=await import('@tauri-apps/api/core');return invoke('leave_bible',{binder})}
+  const up=p=>p.slice(0,Math.max(p.lastIndexOf('/'),p.lastIndexOf('\\')));
+  const out=up(up(binder)),name=baseName(binder);
+  let dest=join(out,name),k=1;while(await exists(dest))dest=join(out,name+' '+(++k));
+  await renameFile(binder,dest);return dest;
+}
+// Delete Bible: its folder (and whatever is still in it) to the Trash, never deleted (lib.rs trash_bible; InText's own Trash in
+// the web app and on the server)
+export async function trashBible(path){
+  if(!isTauri())return (await W()).toTrash(path);
+  const {invoke}=await import('@tauri-apps/api/core');
+  await invoke('trash_bible',{path});
+}

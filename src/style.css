@@ -1425,6 +1425,7 @@ button.fc:focus-visible{transform:translateY(-2px);box-shadow:0 6px 14px #0002}@
 /* Bibles (bible.js): three choices (Series, Franchise, Mixed) or two (the numbering) in a row */
 .kinds.k3{grid-template-columns:repeat(3,1fr)}.kinds.k2{grid-template-columns:repeat(2,1fr)}
 #bibled .kinds,#mkbd .kinds{margin:2px 0 6px}
+#bibled .dbtns.l{justify-content:flex-start;padding:4px 0 0}
 #bsBible .hint{margin:0 0 6px}#bsSeasonL span{display:flex;align-items:center;gap:8px;font-size:13px}
 /* Make a Bible: the Binders to pick, one checkbox each; one that can't move (a folder chosen on this computer, in a browser)
    is shown, unpicked, with why */

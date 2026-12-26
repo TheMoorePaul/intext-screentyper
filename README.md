@@ -437,6 +437,11 @@ Bible's name for the Bible view.
   label). A Binder's own label is only set aside in a Series or a Franchise, and comes back when the Bible is Mixed again. A Series
   also chooses how new episodes are numbered: Season 2's as 201, 202…, or counting on through the whole show. A Series Bible
   becoming anything else asks once about its screenplays' episode titles, like a Series Binder does.
+- **Taking a Binder out.** Right-click a Binder in the Bible view (or use the ⋯ beside it in the Binder tab) for **Take Out of
+  Bible**: it moves back beside the Bible, a Binder on its own again.
+- **Deleting a Bible** (Bible Settings, or right-click its stack on the Shelf): **Keep its Binders** moves them back out first, each on
+  its own again, and sends just the Bible and its Bible Notes to the Trash; **Delete its Binders too** sends everything, after a
+  second question that names every Binder. Nothing is deleted for good. (On a phone, delete a Bible in a file manager app.)
 - **On disk** it's a plain folder: `.bible` (what it is), `Bible Notes`, and the Binders, each unchanged inside
   ([docs/FILE-FORMAT.md](docs/FILE-FORMAT.md)).
 
