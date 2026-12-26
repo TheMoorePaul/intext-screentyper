@@ -1432,6 +1432,7 @@ button.fc:focus-visible{transform:translateY(-2px);box-shadow:0 6px 14px #0002}@
 .bikey .bik span{font-size:13px}
 .bikey .bik input{font:13px/1.4 system-ui,sans-serif;color:var(--fg);background:none;border:0;border-bottom:1px solid var(--line);padding:3px 0;min-width:0}
 .bikey .bik input:focus{outline:none;border-bottom-color:var(--accent)}
+.bitp select{display:block;font:14px/1.4 system-ui,sans-serif;color:var(--fg);background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:3px 6px}
 #bsBible .hint{margin:0 0 6px}#bsSeasonL span{display:flex;align-items:center;gap:8px;font-size:13px}
 /* Make a Bible: the Binders to pick, one checkbox each; one that can't move (a folder chosen on this computer, in a browser)
    is shown, unpicked, with why */

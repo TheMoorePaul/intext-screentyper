@@ -1071,8 +1071,14 @@ try{
     await js(`(()=>{const t=document.getElementById('biTitle');t.value='Night Owl';t.dispatchEvent(new Event('change',{bubbles:true}));const k=document.querySelector('#biKey [data-ck="red"]');k.value='Maya’s storyline';k.dispatchEvent(new Event('change',{bubbles:true}))})()`);await sleep(600);
     ok(await js(`navigator.storage.getDirectory().then(d=>d.getDirectoryHandle('Night Owl')).then(d=>d.getDirectoryHandle('.bible')).then(d=>d.getFileHandle('bible.json')).then(f=>f.getFile()).then(f=>f.text()).then(t=>{const o=JSON.parse(t);return o.titlePage.Title==='Night Owl'&&o.colorKey.red==='Maya’s storyline'})`),
       'Bible Settings keeps the title page defaults and the color key in bible.json');
+    // Export: a watermark for every PDF from the Bible's Binders
+    await js(`(()=>{const w=document.getElementById('biWm');w.value='NIGHT OWL';w.dispatchEvent(new Event('change',{bubbles:true}))})()`);await sleep(500);
     await js(`document.getElementById('biX').click()`);await sleep(300);
     await js(`document.querySelector('.tv [data-tv="this"]').click()`);await sleep(300);
+    await js(`document.getElementById('bMenu').click()`);await sleep(150);await js(`document.querySelector('#menu [data-m="export"]').click()`);await sleep(300);
+    await js(`document.querySelector('#expd [data-m="pdf"]').click()`);
+    ok(await seen(`!document.getElementById('pdfd').hidden&&document.getElementById('oWm').checked&&document.getElementById('oWmText').value==='NIGHT OWL'`,6000),'a PDF from a Binder in the Bible starts with the Bible’s watermark');
+    await js(`document.getElementById('pdfX').click()`);await sleep(400);
     await js(`document.getElementById('bMenu').click()`);await sleep(150);await js(`document.querySelector('#menu [data-m="new"]').click()`);
     ok(await seen(`!document.getElementById('nsd').hidden&&document.getElementById('nsEpisode').value==='201'&&document.getElementById('nsTitle').value==='Night Owl'`,5000),
       'New Screenplay in Season 2 suggests Episode 201 and fills in the Bible’s title');
@@ -1094,6 +1100,18 @@ try{
     await js(`document.getElementById('cardpSw').click()`);
     ok(await seen(`document.getElementById('cardpT').textContent==='Character Card'&&document.getElementById('cardpSw').textContent==='Bible Card'`,5000),'This Season switches to the season\'s card, with Bible Card one tap away');
     await js(`document.querySelector('#cardpEd .cm-content').focus()`);await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await sleep(300);
+    // A picture kept in the Bible (.bible/images) shows in a screenplay of any of its Binders, and Insert picture offers it
+    await js(`(async()=>{const b=await (await (await navigator.storage.getDirectory()).getDirectoryHandle('Night Owl')).getDirectoryHandle('.bible');const d=await b.getDirectoryHandle('images',{create:true});
+      const c=document.createElement('canvas');c.width=40;c.height=30;c.getContext('2d').fillRect(0,0,40,30);const blob=await new Promise(r=>c.toBlob(r,'image/png'));
+      const w=await (await d.getFileHandle('Diner.png',{create:true})).createWritable();await w.write(blob);await w.close()})()`);
+    await js(`document.querySelector('.tabs [data-t="f"]').click()`);await sleep(200);await js(`document.querySelector('.tv [data-tv="bible"]').click()`);await sleep(800);
+    const pm=await js(`(()=>{const v=document.querySelector('#ed .cm-content'),l=v.querySelector('.cm-line'),b=l.getBoundingClientRect();l.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:b.left+5,clientY:b.top+5}));return [...document.querySelectorAll('#ctx button')].map(x=>x.textContent)})()`);
+    await sleep(400);
+    const sub=await js(`(()=>{const b=[...document.querySelectorAll('#ctx button')].find(x=>/^Insert picture here/.test(x.textContent));if(!b)return [];b.click();return [...document.querySelectorAll('#ctx button')].map(x=>x.textContent)})()`);
+    ok(sub.includes('From a file…')&&sub.includes('From a file, kept in the Bible…')&&sub.includes('Diner.png'),'in a Bible, Insert picture offers a file (kept here or in the Bible) or the Bible\'s pictures ('+sub.join('|')+')');
+    await js(`[...document.querySelectorAll('#ctx button')].find(x=>x.textContent==='Diner.png').click()`);
+    ok(await seen(`/\\[\\[image: Diner\\.png\\]\\]/.test(document.querySelector('#ed .cm-content').innerText)||!!document.querySelector('#ed img[src^="blob:"]')`,5000),'choosing one inserts it, and it shows from the Bible\'s pictures');
+    await js(`document.body.click()`);await sleep(200);
     // the color key in a color menu (right-click a scene in the Scenes tab)
     await js(`document.querySelector('.tabs [data-t="s"]').click()`);await sleep(300);
     const cm=await js(`(()=>{const r=document.querySelector('#list .sb[data-sc]'),b=r.getBoundingClientRect();r.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:b.left+20,clientY:b.top+5}));return [...document.querySelectorAll('#ctx button')].map(x=>x.textContent)})()`);

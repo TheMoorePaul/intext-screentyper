@@ -456,6 +456,10 @@ What a Bible's Binders share (Bible Settings):
   card's title bar (and **This Season** back); a Bible card says how many seasons share it. A character without a Bible card gets
   **Promote to Bible…** there instead: the card's text moves up to the Bible card (under its own heading, if the Bible already has
   one), and the Binder keeps a short card for this season that links to it. A backup of the Binder's card is kept first.
+- **Pictures.** In a Bible, right-click › **Insert picture here** offers a file (kept in this Binder, or **kept in the Bible**, for
+  all its Binders) and the Bible's pictures. A screenplay finds a picture in its Binder first, then in the Bible.
+- **Export.** A watermark and Print Text Colors for every PDF from the Bible's Binders (Bible Settings › Export), in place of what
+  Settings › Export says.
 
 ## The Shelf, loose screenplays, and moving between Binders
 

@@ -1707,7 +1707,7 @@ async function writeSide(dir,name,st){
   var side={version:1,fonts:st.fonts,sizes:st.sizes,colors:st.colors||[],images:{},fontFiles:{}},fdir=join(fontDir(),'fonts');
   for(var n in st.images){
     side.images[n]=Object.assign({},st.images[n]);
-    try{side.images[n].file=await keepFile(dir,join(imgDir(),n),n)}catch(e){}       // (a picture that's missing: its width is still kept)
+    try{side.images[n].file=await keepFile(dir,await imgFile(n),n)}catch(e){}       // (a picture that's missing: its width is still kept)
   }
   for(var f in st.fontFiles){
     var e=st.fontFiles[f],o={entry:e};
@@ -2502,7 +2502,7 @@ async function noteBible(b,notePath){
 async function loadBibleKids(){
   var mine=++bibleLoads,kids=bible?await bibleBinders(bible):[];
   if(mine!==bibleLoads)return;                               // (a newer look at the Bible started meanwhile: its answer wins)
-  bibleKids=kids;
+  bibleKids=kids;loadBibleImgNames().catch(function(){});
   for(var k of bibleKids){
     var info=await readJson(join(join(k,'.binder'),'binder.json'),{}).catch(function(){return {}});binderInfos[k]=info&&typeof info==='object'?info:{};
     if(Object.prototype.hasOwnProperty.call(KINDS,binderInfos[k].kind))binderKinds[k]=binderInfos[k].kind;
@@ -2593,6 +2593,7 @@ async function openBibleSettings(){
   $('bibleH').textContent='Bible Settings';$('biWhere').textContent=baseName(bible)+' · '+bible;
   pickSeg($('biKinds'),'kind',bibleInfo.label);pickSeg($('biNum'),'num',bibleInfo.numbering);biTexts();
   var tp=bibleInfo.titlePage||{};['Title','Credit','Contact','Copyright'].forEach(function(k){$('bi'+k).value=tp[k]||''});
+  var bx=bibleInfo.export||{};$('biWm').value=bx.wmText||'';$('biTc').value=typeof bx.textColors==='boolean'?(bx.textColors?'on':'off'):'';
   var key=bibleInfo.colorKey||{};
   $('biKey').innerHTML=COLORS.map(function(c){return '<label class="bik"><i class="csw" data-color="'+c+'"></i><span>'+COLOR_NAMES[c]+'</span><input data-ck="'+c+'" value="'+esc(key[c]||'')+'" placeholder="What '+COLOR_NAMES[c].toLowerCase()+' means in this Bible" autocomplete="off"></label>'}).join('');
   $('bibled').hidden=false;
@@ -2620,6 +2621,13 @@ $('biX').onclick=function(){$('bibled').hidden=true};
   if(!bible)return;var tp=Object.assign({},bibleInfo.titlePage||{});tp[k]=this.value.trim();if(!tp[k])delete tp[k];
   bibleInfo.titlePage=tp;saveBible(bible,{titlePage:tp}).catch(failed);
 })});
+// Export: a watermark and Print Text Colors for every PDF from the Bible's Binders (empty or "As in Settings" leaves yours)
+function saveBibleExport(){
+  if(!bible)return;var bx={},w=$('biWm').value.trim(),tc=$('biTc').value;
+  if(w)bx.wmText=w;if(tc)bx.textColors=tc==='on';
+  bibleInfo.export=bx;saveBible(bible,{export:bx}).catch(failed);
+}
+$('biWm').addEventListener('change',saveBibleExport);$('biTc').addEventListener('change',saveBibleExport);
 $('biKey').addEventListener('change',function(e){
   var i=e.target.closest('[data-ck]');if(!i||!bible)return;var key=Object.assign({},bibleInfo.colorKey||{});
   key[i.dataset.ck]=i.value.trim();if(!key[i.dataset.ck])delete key[i.dataset.ck];
@@ -3049,7 +3057,7 @@ async function auditBinder(){
   try{var pp='fountain:pos:'+binder+sep,pk=[];for(var j=0;j<localStorage.length;j++){var pkey=localStorage.key(j);if(pkey&&pkey.indexOf(pp)===0&&!have.has(pkey.slice(pp.length).split(sep).join('/')))pk.push(pkey)}pk.forEach(function(k){localStorage.removeItem(k)})}catch(e){}
   if(fk.length)add('Leftovers','folds:'+fk.length,'Folded scenes remembered for '+(fk.length===1?'a file':fk.length+' files')+' no longer in the Binder. Forget them.',async function(){fk.forEach(function(k){try{localStorage.removeItem(k)}catch(e){}})});
   var inames=Object.keys(images||{}),idir=bpath('images'),missingImg=[],used={},texts={};
-  for(var n of inames)if(!await exists(join(idir,n)))missingImg.push(n);
+  for(var n of inames)if(!await exists(join(idir,n))&&!(bibleImgDir()&&await exists(join(bibleImgDir(),n))))missingImg.push(n);   // (the Bible's own pictures count)
   for(var s of rels.filter(function(x){return /\.fountain$/i.test(x)})){texts[s]=await readText(absPath(s)).catch(function(){return ''});imageRefs(texts[s]).forEach(function(m){used[m.name]=1})}
   if(missingImg.length)add('Leftovers','imgmissing:'+missingImg.join('|'),'Picture'+(missingImg.length===1?' ':'s ')+list(missingImg)+(missingImg.length===1?' is':' are')+' listed but the file is gone. Take '+(missingImg.length===1?'it':'them')+' off the list of pictures.',
     async function(){missingImg.forEach(function(n){delete images[n]});await saveImages()});
@@ -4352,7 +4360,10 @@ function editorMenu(pos,more,card){
   }
   // the card of the scene or character on this line, beside the screenplay (made first if there isn't one yet)
   if(card)items.push({label:(card.have||card.haveBible?'Open ':'Create and open ')+card.kindLabel,run:function(){(card.have?openCardPanel(card.rel):card.haveBible?openCardPanel(card.rel,'bible'):createCard(card)).catch(failed)}});
-  if(native&&binder&&!mdMode)items.push({label:'Insert picture here…',run:function(){insertImage(pos).catch(failed)}});
+  if(native&&binder&&!mdMode){
+    if(bibleImgDir())items.push({label:'Insert picture here',sub:biblePicItems(pos)});   // (in a Bible: its shared pictures too)
+    else items.push({label:'Insert picture here…',run:function(){insertImage(pos).catch(failed)}});
+  }
   items.push({sep:1},{label:'Undo',hint:keyText(getKey('undo')),run:function(){undo(view);view.focus()}},{label:'Redo',hint:keyText(getKey('redo')),run:function(){redo(view);view.focus()}});
   // Cut, Copy and Paste are on the phone's own text toolbar, which appears with a long press anyway
   if(mobile)return items;
@@ -4664,6 +4675,14 @@ $('fontd').addEventListener('click',function(e){if(e.target===this)this.hidden=t
 // and its width (in inches, centered on the page) is in .binder/images.json, so the .fountain file itself stays plain text.
 var IMGW=[['Small',2],['Medium',3],['Large',4],['Full width',6]];     // 6 in is the full text width of the page
 function imgDir(){return bpath('images')}
+// In a Bible, pictures can also be the Bible's (.bible/images), shared by its Binders: a picture is looked for in the Binder's
+// own folder first, then the Bible's (bible.js)
+function bibleImgDir(){return bible&&!loose?join(join(bible,'.bible'),'images'):null}
+async function imgFile(n){
+  var p=join(imgDir(),n),q=bibleImgDir();
+  if(q&&!(await exists(p).catch(function(){return false}))&&await exists(join(q,n)).catch(function(){return false}))return join(q,n);
+  return p;
+}
 // File names come from the script text, which could come from anybody, so a picture name may never point outside the images folder.
 function safeImg(n){return typeof n==='string'&&n.length>0&&!/[\/\\:*?"<>|\x00-\x1f]/.test(n)&&n[0]!=='.'}
 function sameBytes(a,b){if(a.length!==b.length)return false;for(var i=0;i<a.length;i++)if(a[i]!==b[i])return false;return true}
@@ -4675,7 +4694,7 @@ function imageUrl(n){
   // (each URL holds the picture's bytes in memory until it's let go: dropImgUrl when the picture changes, all of them when the
   // Binder's pictures are reloaded)
   imgUrls[n]='';
-  readBytes(join(imgDir(),n)).then(function(b){if(imgUrls[n]!=='')return;imgUrls[n]=URL.createObjectURL(new Blob([b],{type:mimeOf(n)}));refreshImagesUi()}).catch(function(){});   // (only if nothing else made one meanwhile, or it would be lost)
+  imgFile(n).then(readBytes).then(function(b){if(imgUrls[n]!=='')return;imgUrls[n]=URL.createObjectURL(new Blob([b],{type:mimeOf(n)}));refreshImagesUi()}).catch(function(){});   // (only if nothing else made one meanwhile, or it would be lost)
   return null;
 }
 function refreshImagesUi(){if(view)view.dispatch({effects:refreshImages.of(null)})}
@@ -4700,17 +4719,19 @@ var IMG_OPT='fountain:imgopt';
 function imgOptOn(){return store(IMG_OPT)!=='off'}
 function kb(n){return n<1e6?Math.max(1,Math.round(n/1024))+' KB':(n/1048576).toFixed(1)+' MB'}
 // Pick a picture file and copy it into .binder/images under a name that is not taken. The original file is never touched.
-async function storeImage(){
+// toBible: keep the picture in the Bible's pictures (.bible/images), shared by its Binders, instead of this Binder's
+async function storeImage(toBible){
   if(!native||!binder)throw new Error('Pictures are kept in a Binder. Open one in the desktop app first.');
+  var dir=toBible&&bibleImgDir()?bibleImgDir():imgDir();
   var r=await pickFile(null,{max:MAX_PICTURE,what:'picture'});if(!r)return null;
   var ext=extOf(r.file.name).toLowerCase();
   if(!/^\.(png|jpe?g|gif|webp)$/.test(ext))throw new Error('Pictures can be PNG, JPEG, GIF or WebP files.');
   var bytes=new Uint8Array(await r.file.arrayBuffer()),stem=cleanName(r.file.name.slice(0,r.file.name.length-ext.length)).replace(/^\.+/,'')||'picture',name=stem+ext;
   // sized for print and made smaller (imgopt.js), unless Settings › Saving says not to; the original file is never changed
   if(imgOptOn()){var o=await optimizeImage(bytes,name);if(o.changed){bytes=o.bytes;ext=extOf(o.name);name=stem+ext;toast('Optimized '+r.file.name+' for print: '+kb(o.before)+' → '+kb(o.after)+'.',3000)}}
-  await ensureDir(imgDir());
-  var f=await freeImageName(imgDir(),name,bytes);name=f.name;
-  if(!f.same)await writeBytes(join(imgDir(),name),bytes);
+  await ensureDir(dir);
+  var f=await freeImageName(dir,name,bytes);name=f.name;
+  if(!f.same)await writeBytes(join(dir,name),bytes);
   var px=await pictureSize(bytes,name);
   // Default width: the picture's natural size at 96 dpi, kept between 1 and 4 inches so a big photo doesn't swallow the page.
   if(f.same&&images[name]){await saveImages();return name}     // the same picture again: it keeps the width it was given
@@ -4718,12 +4739,26 @@ async function storeImage(){
   await saveImages();return name;
 }
 // Put a picture on its own line at the caret, with a blank line after it, and move the caret below it so it shows straight away.
-async function insertImage(pos){
-  var name=await storeImage();if(!name)return;
+// name: one of the Bible's pictures, already there; toBible: a new file kept in the Bible's pictures
+async function insertImage(pos,name,toBible){
+  if(name&&!images[name]){var px=[0,0];try{px=await pictureSize(await readBytes(join(bibleImgDir(),name)),name)}catch(e){}images[name]={width:Math.min(4,Math.max(1,Math.round(px[0]/96*10)/10||4)),px:px};await saveImages()}
+  name=name||await storeImage(toBible);if(!name)return;
   var l=view.state.doc.lineAt(pos),txt='[[image: '+name+']]',empty=l.text.trim()==='';
   var ins=empty?txt+'\n':'\n\n'+txt+'\n',at=empty?l.from:l.to;
   view.dispatch({changes:{from:at,insert:ins},selection:{anchor:at+ins.length},scrollIntoView:true});
   view.focus();
+}
+// Insert picture, in a Bible: from a file (kept in this Binder), from a file kept in the Bible (shared by its Binders), or one of
+// the Bible's pictures (listed as the menu opens: bibleImgNames, read when the Bible view or a Binder in it opens)
+var bibleImgNames=[];
+function biblePicItems(pos){
+  var items=[{label:'From a file…',run:function(){insertImage(pos).catch(failed)}},{label:'From a file, kept in the Bible…',run:function(){insertImage(pos,null,true).then(loadBibleImgNames).catch(failed)}}];
+  if(bibleImgNames.length)items.push({sep:1},{header:'The Bible’s pictures'});
+  return items.concat(bibleImgNames.map(function(n){return {label:n,run:function(){insertImage(pos,n).catch(failed)}}}));
+}
+async function loadBibleImgNames(){
+  var d=bibleImgDir();bibleImgNames=[];if(!d)return;
+  try{bibleImgNames=(await listDir(d)).filter(function(e){return !e.dir&&e.name[0]!=='.'&&/\.(png|jpe?g|gif|webp)$/i.test(e.name)}).map(function(e){return e.name}).sort()}catch(e){}
 }
 // Right-click › Replace picture: a new file, kept at the old one's width
 async function replaceImage(name,pos){
@@ -4754,7 +4789,7 @@ async function packImages(){
   var out=[];
   if(!native||!binder)return out;
   for(var n of usedImages()){
-    try{out.push({name:n,bytes:await readBytes(join(imgDir(),n)),width:imageWidth(n),px:(images[n]&&images[n].px)||[0,0]})}catch(e){}
+    try{out.push({name:n,bytes:await readBytes(await imgFile(n)),width:imageWidth(n),px:(images[n]&&images[n].px)||[0,0]})}catch(e){}
   }
   return out;
 }
@@ -4805,7 +4840,7 @@ async function pdfImages(){
   if(!native||!binder)return out;
   for(var n of usedImages()){
     try{
-      var jpegInfo=(await loadPdf()).jpegInfo,b=await readBytes(join(imgDir(),n)),inf=jpegInfo(b);
+      var jpegInfo=(await loadPdf()).jpegInfo,b=await readBytes(await imgFile(n)),inf=jpegInfo(b);
       if(!inf||inf.comp===4){b=await toJpeg(b,n);inf=jpegInfo(b)}
       if(inf)out[n]={bytes:b,w:inf.w,h:inf.h,comp:inf.comp,widthIn:imageWidth(n),url:imageUrl(n)||(imgUrls[n]=URL.createObjectURL(new Blob([b],{type:'image/jpeg'})))}   // (kept with the others, so it's let go with them: dropImgUrl);
     }catch(e){}                                                    // a missing picture prints as "[image ... not found]"
@@ -5064,7 +5099,10 @@ function showShelfTab(){
 // watermark: off until ticked; its text and opacity (10-15%) are remembered for the next export
 // What every PDF starts with (Settings › Export), and the options of the PDF being made (the PDF panel starts from the defaults;
 // its changes are for that PDF only)
-function pdfDefaults(){var d={contd:false,sceneNums:false,split:true,textColors:false,wm:false,wmText:'',wmOp:12};try{Object.assign(d,JSON.parse(store('fountain:pdf')||'{}'))}catch(e){}return d}
+// (in a Bible, its Export settings come on top: Bible Settings › Export, so every PDF from its Binders matches)
+function pdfDefaults(){var d={contd:false,sceneNums:false,split:true,textColors:false,wm:false,wmText:'',wmOp:12};try{Object.assign(d,JSON.parse(store('fountain:pdf')||'{}'))}catch(e){}
+  var bx=bible&&!loose&&bibleInfo&&bibleInfo.export;if(bx&&typeof bx==='object'){if(typeof bx.wmText==='string'&&bx.wmText.trim()){d.wm=true;d.wmText=bx.wmText}if(typeof bx.textColors==='boolean')d.textColors=bx.textColors}
+  return d}
 var pdfOpts=pdfDefaults();
 // The preview is built from the same drawing instructions the PDF uses, drawn at real page size (612x792) and scaled to fit.
 function renderPrev(){
