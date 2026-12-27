@@ -803,15 +803,16 @@ body:not(.focus) #sc.has-notes{--pg:max(14px,min(24px,calc((100vw - 340px)/51)))
 .shelf .rc.binder .spine{background:var(--accent);
   background-image:radial-gradient(circle at 50% 30%,var(--paper) 0 2px,transparent 2.5px),radial-gradient(circle at 50% 70%,var(--paper) 0 2px,transparent 2.5px)}
 /* Bible: a stack of Binders. Two more covers peek out behind it, up and to the right (drawn with shadows, so the button keeps
-   one shape to click), and its spine is a deeper shade of the accent with three rings, so it reads as "more than a Binder". */
-.shelf .rc.bible{margin:8px 8px 0 0;
+   one shape to click), it stands a little taller than a Binder, and its spine is filled with the ink color (the opposite of a
+   loose screenplay's paper-colored spine) with three rings, so it reads as "more than a Binder" without leaning on color. */
+.shelf .rc.bible{margin:8px 8px 0 0;height:146px;
   box-shadow:4px -4px 0 -1px var(--paper),4px -4px 0 0 var(--line),8px -8px 0 -1px var(--paper),8px -8px 0 0 var(--line),0 1px 2px #0002}
-.shelf .rc.bible .spine{background:color-mix(in srgb,var(--accent) 78%,#000);
+.shelf .rc.bible .spine{background:var(--fg);
   background-image:radial-gradient(circle at 50% 22%,var(--paper) 0 2px,transparent 2.5px),radial-gradient(circle at 50% 50%,var(--paper) 0 2px,transparent 2.5px),radial-gradient(circle at 50% 78%,var(--paper) 0 2px,transparent 2.5px)}
 .shelf .rc.bible:focus-visible{box-shadow:4px -4px 0 -1px var(--paper),4px -4px 0 0 var(--line),8px -8px 0 -1px var(--paper),8px -8px 0 0 var(--line),0 6px 12px #0003}
 @media (hover:hover){.shelf .rc.bible:hover{box-shadow:4px -4px 0 -1px var(--paper),4px -4px 0 0 var(--line),8px -8px 0 -1px var(--paper),8px -8px 0 0 var(--line),0 6px 12px #0003}}
-/* as a spine: a wider one in the deeper accent, with a line down it for each Binder behind */
-.shelf.spines .rc.bible{width:44px;margin:0;background:color-mix(in srgb,var(--accent) 78%,#000);border-color:transparent;
+/* as a spine: a wider one in the ink color, with a line down it for each Binder behind */
+.shelf.spines .rc.bible{width:44px;margin:0;background:var(--fg);border-color:transparent;
   box-shadow:inset 3px 0 0 color-mix(in srgb,var(--paper) 35%,transparent),inset 6px 0 0 transparent,inset 8px 0 0 color-mix(in srgb,var(--paper) 35%,transparent),0 1px 2px #0002}
 .shelf.spines .rc.bible b{color:var(--paper)}
 .shelf.spines .rc.bible.open,.shelf.spines .rc.bible:focus-visible{width:104px;margin:8px 8px 0 0;background:var(--paper);border-color:var(--line);
