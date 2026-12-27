@@ -5,10 +5,11 @@ change in how files are stored, and a **patch** bump (0.x.y) marks fixes, polish
 public release.
 
 Versions before 0.15.0 were assigned afterwards, by retracing the project's revisions; each one is a round of changes as it was
-delivered. Dates are local (Pacific time). Separate from the app version, two file formats carry their own version numbers:
-the InText Pack (`intext.json`, format 1) and the binder (`.binder/binder.json`, format 1).
+delivered. Dates are local (Pacific time). Separate from the app version, three file formats carry their own version numbers:
+the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, format 1) and the Bible (`.bible/bible.json`, format 1).
 
-## [Unreleased]
+## [0.48.0] - 2026-12-26
+> **The Roddenberry Update:** Bibles, a home for every season of a show or every film of a franchise, sharing notes, character cards, pictures, spelling words and export settings.
 
 ### Added
 - Bibles: a folder that holds several Binders, such as the seasons of a show or the films of a franchise. Make one from a Binder's right-click menu on the Shelf (or Select several, or Shift-click), or from the ⋯ beside a Binder in the Binder tab: it's a folder beside the first Binder, named as you choose (the screenplay's title is suggested), with the Binders moved inside, unchanged. A Binder on another drive is copied in and checked file by file before the original goes to the Trash. On the Shelf a Bible is one stack; opening it shows the Binder tab's new This Bible view, with its Binders and Bible Notes (notes for the whole Bible), and a breadcrumb ("Night Owl › Season 2") at the top of the Binder tab. Bible Settings says what it is: a Series (each Binder a season, its number set in Binder Settings), a Franchise (each Binder a film) or Mixed (each Binder with its own label), and how a Series numbers new episodes.
