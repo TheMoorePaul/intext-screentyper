@@ -33,6 +33,8 @@ if(native){
       const ex=exists||(await import('@tauri-apps/plugin-fs')).exists;
       await noteBibles(found||[],ex).catch(()=>{});
       redraw();
+      // (main.js, once loaded, reads each cover's label, a Binder's from binder.json and a Bible's from bible.json)
+      try{window.dispatchEvent(new Event('intext:shelf'))}catch(e){}
     }).catch(()=>{});
   document.getElementById('splash').addEventListener('click',e=>{
     if(root.classList.contains('booted'))return;                 // the app is running: its own handlers take over

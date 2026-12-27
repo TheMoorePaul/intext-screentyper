@@ -1812,13 +1812,14 @@ async function rescueBrowserScript(){
   addRecent(f);if(!$('splash').classList.contains('closed'))showSplash();
   toast('The '+(md?'note':'screenplay')+' an older InText kept in this browser is now “'+baseName(f).replace(/\.(fountain|md)$/,'')+'” on your Shelf, in Documents/InText.',10000);
 }
-// The Shelf remembers which folders are Bibles (shelf.js). One moved, deleted or made a plain folder outside InText (its .bible
-// gone) is forgotten, so its Binders stand on the Shelf on their own again rather than in a stack that isn't there. Answers
+// The Shelf remembers which folders are Bibles, and what each is (shelf.js): each label is read from its bible.json here. One
+// moved, deleted or made a plain folder outside InText (its .bible gone) is forgotten, so its Binders stand on the Shelf on their own again rather than in a stack that isn't there. Answers
 // whether anything was forgotten. (A Bible that can't be checked right now, its drive unplugged, say, is kept.)
 async function pruneBibles(){
   var ch=false,yes=function(p){return exists(p).catch(function(){return false})};
   for(var k of Object.keys(readBibles())){
-    if(await yes(join(k,'.bible')))continue;
+    // there: its label as bible.json says (one found at launch is noted as Mixed until read)
+    if(await yes(join(k,'.bible'))){var inf=await readBible(k).catch(function(){return null});if(inf&&rememberBible(k,inf.label))ch=true;continue}
     if(await yes(k)||await yes(parentOf(k))){forgetBible(k);ch=true}      // made a plain folder, or moved or deleted
   }
   return ch;
@@ -2235,6 +2236,15 @@ async function openBinder(path){
 }
 $('spOpen').onclick=$('spNew').onclick=function(){pickFolder().then(function(p){if(p)openBinder(p)}).catch(failed)};
 // Pick a cover to open it (shelf.js handles scrolling, dragging and spines on a touch screen)
+// The start page boot.js drew before the app loaded (and redraws when its search for Binders finishes): each cover's label is
+// read now, a Binder's (Feature, Series…) and a Bible's (Series, Franchise, Mixed), and the Shelf redrawn if one changed
+function refreshShelfLabels(){
+  if($('splash').classList.contains('closed'))return;
+  shelfBinders().filter(function(p){return !isBiblePath(p)}).forEach(function(p){kindOf(p).catch(function(){})});
+  pruneBibles().then(function(ch){if(ch)spKindsLater()}).catch(function(){});
+}
+if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('intext:shelf',refreshShelfLabels);
+setTimeout(refreshShelfLabels,0);
 wireShelf($('spRecent'),function(p,el){
   if(spSelecting){spTogglePick(p,el);return}                 // Select on the Shelf: a click picks (see below)
   (SCRIPTX.test(p)?openPath(p):isBiblePath(p)?openBible(p):openBinder(p)).catch(failed);
