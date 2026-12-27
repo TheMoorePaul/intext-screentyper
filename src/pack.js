@@ -45,3 +45,38 @@ export function readPack(bytes){
   for(const n of Object.keys(z))if(n.startsWith('images/')&&n.length>7)imageFiles[n.slice(7)]=z[n];
   return {manifest,name,text:strFromU8(z[name]).replace(/^\uFEFF/,''),fontFiles,imageFiles};
 }
+
+// ---- Yeet Bible (.yeetbible): a whole Bible in one file (bible.js) ----
+// A zip of the Bible's folder as it is on disk (its .bible settings, Bible Notes, character cards, pictures, and every Binder in
+// it, each with its .binder), plus intext-bible.json saying what it is. Backups and InText's Trash stay home. Opening one makes a
+// new Bible from it, so nothing already there is changed.
+const BIBLE_PACK_VERSION=1;
+// files: {relativePath: bytes} ('Season 1/Pilot.fountain', '.bible/bible.json'...)
+export function buildBiblePack({name,files,binders}){
+  const z={};
+  for(const p of Object.keys(files))z['bible/'+p]=files[p];
+  z['intext-bible.json']=strToU8(JSON.stringify({format:'intext-bible',version:BIBLE_PACK_VERSION,app:'InText',name,binders,created:new Date().toISOString()},null,2));
+  return zipSync(z);
+}
+// A file path from a pack is only ever used inside the new Bible's folder: no "..", no absolute paths, no drive letters, no
+// characters a folder or file name can't have
+export function safePackPath(p){
+  if(typeof p!=='string'||!p||p.length>400||/^[\\/]|^[A-Za-z]:|\\/.test(p))return false;
+  return p.split('/').every(s=>s&&s!=='.'&&s!=='..'&&!/[<>:"|?*\u0000-\u001f]/.test(s));
+}
+// bytes -> {manifest, name, files: {relativePath: bytes}}, or null when it isn't a Yeet Bible (so other formats can be tried)
+export function readBiblePack(bytes){
+  let z;try{z=unzipSync(bytes)}catch(e){return null}
+  if(!z['intext-bible.json'])return null;
+  let m;try{m=JSON.parse(strFromU8(z['intext-bible.json']))}catch(e){return null}
+  if(m.format!=='intext-bible')return null;
+  if(m.version>BIBLE_PACK_VERSION)throw new Error('This Yeet Bible was made by a newer version of InText. Update the app to open it.');
+  const files={};
+  for(const n of Object.keys(z)){
+    if(!n.startsWith('bible/')||n.endsWith('/'))continue;
+    const p=n.slice(6);if(!safePackPath(p))throw new Error('This Yeet Bible has a file InText won’t write: '+p);
+    files[p]=z[n];
+  }
+  if(!files['.bible/bible.json'])throw new Error('This Yeet Bible has no Bible settings in it.');
+  return {manifest:m,name:String(m.name||'Bible'),files};
+}

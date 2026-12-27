@@ -150,6 +150,11 @@ Night Owl/                 the Bible
 - **Make a Bible** makes the folder beside the first Binder picked and moves the Binders into it. On the same drive that's a
   rename. A Binder on another drive is copied in, every file checked, and only then is the original sent to the Trash (never
   deleted); if the check fails, both are kept.
+- `.bible/backups/`: backups of Bible notes (`Bible Notes/Rules 2026-12-26 1405.md`) and character cards, named like a Binder's
+  and thinned on the longest backup schedule among the Bible's Binders.
+- **Yeet Bible** (`.yeetbible`): a zip with `intext-bible.json` (`{"format": "intext-bible", "version": 1, "name", "binders"}`)
+  and the Bible's files under `bible/` at their places, backups and Trash left out. Opening one makes a new folder; a path that
+  would land outside it is refused.
 - **Take Out of Bible** moves a Binder back beside its Bible (as "Name 2" if the name is taken there). **Delete Bible** sends the
   Bible's folder to the Trash, with its Binders or after moving them back out, as the writer chooses.
 

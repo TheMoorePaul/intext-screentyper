@@ -270,7 +270,10 @@ fn ours(app: &tauri::AppHandle, path: &str) -> Option<std::path::PathBuf> {
     #[cfg(target_os = "android")]
     let in_app_folders = in_app_folders || under(Some(std::path::PathBuf::from("/storage/emulated/0/Documents/InText")));
     let in_binder = p.ancestors().skip(1).any(|a| a.join(".binder").is_dir() || a.join(".intext").is_dir());
-    (in_app_folders || in_binder).then_some(p)
+    // Inside a Bible (a folder holding .bible): its notes, its character cards and its backups, but never a whole Binder in it
+    // (a folder holding .binder), and never the Bible itself (skip(1): only what's inside one)
+    let in_bible = p.ancestors().skip(1).any(|a| a.join(".bible").is_dir()) && !p.join(".binder").is_dir();
+    (in_app_folders || in_binder || in_bible).then_some(p)
 }
 
 // ---- Moving files to the Trash / Recycle Bin ----

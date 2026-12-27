@@ -437,8 +437,22 @@ Bible's name for the Bible view.
   label). A Binder's own label is only set aside in a Series or a Franchise, and comes back when the Bible is Mixed again. A Series
   also chooses how new episodes are numbered: Season 2's as 201, 202…, or counting on through the whole show. A Series Bible
   becoming anything else asks once about its screenplays' episode titles, like a Series Binder does.
+- **Getting around.** The ▾ beside the breadcrumb switches to another Binder in the Bible. In the Characters tab, **This Season /
+  Whole Show** (This Binder / Whole Bible outside a Series) lists every character in every Binder, with how many speeches they
+  have in each; a name opens their Bible card, and a Binder's count opens that Binder.
+- **Adding a Binder to a Bible.** A Binder's right-click menu on the Shelf (or its ⋯ in the Binder tab) has **Move to Bible** and
+  **Copy to Bible**. Joining a Bible, or making one, offers to move the Binder's character cards and spelling words up into the
+  Bible, shared by all its Binders: cards for the same character merge, each under its own heading, and the Binder keeps a short
+  card per character linking up.
 - **Taking a Binder out.** Right-click a Binder in the Bible view (or use the ⋯ beside it in the Binder tab) for **Take Out of
-  Bible**: it moves back beside the Bible, a Binder on its own again.
+  Bible**: it moves back beside the Bible, a Binder on its own again. First it offers copies of what it uses from the Bible (its
+  characters' Bible cards, the Bible's spelling words, the Bible pictures its screenplays show), so it works the same on its own.
+- **Sharing a whole Bible.** **Yeet Bible…** (Bible Settings, or right-click its stack on the Shelf) saves every Binder, note,
+  card and picture in one `.yeetbible` file; opening one makes a new Bible from it, in a folder you choose. Backups stay home.
+- **Backups and health.** Bible notes are backed up as you write, and a Bible card before its first change each time it's open,
+  in the Bible's own backups, kept on the longest schedule among its Binders. The structure check also looks at the Bible: a
+  character with a full card both in a Binder and in the Bible (fixed by moving it up), two seasons with the same number, and
+  links in Bible notes that lead nowhere.
 - **Deleting a Bible** (Bible Settings, or right-click its stack on the Shelf): **Keep its Binders** moves them back out first, each on
   its own again, and sends just the Bible and its Bible Notes to the Trash; **Delete its Binders too** sends everything, after a
   second question that names every Binder. Nothing is deleted for good. (On a phone, delete a Bible in a file manager app.)

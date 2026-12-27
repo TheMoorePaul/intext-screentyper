@@ -2170,6 +2170,33 @@ console.log('\nBibles');
   ok(/function carryPathKeys/.test(M)&&/carryPathKeys\(b,to\)/.test(M),'what InText remembers by a Binder\'s path follows it into the Bible');
 }
 
+// --- Bibles, phase 3: Yeet Bible, the Trash rule, health checks, shared backups, Dec 26 ---
+console.log('\nBibles: Yeet Bible, Trash, health check, backups');
+{
+  const PK=pack,te=new TextEncoder();
+  const z=PK.buildBiblePack({name:'Night Owl',binders:['S1'],files:{'.bible/bible.json':te.encode('{"label":"series"}'),'S1/Pilot.fountain':te.encode('Title: X\n'),'Bible Notes/Rules.md':te.encode('# Rules\n')}});
+  const r=PK.readBiblePack(z);
+  ok(r&&r.name==='Night Owl'&&Object.keys(r.files).sort().join('|')==='.bible/bible.json|Bible Notes/Rules.md|S1/Pilot.fountain'&&new TextDecoder().decode(r.files['S1/Pilot.fountain'])==='Title: X\n',
+    'a Yeet Bible holds the Bible\'s files at their places, and reads back the same');
+  ok(PK.safePackPath('S1/.binder/binder.json')&&!PK.safePackPath('../evil')&&!PK.safePackPath('/etc/x')&&!PK.safePackPath('C:/x')&&!PK.safePackPath('a/../../b')&&!PK.safePackPath('a\\b')&&!PK.safePackPath('a/b:c'),
+    'a path from a Yeet Bible is only ever written inside the new Bible (no "..", absolute paths, drive letters or odd characters)');
+  let threw='';try{PK.readBiblePack(PK.buildBiblePack({name:'x',binders:[],files:{'../x':te.encode('a'),'.bible/bible.json':te.encode('{}')}}))}catch(e){threw=e.message}
+  const yb=PK.buildPack({name:'S.fountain',text:'x'});
+  ok(/won’t write/.test(threw)&&PK.readBiblePack(yb)===null&&PK.readBiblePack(te.encode('not a zip'))===null,'a Yeet Bible with a path out of its folder is refused; a Yeet Binder or another file isn\'t taken for one');
+  const M=fs.readFileSync(path.join(root,'src/main.js'),'utf8'),skip=new RegExp(M.match(/var PACK_SKIP=\/(.+)\/;\n/)[1]);
+  ok(skip.test('S1/.binder/backups/x.fountain')&&skip.test('.bible/backups/n.md')&&skip.test('S1/.binder/trash')&&!skip.test('S1/.binder/binder.json')&&!skip.test('Bible Notes/x.md')&&!skip.test('.bible/images/a.png'),
+    'Yeet Bible leaves backups and InText\'s Trash at home, and takes everything else');
+  const rs=fs.readFileSync(path.join(root,'src-tauri/src/lib.rs'),'utf8');
+  ok(/let in_bible = p\.ancestors\(\)\.skip\(1\)\.any\(\|a\| a\.join\("\.bible"\)\.is_dir\(\)\) && !p\.join\("\.binder"\)\.is_dir\(\);/.test(rs)&&/in_app_folders \|\| in_binder \|\| in_bible/.test(rs),
+    'the Trash takes things inside a Bible (its notes, cards, backups), never a whole Binder in it or the Bible itself');
+  ok(/'Its Bible','dupcards:/.test(M)&&/'Its Bible','season2:/.test(M)&&/'Its Bible','links:/.test(M)&&/AUDIT_GROUPS=\[[^\]]*'Its Bible'/.test(M),
+    'the health check looks at the Bible: a full card both here and there (fixed by moving it up), two seasons with one number, Bible notes\' broken links');
+  ok(/function bibleRule/.test(M)&&/r\.mode==='age'&&best\.mode!=='age'/.test(M)&&/bibleNoteHere\(\),dir=bn\?bibleBackupDir\(bible\)/.test(M)&&/c\.bibleSide&&!c\.backedUp&&disk!==null/.test(M),
+    'Bible notes and cards are backed up in .bible/backups, thinned on the longest schedule among its Binders');
+  ok(/await copiesOnLeaving\(\[b\],bib\);\s*var to=await leaveBibleFolder\(b\);/.test(M)&&/await copiesOnLeaving\(kids,b\);/.test(M),'Take Out and Delete Bible offer copies before a Binder leaves');
+  ok((M.match(/await combineIntoBible\(/g)||[]).length===2,'Make a Bible and Move or Copy to Bible both offer to move cards and words up');
+}
+
 // --- Series episodes on the title page (episode.js), Dec 26 ---
 console.log('\nSeries episodes on the title page');
 {
