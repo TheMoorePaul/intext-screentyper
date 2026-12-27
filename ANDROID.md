@@ -1,6 +1,6 @@
 # InText for Android
 
-Work in progress. Since 0.34.0 the Android app is built from `main`, the same code as the desktop app: the phone-only parts
+Work in progress. The Android app is built from `main`, the same code as the desktop app: the phone-only parts
 switch on only in the Android build, and desktop releases don't include it.
 
 ## Installing it
@@ -15,8 +15,7 @@ seconds after launch and once a day and asks; **Automatic Updates** downloads a 
 **Check for Updates…** (in the same tab) is the only way. "Not now" skips that version until the next one. When there's an
 update to get, it downloads like this: Android's own download manager puts it in Downloads, and its notification installs it
 over this copy when you tap it (the first time, Android asks to allow installing apps from Downloads or Files). Your Binders stay
-where they are. If the download can't start, InText says why and offers the link to copy, or the release page. (Before 0.39,
-the download went through your browser.)
+where they are. If the download can't start, InText says why and offers the link to copy, or the release page.
 
 **Updating with Obtainium instead:** [Obtainium](https://github.com/ImranR98/Obtainium) installs and updates apps straight from
 their GitHub releases. When it's on the phone, InText hands its updates over to it:
@@ -25,7 +24,7 @@ their GitHub releases. When it's on the phone, InText hands its updates over to 
 2. In Obtainium, confirm the import. It recognizes the InText you have (same app, same signing key) and takes over from there.
 3. That's all. InText stops looking for updates itself, so you aren't asked twice; **Check for Updates…** (Settings, or the
    start page) asks Obtainium to look now. **Stop Using Obtainium** gives the updates back to InText, on the schedule you had.
-   If Obtainium leaves the phone, InText goes back to looking for its own updates. If you cancelled the import in Obtainium,
+   If Obtainium leaves the phone, InText goes back to looking for its own updates. If you canceled the import in Obtainium,
    or InText isn't in its list for any other reason, **Add It Again** (under Stop Using Obtainium) opens the import again.
 
 An InText without **Update With Obtainium…** in Settings › Updates is older than this: add it to Obtainium by hand. In Obtainium, Add app, and paste

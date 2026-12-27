@@ -53,7 +53,7 @@ Vite (MIT) and @tauri-apps/cli (MIT OR Apache-2.0) build the app but are not par
 ## Fonts installed by users
 
 Fonts a user installs from Fontsource or Google Fonts are downloaded on their machine, under each font's own license, and are
-never part of InText's distribution. A Yeet Binder refers to them by name instead of copying them, unless the user ticks the
+never part of InText's distribution. A Yeet Binder refers to them by name instead of copying them, unless the user checks the
 option to include font files they installed by hand (the dialog asks them to check that the font's license allows it).
 
 ## Online services

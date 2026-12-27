@@ -11,7 +11,7 @@
 
 Writing software designed by humans for humans, written by robots.
 
-Look, I have a job, I have a life, and I have a stack of half-finished scripts. The sum total of my nightly free time after I've done everything that needs doing is probably somewhere between thirty and ninety minutes, and I probably only have about ten to thirty minutes of energy left before I collapse and turn on The Office or something. So, when the choice is use that time fighting my screenwriting software because something is out of sync or misformatted or whatever, and I love Obsidian, but it's way too easy to get distracted with all the little bits and pieces. Also, I really don't want wake up tomorrow and find out whatever I'm using has decided to switch to a monthly service, and suddenly I'm mass-exporting my screenplays to PDFs and figuring out if it's going to be easier to use some other software's import tool or just retype it myself.
+Look, I have a job, I have a life, and I have a stack of half-finished scripts. The sum total of my nightly free time after I've done everything that needs doing is probably somewhere between thirty and ninety minutes, and I probably only have about ten to thirty minutes of energy left before I collapse and turn on The Office or something. So, when the choice is using that time fighting my screenwriting software because something is out of sync or misformatted or whatever, that's time I don't have. And I love Obsidian, but it's way too easy to get distracted with all the little bits and pieces. Also, I really don't want to wake up tomorrow and find out whatever I'm using has decided to switch to a monthly service, and suddenly I'm mass-exporting my screenplays to PDFs and figuring out if it's going to be easier to use some other software's import tool or just retype it myself.
 
 So I followed in the footsteps of every Hollywood great, abandoned every ethical fiber I had and told Claude to make InText. It's a
 Fountain screenwriting editor. Your screenplays and notes are plain text files on your own computer. If InText vanishes tomorrow, your work doesn't.
@@ -84,7 +84,7 @@ Then open InText normally. (If you put it somewhere other than Applications, use
 2. Click **More info**. You'll see "Publisher: Unknown publisher", and a **Run anyway** button appears. Click it.
 3. Install as usual.
 
-**If there's no Run anyway button:** right-click the installer, choose **Properties**, tick **Unblock** at the bottom of the General
+**If there's no Run anyway button:** right-click the installer, choose **Properties**, check **Unblock** at the bottom of the General
 tab, click **OK**, and run it again. (On a work or school PC, an administrator may have turned the override off; ask them.)
 
 **If Windows blocks it outright with no options at all,** that's **Smart App Control**, which is on for some fresh installs of
@@ -93,7 +93,7 @@ browser control › Smart App Control settings**, which turns it off for every a
 keep it on, the [web app](docs/SELF-HOSTING.md) works in any browser with no installer at all.
 
 Linux doesn't do any of this. If the AppImage won't start, it just needs permission to run: right-click it, **Properties ›
-Permissions**, tick "Allow executing file as program" (or run `chmod +x InText_*.AppImage`).
+Permissions**, check "Allow executing file as program" (or run `chmod +x InText_*.AppImage`).
 
 ## Building it yourself
 
@@ -128,9 +128,23 @@ Where things live (each file starts with a comment saying what it's for, and why
 - `src/keys.js`  every keyboard shortcut and its default; `src/spell.js` spelling (other languages each in a `src/spellworker.js` worker); `src/fonts.js` custom fonts; `src/imgopt.js` the picture optimizer; `src/diff.js` Compare With a Backup
 - `src/pack.js`  Yeet Binders; `src/limits.js` the safety limits (files and folders too big to open)
 - `src/native.js`  files on disk in the installed app (`src/webfs.js` in the browser's storage, `src/serverfs.js` on an InText server)
+- `src/bible.js`  Bibles: what each Binder in one is called, episode numbering, `.bible/bible.json`; `src/shelf.js` On Your Shelf
+  (recent Binders, Bibles and loose screenplays, and how their covers are drawn)
+- `src/a11y.js`  the keyboard and screen readers (focus in dialogs, on the start page and in the Infodrawer; real tabs and
+  menus); `src/dialogs.js` one panel at a time; `src/ui.js` the right-click menu and the question dialog
+- `src/meta.js`  the title page block; `src/episode.js` Series episodes on the title page; `src/margins.js` and
+  `src/comments.js` comments in the margins
+- `src/markdown.js` notes' Markdown styling; `src/emphasis.js` Fountain's bold, italic and underline; `src/folding.js`
+  collapsing scenes; `src/scenes.js` scene lengths and running time; `src/complete.js` suggestions while you type a cue or a
+  scene heading
+- `src/profile.js`  profiles; `src/location.js` and `src/sun.js` where you are, and sunrise and sunset for the Daylight theme
+- `src/movepanel.js`  the Move or copy to Binder panel; `src/outlines.js` the story structures for New Note; `src/dumbidea.js`
+  Give me a dumb idea; `src/findcase.js` and `src/matchcase.js` Find and replace's Keep capitalization; `src/quotes.js` the
+  start page's quotes; `src/html.js` text made safe for HTML
+- `src/sw-template.js`  the web app's service worker; `src/opfs-write.js` writing to the browser's storage from a worker
 - `src/style.css`  all the styles, with the corner radius and the motion timings at the top
 - `src-tauri/src/lib.rs`  the native side: moving files to the Trash (and, for Move to Binder, a loose screenplay you opened
-  yourself), emptying a Binder's Trash, finding Binders, Email PDF, installing an update, and opening InText's own pages
+  yourself), emptying a Binder's Trash, finding Binders and Bibles, making a Bible and moving Binders in and out of one, Email PDF, installing an update, and opening InText's own pages
   (the guide, a problem report, the release page)
 - `src-tauri/tauri.conf.json`  app name/id, window size, which dev server to load, bundle icons, the content security policy.
   It also sets `requireLiteralLeadingDot: false` for the fs plugin; without it, macOS and Linux refuse to touch `.binder`. Ask me
@@ -215,11 +229,13 @@ what InText promises about it from 1.0 on, and how to get work back after a cras
   In a screenplay, **Alt+↑** collapses every scene to its heading and **Alt+↓** expands them all again (in notes, which have no
   scenes, they still move a line up or down). In a text box (Find, the title page, a comment) the keys do what they normally do
   there. **Reload** (read the document you're on again from disk, and rescan the Binder's files; if nothing changed, nothing is
-  replaced, so undo and the cursor stay) and **On Your Shelf** (opens it in the Infodrawer) had Alt+↑ and Alt+↓ before 0.40.2; they
+  replaced, so undo and the cursor stay) and **On Your Shelf** (opens it in the Infodrawer) once had Alt+↑ and Alt+↓; they
   have no keys now unless you give them some. Everything here can be changed in Settings › Shortcuts, which marks two actions
   given the same keys. (In notes, Tab and Shift+Tab indent and outdent, so ⌘[ and ⌘] are only Back and Forward.)
-- The Binder tab in the Infodrawer is a file manager: folders, new screenplay/note/folder, rename, duplicate, move (dragging works too), delete.
-- **A new screenplay starts with its title page.** New screenplay (the ⋯ menu, + Screenplay, the start page) asks for the title
+- The Binder tab in the Infodrawer is a file manager: folders, new screenplay/note/folder, rename, duplicate, move (dragging
+  works too), delete. A rename or move never replaces another file, and a file's backups and styling go with it. A folder's
+  marker sits beside it: a small round dot while it's open, a short line while it's closed.
+- **A new screenplay starts with its title page.** New Screenplay (+ Screenplay in the Binder tab, the start page, or ⌘N / Ctrl+N in the apps) asks for the title
   page first: Title (required), Subtitle (Episode and Episode Title in a Series Binder), Credit, Author, Source, Contact, Copyright, Notes. Author starts as your default pen name
   (Settings › Profile › Pen Names; your other pen names are offered as you click or type in the box), Credit and Contact as
   they were for your last new screenplay, and Copyright fills itself in from Author ("© 2026 Paul Moore") until you type one
@@ -228,8 +244,16 @@ what InText promises about it from 1.0 on, and how to get work back after a cras
   or subtitle later and the file follows, until you rename it yourself. The screenplays InText starts on its own (the first one
   in an empty Binder, a new one when the last is moved to the Trash) start as Untitled and then offer the same panel; Cancel
   keeps them Untitled. **+ Note** asks for the note's name, showing where it goes and the cleaned name as you type.
+  Stuck for a title? **Give me a dumb idea**, beside the Title box (in New Screenplay, and in the title page panel of a
+  screenplay with no title yet), puts two words picked at random from your spelling dictionaries there (English, any Global
+  Dictionary languages you've added, and your own word lists), and can be asked again until you type a title of your own.
+  English slurs and strong profanity are never picked; the other languages have no such list.
 - **Outlines.** New Note's **Start from** can make the note an outline of a story structure to fill in, the ones that fit
-  what the Binder is for, with a line under the choice saying what it's good for:
+  what the Binder is for, with a line under the choice saying what it's good for.
+  It's named after the structure and the open screenplay ("Night Shift - Story Circle") unless you type a name, and goes in
+  the Binder's Notes folder. Inside: a line saying where the structure comes from, then a heading for every beat with a
+  one-line prompt and a bullet to write in. The prompts are InText's own words; rename, merge or skip beats as you like.
+  Which structures are offered:
   - **Feature:** Three-Act Structure, Freytag's Pyramid, Kishōtenketsu, the Fichtean Curve, the Hero's Journey (Vogler's
     screenwriting version, or Campbell's original), Dan Harmon's Story Circle, Dan Wells's Seven-Point Structure, and a Beat
     Sheet after the one in Blake Snyder's *Save the Cat!*.
@@ -237,21 +261,11 @@ what InText promises about it from 1.0 on, and how to get work back after a cras
   - **Short:** Short Film and Sketch first, then Three-Act Structure, Kishōtenketsu, the Fichtean Curve and the Story Circle.
   - A Binder marked **Undefined**, or a loose screenplay, gets them all. (Sitcom, One-Hour Drama, Pilot, Season Arc, Short
     Film and Sketch are common industry shapes; Sketch follows improv's "game of the scene".)
- It's
-  named after the structure and the open screenplay ("Night Shift - Story Circle") unless you type a name, and goes in the
-  Binder's Notes folder. Inside: a line saying where the structure comes from, then a heading for every beat with a one-line
-  prompt and a bullet to write in. The prompts are InText's own words; rename, merge or skip beats as you like.
-  Stuck for a title? **Give me a dumb idea**, beside the Title box (here, and in the title page panel of a screenplay with no
-  title yet), puts two words picked at random from your spelling
-  dictionaries there (English, any Global Dictionary languages you've added, and your own word lists), and can be asked again
-  until you type a title of your own. English slurs and strong profanity are never picked; the other languages have no such list.
-  A rename or move never replaces another file, and a file's backups and styling go with it.
-  A folder's marker sits beside it: a small round dot while it's open, a short line while it's closed.
-- **Setting up a new Binder.** When InText creates a Binder it opens **Set Up <name>** with the usual choices already picked:
+- **Setting up a new Binder.** When InText creates a Binder it opens **Set Up** (with the Binder's name) with the usual choices already picked:
   what it's for (**Feature**, **Series**, **Short** or **Undefined**; Feature picked), shown as a label beside its name under
   On Your Shelf (a Binder that was never labeled shows **Undefined**, tinted a quiet red as a nudge; right-click any Binder's
   label there to change it),
-  and the backup schedule (by age, 30 days). **Use these settings** chooses them; **Later** leaves them unchosen, and
+  and the backup schedule (By Age, 30 days). **Use these settings** chooses them; **Later** leaves them unchosen, and
   Binder Settings can choose them any time.
 - **The bottom of the Binder tab** (This Binder), four buttons, evenly spaced, from left to right:
   - **Backups**: every backup of the Binder's screenplays and notes, one group per file (the open one first), newest
@@ -286,7 +300,7 @@ what InText promises about it from 1.0 on, and how to get work back after a cras
   them here" stops asking for that Binder (Binder Settings › "Offer to Move Older Drafts" turns it back on). It's never
   offered in a Series Binder, where episodes sit side by side, and a new Untitled screenplay doesn't count as a newer draft.
 - **Structure audit.** Every time a Binder opens, InText also looks over how it's put together and, if it finds anything,
-  lists it in a panel, by group, fixing only what you leave ticked:
+  lists it in a panel, by group, fixing only what you leave checked:
   - **Cards:** a list linking to a card that's gone, a card listed twice, a card no list has.
   - **Leftovers:** backups and remembered folds of files no longer in the Binder, pictures listed but missing, pictures no
     screenplay uses, and, while no backup schedule has been chosen, backups to thin out (30 or more to spare by the usual
@@ -314,7 +328,7 @@ what InText promises about it from 1.0 on, and how to get work back after a cras
   biggest fear) without touching what you've written. A character's role (and Lead) shows beside their name on the grid, and
   follows changes in the Characters tab. Create Scene Cards… does the same for each scene
   in `Scenes` (`Night Shift Scene 12.md`), with who speaks and the synopsis lines. "Only characters with proper names" leaves out
-  WAITRESS, OLD MAN and COP #2 (it asks the spelling dictionary, so tick or untick anyone it gets wrong), and a card that's
+  WAITRESS, OLD MAN and COP #2 (it asks the spelling dictionary, so check or uncheck anyone it gets wrong), and a card that's
   already there is never written over.
   Each run also keeps a list of the cards in the Binder's `.binder/cards` folder (`Pilot-charcards.md`, named after the Binder,
   or `Night Shift-scncards.md`, after the screenplay; a list from an earlier version, still in Characters or Scenes, moves
@@ -325,7 +339,7 @@ what InText promises about it from 1.0 on, and how to get work back after a cras
   so on the grid; click it (or right-click › Remove from list) to take it off the list, which Undo puts back. On a wide
   window the cards stand three across.
   **Card color**: right-click a card in the grid (long-press on a phone) to give it a background color: red, yellow, blue,
-  green, orange, purple, grey or brown, as a pastel in the light theme and a dark shade in the dark one. It's only a color, not
+  green, orange, purple, gray or brown, as a pastel in the light theme and a dark shade in the dark one. It's only a color, not
   a role, tag or category. It's kept on the card's line of the list (`<!-- color: blue -->`, which other Markdown apps don't
   show), so it moves with the card when you reorder the list.
   In the Binder tab, **Characters** and **Scenes** show as card folders, each with its own icon (a stack of cards, a person or
@@ -384,7 +398,7 @@ what InText promises about it from 1.0 on, and how to get work back after a cras
   first tab becomes an outline of your headings. "Make a screenplay copy" (the file's ⋯ menu in the Binder tab) turns a note into a screenplay, for when
   the 2am idea turns out to be good.
 - **Scene colors**: right-click anywhere in a scene (or its row in the Infodrawer's Scenes tab, long-press on a phone) ›
-  **Scene color**: red, yellow, blue, green, orange, purple, grey or brown, or No color. The scene gets a bar beside it at the
+  **Scene color**: red, yellow, blue, green, orange, purple, gray or brown, or No color. The scene gets a bar beside it at the
   page's edge, its row in the Scenes tab a bar in the same color, its bar in the pacing strip takes the color too, and so do its
   sticky notes in the Characters tab (their fill and outline). Use it for
   whatever helps (storylines, timelines, scenes that still need work); InText reads nothing into it. It's kept in the screenplay
@@ -429,7 +443,7 @@ Bible's name for the Bible view.
 
 - **Making one.** Right-click (or long-press) a Binder on the Shelf for **Make a Bible…**, or **Select** to pick several (Shift-click
   picks too), then **Make a Bible…** under the Shelf. The ⋯ beside a Binder in the Binder tab has Make a Bible… as well. Name it (the
-  screenplay's title is suggested), tick its Binders, and choose what it is. It becomes a folder beside the first Binder, with the
+  screenplay's title is suggested), check its Binders, and choose what it is. It becomes a folder beside the first Binder, with the
   Binders moved inside. A Binder on another drive is copied in, checked file by file, and only then is the original sent to the
   Trash. In the web app, a folder chosen on your computer can't be moved, so it can't join a Bible.
 - **What It Is** (Bible Settings, at the bottom of the Bible view): a **Series** (each Binder a season, numbered in its Binder
@@ -450,7 +464,7 @@ Bible's name for the Bible view.
 - **Sharing a whole Bible.** **Yeet Bible…** (Bible Settings, or right-click its stack on the Shelf) saves every Binder, note,
   card and picture in one `.yeetbible` file; opening one makes a new Bible from it, in a folder you choose. Backups stay home.
 - **Backups and health.** Bible notes are backed up as you write, and a Bible card before its first change each time it's open,
-  in the Bible's own backups, kept on the longest schedule among its Binders. The structure check also looks at the Bible: a
+  in the Bible's own backups, kept on the longest schedule among its Binders. The structure audit also looks at the Bible: a
   character with a full card both in a Binder and in the Bible (fixed by moving it up), two seasons with the same number, and
   links in Bible notes that lead nowhere.
 - **Deleting a Bible** (Bible Settings, or right-click its stack on the Shelf): **Keep its Binders** moves them back out first, each on
@@ -530,12 +544,12 @@ stay where you are).
 ## Sharing with other InText people
 
 **Yeet Binder** (⋯ › Export… › Yeet Binder) is a single `.yeetbin` file, which is really just a zip. It carries one screenplay
-with everything InText adds to it (before 0.33 this was called an InText Pack, `.intextpack`; those still open):
+with everything InText adds to it (its older name was InText Pack, `.intextpack`; those still open):
 
     Sunset Nights.fountain   the screenplay exactly as it is on disk: any app (or anyone who unzips it) still gets a plain Fountain file
     intext.json              fonts used (by source), the styled ranges (fonts and text sizes), the pictures' widths, the Binder dictionary words
     images/                  the pictures the screenplay shows (they always travel with it)
-    fonts/                   font files, only if you tick "Include font files installed from files"
+    fonts/                   font files, only if you check "Include font files installed from files"
 
 - Fonts travel as **references**: a Fontsource id or a Google Fonts family. The other person's InText downloads them from the
   publisher, so nobody has to email font files around. Fonts you installed by hand show up as unavailable unless you chose to include
@@ -605,8 +619,8 @@ changes however much was rewritten in between. Restore this backup puts
 that version back, after saving what's there now as a backup of its own. A screenplay's backups also keep how it looked: its
 fonts, text sizes and picture widths, with a copy of each picture and installed font it used (stored once however many backups
 share it). Restoring brings those back too, putting a picture or font removed from the Binder since back in place. (Picture
-widths belong to the Binder, so another screenplay showing the same picture follows. Backups from before 0.40 have only their
-text; restoring one keeps the fonts and sizes you have now.)
+widths belong to the Binder, so another screenplay showing the same picture follows. Backups made by early versions of InText have
+only their text; restoring one keeps the fonts and sizes you have now.)
 
 In notes, a `#word` with no space after the # is a **tag** (`# Word`, with the space, is a heading). Tags are tinted in the text,
 listed with their counts at the bottom of the Outline tab, and searchable: click one in the Outline tab, or Ctrl/Cmd+click it in the
@@ -673,8 +687,10 @@ every push (the Tests workflow) and again before every release.
   color. Nothing is forgotten: switch it back on and they're all there. Color menus say colors are off while they are.
 
 Both belong to your profile. Everything works from the keyboard: ⋯ and the right-click menu (the Menu key or Shift+F10 opens it at the caret) move with the arrow
-keys, dialogs keep the focus inside until they close and then hand it back, and every scene, character and file in the Infodrawer can
-be reached with Tab and opened with Enter (←/→ switch the Infodrawer's tabs). Screen readers get names for every button, real tabs and
+keys, dialogs keep the focus inside until they close and then hand it back, and so do the start page and the open Infodrawer
+(Tab goes round them, never to the screenplay behind). Every scene, character and file in the Infodrawer can be reached with
+Tab and opened with Enter (←/→ switch the Infodrawer's tabs). On a touch screen, a dialog only puts the caret in a text box
+(bringing up the keyboard) when typing is what it's for. Screen readers get names for every button, real tabs and
 menus, and messages read out as they appear. The light theme's text colors meet WCAG AA contrast, and "Reduce motion" in your
 system settings turns off InText's animations.
 
@@ -702,7 +718,7 @@ computer, or a pen name.
   box as you click or type in it (↑ ↓ and Enter, or click or tap), in New Screenplay and in the title page panel in the header.
   In the title page panel, a copyright line that still names the old author follows the new one, keeping its year; a
   screenplay with no copyright line doesn't get one. Type a name that isn't one of your pen names and **Add "…" to my pen
-  names** appears under the box: ticked, the name joins the list (not as the default) when you create the screenplay, or when
+  names** appears under the box: checked, the name joins the list (not as the default) when you create the screenplay, or when
   the title page panel closes. The Author New Screenplay used to remember became your first pen name.
 - **Co-authors.** The **+** beside Author adds a co-author line under it. Each co-author line has its own **&** or **and**
   (the word written before that name), a **+** for another line below it and a **×** to remove it. The title page's Author line
@@ -827,7 +843,8 @@ Every update is signed, and the app only installs files whose signature matches 
 
 **Each release**
 1. Add a `## [x.y.z] - date` entry to `CHANGELOG.md`. It becomes the release notes on GitHub and in the in-app update dialog.
-   A `> **Label:** …` line at the top of the entry names the draft release.
+   A `> **Name:** …` line at the top of the entry (a minor version's film-history name) opens the release notes; the release
+   itself is called just "InText vx.y.z".
 2. `npm run release -- x.y.z` sets the version everywhere it's kept (`package.json`, `tauri.conf.json`, `Cargo.toml` and InText's
    own entry in the two lock files). Commit and push.
 3. Start the Release workflow by hand (GitHub › Actions › Release › Run workflow, on main). Don't push a `vx.y.z` tag yourself:
