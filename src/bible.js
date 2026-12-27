@@ -12,15 +12,15 @@
 // and comes back when the Bible is Mixed again (one that never had one gets Series or Feature then: see mixedKind).
 import {join,exists,readJson,writeJson,listDir,ensureDir} from './native.js';
 
-export const BIBLE_FORMAT=1;                // the .bible folder's layout; a Bible from a newer InText is refused (see checkBible)
+const BIBLE_FORMAT=1;                // the .bible folder's layout; a Bible from a newer InText is left unchanged (see bibleIsCurrent)
 export const BIBLE_NOTES='Bible Notes';
 export const BIBLE_LABELS={series:'Series',franchise:'Franchise',mixed:'Mixed'};
-export const NUMBERINGS={season:'Season + episode (201)',show:'Through the show (11, 12…)'};
+const NUMBERINGS={season:'Season + episode (201)',show:'Through the show (11, 12…)'};
 const KIND_LABELS={feature:'Feature',series:'Series',short:'Short',undefined:'Undefined'};
 
 // The folder a path sits in ('' at the top)
 export function parentOf(p){p=String(p).replace(/[\\/]+$/,'');const i=Math.max(p.lastIndexOf('/'),p.lastIndexOf('\\'));return i>0?p.slice(0,i):''}
-export const bibleJson=b=>join(join(b,'.bible'),'bible.json');
+const bibleJson=b=>join(join(b,'.bible'),'bible.json');
 
 // A Bible's settings, with what's missing filled in (an unknown label reads as Mixed, an unknown numbering as season + episode)
 export function cleanBible(info){

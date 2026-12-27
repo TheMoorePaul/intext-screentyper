@@ -61,10 +61,14 @@ export async function searchFontsource(q){
   q=q.toLowerCase();
   return catalog.filter(f=>f.family.toLowerCase().includes(q)).slice(0,40);
 }
+// The file of a Fontsource font that InText installs: the regular weight (or the first one offered), upright, Latin letters, which
+// is what screenplays need. info is the font's entry from the Fontsource API; the answer's url holds woff2/woff/ttf addresses.
+function regularFile(info){
+  const v=info.variants||{},w=v['400']?'400':Object.keys(v)[0],style=v[w].normal||Object.values(v[w])[0];
+  return style.latin||Object.values(style)[0];
+}
 export async function installFontsource(dir,id){
-  const info=await get('https://api.fontsource.org/v1/fonts/'+encodeURIComponent(id),'json');
-  // the regular weight (or the first one offered), upright, Latin letters: that is what screenplays need
-  const v=info.variants||{},w=v['400']?'400':Object.keys(v)[0],style=v[w].normal||Object.values(v[w])[0],sub=style.latin||Object.values(style)[0];
+  const info=await get('https://api.fontsource.org/v1/fonts/'+encodeURIComponent(id),'json'),sub=regularFile(info);
   const url=sub.url.woff2||sub.url.woff||sub.url.ttf;
   await installBytes(dir,info.family,await get(url,'bytes'),url.split('.').pop(),{type:'fontsource',id});
   if(url!==sub.url.ttf&&sub.url.ttf)await keepPdfCopy(dir,info.family,sub.url.ttf).catch(()=>{});   // for the PDF, best effort
@@ -102,9 +106,7 @@ async function ttfFromFontsource(family){
 }
 // the TTF address of a Fontsource font's regular, upright, Latin file (the same one installFontsource picks)
 async function ttfById(id){
-  const info=await get('https://api.fontsource.org/v1/fonts/'+encodeURIComponent(id),'json');
-  const v=info.variants||{},w=v['400']?'400':Object.keys(v)[0],style=v[w].normal||Object.values(v[w])[0],sub=style.latin||Object.values(style)[0];
-  return sub.url.ttf||null;
+  return regularFile(await get('https://api.fontsource.org/v1/fonts/'+encodeURIComponent(id),'json')).url.ttf||null;
 }
 // What the PDF embeds for a font: readFont's result, or null with a reason. The font's own file when it can be read (TTF, OTF, WOFF),
 // otherwise its TTF copy, fetched now if it's missing (a WOFF2 installed before PDFs had fonts, or downloaded while offline).

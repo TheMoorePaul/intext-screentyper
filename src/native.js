@@ -198,7 +198,7 @@ export async function trashMovedLoose(path,copy){
 // A Binder's Trash, for Binder Settings: what InText has removed from inside that Binder. {supported, count, items?}: on a Mac the
 // Finder's Trash can't be read item by item (supported false); in the browser or on a server it's InText's own Trash (items
 // listed, so they can be restored too). emptyBinderTrash deletes them for good: the one permanent deletion in InText, and only
-// after the writer confirms it (main.js emptyTrash). See lib.rs binder_trash / empty_binder_trash.
+// after the writer confirms it (main.js, the Empty Trash button). See lib.rs binder_trash / empty_binder_trash.
 const inside=(p,b)=>typeof p==='string'&&p.indexOf(b.replace(/[\/\\]+$/,'')+'/')===0;
 export async function binderTrash(binder){
   if(!isTauri()){const items=(await (await W()).trashList()).filter(t=>inside(t.from,binder));return {supported:true,count:items.length,items}}

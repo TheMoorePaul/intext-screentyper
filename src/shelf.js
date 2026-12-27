@@ -29,7 +29,7 @@ export function rememberBible(p,label){const o=readBibles();if(o[p]===label)retu
 export function forgetBible(p){const o=readBibles();if(!(p in o))return;delete o[p];writeBibles(o)}
 const up=p=>{p=String(p).replace(/[\\/]+$/,'');const i=Math.max(p.lastIndexOf('/'),p.lastIndexOf('\\'));return i>0?p.slice(0,i):''};
 // The Bible a Shelf entry belongs to (as far as the Shelf knows), or ''
-export function shelfBible(p,bibles){bibles=bibles||readBibles();const u=up(p);return u&&Object.prototype.hasOwnProperty.call(bibles,u)?u:''}
+function shelfBible(p,bibles){bibles=bibles||readBibles();const u=up(p);return u&&Object.prototype.hasOwnProperty.call(bibles,u)?u:''}
 export const isBiblePath=(p,bibles)=>Object.prototype.hasOwnProperty.call(bibles||readBibles(),p);
 // The Shelf's list with each Bible's Binders gathered into the Bible, which stands where the first of them would have
 export function groupShelf(list){

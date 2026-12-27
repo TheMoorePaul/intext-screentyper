@@ -226,6 +226,8 @@ const ctx=vm.createContext(Object.assign({
 },nfs,fontStubs));
 Object.assign(ctx,{MAX_TEXT:limitsStub.MAX_TEXT,MAX_PICTURE:limitsStub.MAX_PICTURE,MAX_FONT:limitsStub.MAX_FONT,MAX_IMPORT:limitsStub.MAX_IMPORT,TREE_FILES:limitsStub.TREE_FILES,TREE_DIRS:limitsStub.TREE_DIRS,tooBig:limitsStub.tooBig});
 vm.runInContext('function sync(){items=__parse(view.state.doc.toString().split("\\n"));items.meta=lowerMeta()}',Object.assign(ctx,{__parse:parser.parse}));
+vm.runInContext(src.match(/^function storeJson\(.*$/m)[0],ctx);    // the real storeJson, over the stub store above
+ctx.filePath=null;   // declared further down main.js (block, below); in the app it's hoisted, so the aliases read before it sees null
 vm.runInContext(drawerBits.replace(/\bstore\b/g,'store'),ctx);
 vm.runInContext(block,ctx);
 const C=n=>vm.runInContext(n,ctx);                          // read a sandbox variable
@@ -640,7 +642,7 @@ section('Shelf, loose screenplays and the central .binder');
   }
   {
     const lr=fs.readFileSync(path.join(root,'src-tauri/src/lib.rs'),'utf8');
-    ok(/async fn trash_moved_loose\(app: tauri::AppHandle, path: String, copy: String\)/.test(lr)&&/let opened = app\.try_fs_scope\(\)\.map_or\(false, \|s\| s\.is_allowed\(&p\)\);/.test(lr)&&/if !\(script && opened && copied\)/.test(lr)&&/"fountain" \| "md" \| "markdown" \| "txt"/.test(lr),
+    ok(/async fn trash_moved_loose\(app: tauri::AppHandle, path: String, copy: String\)/.test(lr)&&/let opened = app\.try_fs_scope\(\)\.is_some_and\(\|s\| s\.is_allowed\(&p\)\);/.test(lr)&&/if !\(script && opened && copied\)/.test(lr)&&/"fountain" \| "md" \| "markdown" \| "txt"/.test(lr),
       'the desktop app trashes a loose original only if you opened it yourself, it\'s a screenplay or note, and its copy is in a Binder');
     const mp=fs.readFileSync(path.join(root,'src/movepanel.js'),'utf8');
     ok(/\$\('movH'\)\.textContent=c\?'Copy to Binder':'Move to Binder'/.test(mp)&&/go\.textContent=\(copy\?'Copy':'Move'\)/.test(mp)&&/chosen=null;setHow\(false\)/.test(mp),'the panel\'s title, words and buttons follow Move or Copy, and it starts on Move each time');
@@ -2010,6 +2012,23 @@ section('The bottom of the Binder tab: Backups and Binder Settings (fonts, pictu
   ok(!C('$')('bsetd').hidden&&C('$')('bsWhere').textContent===sb&&/Special Elite/.test(fl)&&/data-rmf="Special Elite"/.test(fl),'the gear opens Binder Settings: the fonts installed in the Binder, each with Remove');
   ok(/map\.png<small>in 2 screenplays<\/small>/.test(il)&&/spare\.png<small>not used<\/small>/.test(il),'its pictures, with how many screenplays use each');
   ok(/Nothing from this Binder is in the Trash\./.test(C('$')('bsTrash').textContent),'and what of it is in the Trash (nothing yet)');
+  // a setting stored as JSON: a damaged, missing or null value gives the fallback, never an error
+  C("store('t:bad','{oops');store('t:null','null');store('t:ok','[1,2]')");
+  ok(JSON.stringify(C("[storeJson('t:bad',[]),storeJson('t:null',{}),storeJson('t:none',null),storeJson('t:ok',[])]"))==='[[],{},null,[1,2]]','a setting that\'s damaged, missing or null reads as its fallback (storeJson)');
+  // removing a font (Binder Settings › Fonts and the Fonts panel share askRemoveFont): asked first, nothing removed on No
+  {
+    const stub=ctx.removeFont,gone=[];ctx.removeFont=async(d,fam)=>{gone.push(fam)};
+    asked.length=0;answers.push(false);
+    C('$')('bsFonts').fire('click',{target:{closest:sel=>sel==='button[data-rmf]'?{dataset:{rmf:'Special Elite'}}:null}});await sleep(80);
+    ok(asked.includes('Remove the font “Special Elite”?')&&!gone.length,'removing a font in Binder Settings asks first, and No removes nothing');
+    answers.push(true);
+    C('$')('bsFonts').fire('click',{target:{closest:sel=>sel==='button[data-rmf]'?{dataset:{rmf:'Special Elite'}}:null}});await sleep(80);
+    ok(gone.join()==='Special Elite','Yes removes it (to the Trash: removeFont)');
+    asked.length=0;answers.push(true);
+    C('$')('finst').fire('click',{target:{closest:()=>({dataset:{rm:'Courier Odd'}})}});await sleep(80);
+    ok(asked.includes('Remove the font “Courier Odd”?')&&gone.join()==='Special Elite,Courier Odd','the Fonts panel asks the same question and removes it the same way');
+    ctx.removeFont=stub;
+  }
   // removing a picture: asked first, the file to the Trash, images.json without it
   answers.push(true);
   C('$')('bsImgs').fire('click',{target:{closest:()=>({dataset:{rmi:'spare.png',uses:'0'}})}});await sleep(150);
@@ -2062,7 +2081,16 @@ section('Title pages: any capitalization, repairs, title pages further down, tex
   ok(ta&&ta.from===3&&ta.to===4&&T.textAbove('INT. DINER\n\nTitle: X\nAuthor: Y')===null&&T.textAbove('MAYA\nHi.\n\nTitle: X\nAuthor: Y')===null,'text above a title page is found, unless it\'s screenplay (a scene heading, a character)');
   const mjs=fs.readFileSync(path.join(root,'src/main.js'),'utf8');
   ok(/if\(p\)return d\.slice\(0,p\)\.replace\(\/\\n\*\$\/,'\\n'\)\+joinMeta\(meta,/.test(mjs)&&/it\[k\]=Object\.assign\(\{\},it\[k\],\{type:'note'\}\)/.test(mjs),'folded text above the title page stays at the top of the file when saved, and doesn\'t print');
-  ok(/agreed=true;\n\s*await flush\(\);/.test(mjs)&&/if\(agreed\)failedAt=e;/.test(mjs)&&/if\(failedAt\)updateFailed\(/.test(mjs),'a quiet update check stays quiet, but a failed install after "Install and restart" says so (and offers Try Again and the release page)');
+  ok(/agreed=true;\n\s*await readyToRestart\(up\.version\);/.test(mjs)&&/async function readyToRestart\(version,auto\)\{\n\s*await flush\(\);/.test(mjs)&&/if\(agreed\)failedAt=e;/.test(mjs)&&/if\(failedAt\)updateFailed\(/.test(mjs),'a quiet update check stays quiet, but a failed install after "Install and restart" says so (and offers Try Again and the release page)');
+  {  // readyToRestart, run for real: saved first, then where the writer is (a Binder, or a loose screenplay), auto only when automatic
+    const fn=mjs.slice(mjs.indexOf('async function readyToRestart('),mjs.indexOf('async function checkForUpdate('));
+    const st=new Map(),order=[],sb={store:(k,v)=>{order.push('store');st.set(k,v)},flush:async()=>{order.push('flush')},loose:false,binder:'/b/Night Owl',filePath:'/b/Night Owl/Pilot.fountain'};
+    vm.createContext(sb);vm.runInContext(fn,sb);
+    await vm.runInContext("readyToRestart('9.9.9')",sb);const r1=JSON.parse(st.get('fountain:resume'));
+    sb.loose=true;sb.filePath='/d/Loose.fountain';await vm.runInContext("readyToRestart('9.9.9',true)",sb);const r2=JSON.parse(st.get('fountain:resume'));
+    ok(order.join()==='flush,store,flush,store'&&r1.b==='/b/Night Owl'&&r1.p===null&&r1.v==='9.9.9'&&!('auto' in r1)&&r2.b===null&&r2.p==='/d/Loose.fountain'&&r2.auto===1,
+      'before restarting into another version: what\'s typed is saved first, then where the writer is (auto only for an automatic update)');
+  }
   ok(/var run=\+\+cardsRun,b=cards\.binder/.test(mjs)&&(mjs.match(/if\(run!==cardsRun\)return;/g)||[]).length===2,'Create Cards: only the latest screenplay chosen fills the list (a slower read that finishes later is ignored)');
   ok(/if\(forEmail&&!loose&&binder&&p\.indexOf\(binder\+'\/'\)!==0&&p\.indexOf\(binder\+'\\\\'\)!==0\)p=pdfDefault\(\)/.test(mjs)&&/var p=await writePdf\(bytes,true\)/.test(mjs),'Email PDF saves next to the screenplay when the export folder is outside the Binder (the email app is only handed files inside it)');
   ok(/var orig=diskText;setScript\(fileRel,r\.text,autoNamed\);diskText=orig;dirty=true;queueSave\(\)/.test(mjs),'fixing a title page saves the fix the usual way (the file as it was is in Backups)');

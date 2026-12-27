@@ -69,6 +69,8 @@ var SAMPLE=['Title: Night Shift','Credit: Written by','Author: Your Name','',
 
 // localStorage can throw (private mode, quota), so every read/write goes through here and quietly degrades.
 function store(k,v){try{if(v==null)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
+// A setting stored as JSON: what it holds, or fallback when it's missing, null or unreadable (a damaged value never stops InText)
+function storeJson(k,fallback){try{var v=JSON.parse(store(k));return v==null?fallback:v}catch(e){return fallback}}
 // Escape text before it goes into innerHTML. Quotes too, because names are also used inside attributes.
 
 /* ---------- Scenes drawer ---------- */
@@ -76,7 +78,7 @@ function store(k,v){try{if(v==null)return localStorage.getItem(k);localStorage.s
 var tab='s',merging=false,sel=[],aliases={};
 // Merged characters belong to one script, so the storage key includes the script's path
 function AKEY(){return 'fountain:aliases'+(filePath||'')}
-function loadAl(){try{aliases=JSON.parse(store(AKEY())||'{}')||{}}catch(e){aliases={}}}
+function loadAl(){aliases=storeJson(AKEY(),{})}
 loadAl();
 function saveAl(){store(AKEY(),JSON.stringify(aliases))}
 // Follow alias links to the surviving name. The step limit guards against an accidental cycle.
@@ -170,8 +172,8 @@ function renderDrawer(){
 }
 window.addEventListener('intext:shelf',function(){if(tab==='f'&&treeView==='all'&&body.classList.contains('open'))renderDrawer()});   // the binder search finished
 // The wordmark in the header goes back to the start page (the Shelf), after saving. The browser version has no start page.
-// (isNative() here, not the native variable: this runs before that is set further down, when it was still undefined. That left the
-// wordmark disabled in every version from 0.32.0 to 0.34.1.)
+// (isNative() here, not the native variable: this runs before that is set further down, when it is still undefined. Using the
+// variable once left the wordmark disabled for several versions.)
 $('bHome').onclick=function(){if(isNative())flush().then(showSplash).catch(failed)};
 if(!isNative()){$('bHome').disabled=true;$('bHome').removeAttribute('title');$('bHome').setAttribute('aria-label','InText')}
 $('bScenes').onclick=function(){updateStats(true);merging=false;sel=[];if(tab==='f'&&binder)refreshScripts();else renderDrawer();body.classList.add('open')};
@@ -829,13 +831,13 @@ loadBackground();
    writer chooses; Import adds one (or replaces the profile with its id, if asked). Deleting a profile moves its file to the
    Trash, from where it can be imported again. The profile list (names and initials) is kept in fountain:profiles. */
 var PROFS='fountain:profiles';
-function profs(){var p=null;try{p=JSON.parse(store(PROFS)||'null')}catch(e){}return p&&Array.isArray(p.list)&&p.list.length?p:null}
+function profs(){var p=storeJson(PROFS,null);return p&&Array.isArray(p.list)&&p.list.length?p:null}
 function saveProfs(p){store(PROFS,JSON.stringify(p))}
 function activeProf(){var p=profs();return p&&(p.list.find(function(x){return x.id===p.active})||p.list[0])}
 // The first time: one profile, named from the Author New Screenplay last used (or "Me"), holding the settings already in use
 function ensureProfiles(){
   if(profs())return;
-  var kept={};try{kept=JSON.parse(store('fountain:newtitlepage')||'{}')||{}}catch(e){}
+  var kept=storeJson('fountain:newtitlepage',{});
   var name=cleanProfName(kept.Author)||'Me',id=newId();
   saveProfs({active:id,list:[{id:id,name:name,initials:initialsOf(name==='Me'?'':name)}]});
 }
@@ -849,7 +851,7 @@ function savePens(list){store(PEN,JSON.stringify(cleanPenNames(list)));applySign
 // stops remembering Author on its own (it starts from the default pen name instead)
 function ensurePens(){
   if(store(PEN)!=null)return;
-  var kept={};try{kept=JSON.parse(store('fountain:newtitlepage')||'{}')||{}}catch(e){}
+  var kept=storeJson('fountain:newtitlepage',{});
   var a=cleanProfName(kept.Author);
   store(PEN,JSON.stringify(a?cleanPenNames([{name:a,def:true}]):[]));
   if('Author' in kept){delete kept.Author;store('fountain:newtitlepage',JSON.stringify(kept))}
@@ -977,7 +979,7 @@ async function snapshotProf(){
 // never saved with an empty list (which switching back would then write over the real one).
 async function centralWords(){
   if(centralLoaded)return getDict('central');
-  if(!native){try{return JSON.parse(store('fountain:dict:central')||'[]')}catch(e){return []}}
+  if(!native)return storeJson('fountain:dict:central',[]);
   return readJson(join(await appConfigPath(),'dictionary.json'),[]);
 }
 // Puts a profile's settings in place of the ones in use (then the caller reloads)
@@ -1070,7 +1072,7 @@ function renderProfiles(){
 // open screenplay or note, and anyone you've already chosen a color for. Auto is the color their initials give (colors.js); a
 // color chosen here is yours, kept on this device (fountain:commentcolors, {PM:'blue'}), and every comment redraws at once.
 var CC_KEY='fountain:commentcolors';
-function commentColorMap(){try{var m=JSON.parse(store(CC_KEY)||'{}');return m&&typeof m==='object'?m:{}}catch(e){return {}}}
+function commentColorMap(){var m=storeJson(CC_KEY,{});return typeof m==='object'?m:{}}
 setCommentColors(commentColorMap());
 function renderCommentColors(){
   var map=commentColorMap(),me=String(signerNow()||'').toUpperCase(),seen=[];
@@ -1521,7 +1523,7 @@ function saveFailedNow(e){
 function savedOk(){clearTimeout(retryT);if(saveFailed){saveFailed=false;toast('Saved',2500)}}
 // Opening a file: is there a journal copy from a session that ended before it could save?
 async function checkUnsaved(p,disk){
-  var j=null;try{j=JSON.parse(store(journalKey(p))||'null')}catch(e){}
+  var j=storeJson(journalKey(p),null);
   if(!j||typeof j.t!=='string')return;
   var norm=function(s){return s.replace(/\r\n?/g,'\n')};
   if(norm(j.t)===norm(disk)){clearJournal(p);return}
@@ -1792,10 +1794,10 @@ async function loadStyles(){
 }
 
 /* --- the binder --- */
-function recents(){try{return JSON.parse(store(RECENT)||'[]')}catch(e){return []}}
+function recents(){return storeJson(RECENT,[])}
 // The whole shelf: recently opened first, then the binders the launch-time search found (shelf.js keeps the same order)
 var FOUND='fountain:found';
-function shelfAll(){var r=recents(),f=[];try{f=JSON.parse(store(FOUND)||'[]')}catch(e){}return r.concat(f.filter(function(p){return r.indexOf(p)<0}))}
+function shelfAll(){var r=recents(),f=storeJson(FOUND,[]);return r.concat(f.filter(function(p){return r.indexOf(p)<0}))}
 function shelfBinders(){return shelfAll().filter(function(p){return !SCRIPTX.test(p)})}
 function addRecent(p){store(RECENT,JSON.stringify([p].concat(recents().filter(function(x){return x!==p})).slice(0,6)))}
 function dropRecent(p){var r=recents();if(r.indexOf(p)>-1)store(RECENT,JSON.stringify(r.filter(function(x){return x!==p})))}
@@ -1986,7 +1988,7 @@ function savePos(){
   try{store(posKeyOf(filePath),JSON.stringify({a:view.state.selection.main.head,t:topPos()}))}catch(e){}
 }
 function restorePos(){
-  var ps=null;try{ps=JSON.parse(store(posKeyOf(filePath))||'null')}catch(e){}
+  var ps=storeJson(posKeyOf(filePath),null);
   try{var n=view.state.doc.length,a=ps&&ps.a>=0?Math.min(ps.a,n):0,t=ps&&ps.t>=0?Math.min(ps.t,n):0;
     view.dispatch({selection:{anchor:a},effects:EditorView.scrollIntoView(t,{y:'start'})})}catch(e){}
 }
@@ -2060,7 +2062,7 @@ var NS_KEEP='fountain:newtitlepage';
 // more: what a Bible fills in (bibleStart: the show's Title, Credit, Contact, Copyright, and the next Episode number)
 function askTitlePage(where,series,more){
   return new Promise(function(resolve){
-    var kept={};try{kept=JSON.parse(store(NS_KEEP)||'{}')||{}}catch(e){}
+    var kept=storeJson(NS_KEEP,{});
     var dp=defaultPen(pens());                                 // (Author: the default pen name, Settings › Profile)
     var start={Credit:kept.Credit!=null?kept.Credit:'Written by',Author:dp?dp.name:'',Contact:kept.Contact||''};
     // Copyright follows Author ("© 2026 Paul Moore") until the writer types a copyright of their own: it's the one field
@@ -2206,7 +2208,7 @@ async function openBinder(path){
     if(!(await checkFormat(join(path,'.binder'),true)))return;     // from a newer InText, and the writer chose not to open it
     binder=path;loose=false;addRecent(path);tree=t;
     await noteBible(path);                                  // the Bible it sits in, if any (bible.js)
-    try{expanded=JSON.parse(store(EXP+path)||'{}')}catch(e){expanded={}}
+    expanded=storeJson(EXP+path,{});
     var isNew=await initBinderDir();
     var fixed=await repairBinder(bpath(),flatRels(t));
     await loadDicts();
@@ -3148,9 +3150,8 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('bsetd')
 $('bsFontAdd').onclick=function(){openFonts()};
 $('bsRestore').onclick=function(){restoreTrash().then(renderBinderSettings).catch(failed)};
 $('bsFonts').addEventListener('click',function(e){
-  var bt=e.target.closest('button[data-rmf]');if(!bt)return;var fam=bt.dataset.rmf;
-  ask({title:'Remove the font “'+fam+'”?',message:'Its file goes to the '+trashName+'. Text styled with it falls back to the default font.',ok:'Move to '+trashName,danger:true})
-    .then(function(ok){if(ok)return removeFont(fontDir(),fam).then(renderBinderSettings)}).catch(failed);
+  var bt=e.target.closest('button[data-rmf]');if(!bt)return;
+  askRemoveFont(bt.dataset.rmf).then(function(gone){if(gone)renderBinderSettings()}).catch(failed);
 });
 $('bsImgs').addEventListener('click',function(e){
   var bt=e.target.closest('button[data-rmi]');if(!bt)return;var n=bt.dataset.rmi,u=+bt.dataset.uses;
@@ -3344,7 +3345,7 @@ async function auditBinder(){
 var auditFound=[];
 async function runAudit(){
   var b=binder,F=await auditBinder();if(b!==binder||!F.length)return;
-  var left=[];try{left=JSON.parse(store('fountain:auditleft:'+b)||'[]')}catch(e){}
+  var left=storeJson('fountain:auditleft:'+b,[]);
   if(F.every(function(f){return left.indexOf(f.id)>-1}))return;     // nothing new since "Leave it"
   auditFound=F;
   $('auditList').innerHTML=AUDIT_GROUPS.map(function(g){
@@ -3814,7 +3815,7 @@ async function loadCards(rel){
   if(isOpen){its=getItems(view.state);its.meta=its.meta||{};al=aliases;rl=roles}
   else{
     its=parse((await readText(path)).replace(/\r\n?/g,'\n').split('\n'));
-    try{al=JSON.parse(store('fountain:aliases'+path)||'{}')||{}}catch(e){}
+    al=storeJson('fountain:aliases'+path,{});
     var sf=await readJson(join(join(join(b,'.binder'),'styles'),rel.replace(/\//g,'__')+'.json'),null);   // its roles, kept with its styles
     if(sf&&sf.roles&&typeof sf.roles==='object')rl=sf.roles;
   }
@@ -3940,7 +3941,7 @@ async function renderBoard(){
 }
 // Where the cards stand in one column (phones, narrow windows), tapping a card's header folds it down to the header, to run
 // down a long list; tapping the rest of it opens it, as everywhere. Folded cards are remembered (per card, on this device).
-var foldedCards={};try{foldedCards=JSON.parse(store('fountain:foldedcards')||'{}')||{}}catch(e){}
+var foldedCards=storeJson('fountain:foldedcards',{});
 function oneColumn(){var g=$('boardGrid');g.classList.toggle('one',!$('board').hidden&&getComputedStyle(g).gridTemplateColumns.trim().split(/\s+/).length===1)}
 if(window.ResizeObserver)new ResizeObserver(oneColumn).observe($('boardGrid'));else window.addEventListener('resize',oneColumn);
 // Remove from List: the missing card's line comes out of the list note, as one edit Undo takes back (no file is touched)
@@ -4507,8 +4508,8 @@ async function loadDicts(){
       var own=binder?await readJson(bpath('dictionary.json'),[]):[],shared=binder&&!loose&&bible?await readJson(bibleDict(),[]):[];
       setDict('binder',own.concat(shared.filter(function(w){return own.indexOf(w)<0})));
     }else{
-      setDict('central',JSON.parse(store('fountain:dict:central')||'[]'));
-      setDict('binder',JSON.parse(store('fountain:dict:binder')||'[]'));
+      setDict('central',storeJson('fountain:dict:central',[]));
+      setDict('binder',storeJson('fountain:dict:binder',[]));
     }
   }catch(e){}
   centralLoaded=true;
@@ -4821,7 +4822,7 @@ async function closeCardPanel(){
 }
 // Where the panel was last put (and how big), kept on screen; the first time, at the right, clear of the header
 function placeCardPanel(){
-  var p=$('cardp'),r=null;try{r=JSON.parse(store('fountain:cardpanel')||'null')}catch(e){}
+  var p=$('cardp'),r=storeJson('fountain:cardpanel',null);
   if(!r)return;
   var w=Math.min(Math.max(260,r.w||380),innerWidth-16),h=Math.min(Math.max(180,r.h||480),innerHeight-16);
   p.style.width=w+'px';p.style.height=h+'px';
@@ -4922,6 +4923,12 @@ $('cardp').addEventListener('keydown',function(e){if(e.key==='Escape'&&!e.defaul
 /* --- fonts dialog --- */
 var fqT;
 function fontDir(){return bpath()}
+// Removing a font, from the Fonts panel or Binder Settings › Fonts: asked first, and its file goes to the Trash, never deleted for
+// good. Answers whether it was removed, so the list it was in can be redrawn.
+async function askRemoveFont(fam){
+  if(!await ask({title:'Remove the font “'+fam+'”?',message:'Its file goes to the '+trashName+'. Text styled with it falls back to the default font.',ok:'Move to '+trashName,danger:true}))return false;
+  await removeFont(fontDir(),fam);return true;
+}
 function openFonts(){
   if(!native||!binder){toast('Fonts are kept in a Binder. Open one in the desktop app first.',4000);return}
   $('fontd').hidden=false;renderFontList();searchFonts();$('fq').focus();
@@ -4959,9 +4966,7 @@ $('fres').addEventListener('click',function(e){
 $('finst').addEventListener('click',function(e){
   var b=e.target.closest('button');
   if(b&&b.dataset.rm){
-    var fam=b.dataset.rm;
-    ask({title:'Remove the font “'+fam+'”?',message:'Its file goes to the '+trashName+'. Text styled with it falls back to the default font.',ok:'Move to '+trashName,danger:true})
-      .then(function(ok){if(ok)return removeFont(fontDir(),fam).then(renderFontList)}).catch(failed);
+    askRemoveFont(b.dataset.rm).then(function(gone){if(gone)renderFontList()}).catch(failed);
   }
 });
 // Manual install: any .ttf / .otf / .woff / .woff2 file
@@ -5167,7 +5172,7 @@ var foldSaveT;
 function saveFolds(){clearTimeout(foldSaveT);foldSaveT=setTimeout(function(){try{var l=getCollapsed(view);if(l.length)store(foldKey(),JSON.stringify(l));else localStorage.removeItem(foldKey())}catch(e){}},400)}
 function restoreFolds(){
   if(mobile)return;                                         // no collapsing on phones and tablets (see editorMenu)
-  var l=null;try{l=JSON.parse(store(foldKey())||'null')}catch(e){}
+  var l=storeJson(foldKey(),null);
   if(Array.isArray(l)&&l.length)setTimeout(function(){setCollapsed(view,l)},0);   // after the new text is in the editor
 }
 
@@ -5410,7 +5415,7 @@ function showShelfTab(){
 // What every PDF starts with (Settings › Export), and the options of the PDF being made (the PDF panel starts from the defaults;
 // its changes are for that PDF only)
 // (in a Bible, its Export settings come on top: Bible Settings › Export, so every PDF from its Binders matches)
-function pdfDefaults(){var d={contd:false,sceneNums:false,split:true,textColors:false,wm:false,wmText:'',wmOp:12};try{Object.assign(d,JSON.parse(store('fountain:pdf')||'{}'))}catch(e){}
+function pdfDefaults(){var d={contd:false,sceneNums:false,split:true,textColors:false,wm:false,wmText:'',wmOp:12};Object.assign(d,storeJson('fountain:pdf',{}));
   var bx=bible&&!loose&&bibleInfo&&bibleInfo.export;if(bx&&typeof bx==='object'){if(typeof bx.wmText==='string'&&bx.wmText.trim()){d.wm=true;d.wmText=bx.wmText}if(typeof bx.textColors==='boolean')d.textColors=bx.textColors}
   return d}
 var pdfOpts=pdfDefaults();
@@ -5928,6 +5933,16 @@ if(tauri&&!mobile){
 var updBusy=false;
 // Release notes come from CHANGELOG.md: drop the Markdown headings, keep the bullet points, and keep it short for the dialog.
 function notesText(s){s=(s||'').replace(/^#+\s*/gm,'').replace(/`/g,'').trim();return s.length>700?s.slice(0,700).replace(/\s+\S*$/,'')+' …':s}
+// Just before InText restarts into another version (Install and Restart, the automatic update, or a version chosen in Updates):
+// what's typed is saved, where the writer is is remembered so the new version opens straight back into it (see "back from an
+// update" at start-up; auto marks an automatic one), and the window's place is saved now, because it's normally saved when
+// InText closes and an update ends the app abruptly on Windows
+async function readyToRestart(version,auto){
+  await flush();
+  var at={b:loose?null:binder,p:loose?filePath:null,v:version};if(auto)at.auto=1;
+  store('fountain:resume',JSON.stringify(at));
+  try{var ws=await import('@tauri-apps/plugin-window-state');await ws.saveWindowState(ws.StateFlags.ALL)}catch(e){}
+}
 async function checkForUpdate(manual){
   // the quiet check (at start-up and once a day) only on the Scan or Automatic schedule; Check for updates… works on any
   if(!manual){if(updMode()==='manual')return;store(UPD_LAST,String(Date.now()))}
@@ -5945,11 +5960,7 @@ async function checkForUpdate(manual){
     var go=await ask({title:'InText '+up.version+' is available',message:'You have '+up.currentVersion+'.'+(up.body?'\n\n'+notesText(up.body):''),ok:'Install and restart'});
     if(!go){store(SKIP_V,up.version);return}
     agreed=true;
-    await flush();                                           // nothing typed is lost to the restart
-    // Where the writer is, so the new version opens straight back into it (see "back from an update" at start-up)
-    store('fountain:resume',JSON.stringify({b:loose?null:binder,p:loose?filePath:null,v:up.version}));
-    // The window's place is normally saved when InText closes; an update ends the app abruptly on Windows, so save it now
-    try{var ws=await import('@tauri-apps/plugin-window-state');await ws.saveWindowState(ws.StateFlags.ALL)}catch(e){}
+    await readyToRestart(up.version);
     var total=0,got=0;
     await up.downloadAndInstall(function(e){
       if(e.event==='Started'){total=e.data.contentLength||0;toast('Downloading update…',120000)}
@@ -6001,8 +6012,7 @@ async function autoInstall(){
     await up.download();                                     // only now, so it's never held in memory for hours
     if(updMode()!=='auto'){autoPending=null;return}
     if(idleFor()<IDLE_UPD)return;                            // (the writer came back meanwhile: next time, downloaded again)
-    store('fountain:resume',JSON.stringify({b:loose?null:binder,p:loose?filePath:null,v:up.version,auto:1}));
-    try{var ws=await import('@tauri-apps/plugin-window-state');await ws.saveWindowState(ws.StateFlags.ALL)}catch(e){}
+    await readyToRestart(up.version,true);
     autoPending=null;
     await up.install();
     await (await import('@tauri-apps/plugin-process')).relaunch();
@@ -6071,9 +6081,7 @@ $('updGo').onclick=async function(){
   $('updGo').disabled=true;$('updd').hidden=true;updBusy=true;var err=null;
   store(UPD_PIN,updReleases.length&&v!==updReleases[0].v?v:'');      // an earlier version than the newest: hold there (pinnedHere)
   try{
-    await flush();                                           // nothing typed is lost to the restart
-    store('fountain:resume',JSON.stringify({b:loose?null:binder,p:loose?filePath:null,v:v}));
-    try{var ws=await import('@tauri-apps/plugin-window-state');await ws.saveWindowState(ws.StateFlags.ALL)}catch(e){}
+    await readyToRestart(v);
     toast('Downloading InText '+v+'…',600000);
     await (await import('@tauri-apps/api/core')).invoke('install_version',{version:v});
     toast('Installing InText '+v+'…',120000);
@@ -6194,7 +6202,7 @@ function charMenu(name,x,y){
 var tpRepair=null;
 function hashStr(t){var h=0;for(var i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))|0;return String(h)}
 // Without files (a browser keeping the screenplay in its own storage) the answers are kept there too.
-function titleAns(){if(rolesHere())return styleExtra;try{return JSON.parse(store('fountain:titleans')||'{}')||{}}catch(e){return {}}}
+function titleAns(){if(rolesHere())return styleExtra;return storeJson('fountain:titleans',{})}
 // src: the screenplay as it was read (the file, or what the browser kept)
 function titleChecks(src){
   if(mdMode||!view){if(view)setTitleFlags(view,{offer:false,pre:null,ignore:[]});return}
@@ -6293,7 +6301,7 @@ var roleLabel=function(r){var x=ROLES.filter(function(p){return p[0]===r})[0];re
 function rolesHere(){return native&&filePath&&!mdMode}
 function loadRoles(){
   if(rolesHere()){var r=styleExtra.roles;roles=r&&typeof r==='object'&&!Array.isArray(r)?Object.assign({},r):{}}
-  else{try{roles=JSON.parse(store('fountain:roles')||'{}')||{}}catch(e){roles={}}}
+  else roles=storeJson('fountain:roles',{});
 }
 // The roles chosen in the Characters tab, kept with the screenplay in its .binder/styles file (beside its fonts), so they move
 // with it; without files, in the browser
@@ -6503,7 +6511,7 @@ if(native){
   if(mobile){$('spUpd').hidden=!isAndroid();['foldall','unfoldall','full'].forEach(function(m){var b=document.querySelector('#lookd [data-m="'+m+'"]');if(b)b.hidden=true})}
   setTimeout(function(){checkForUpdate(false)},8000);                       // quietly, once the app has settled
   // Back from an update: reopen the binder (or loose screenplay) that was open, instead of stopping at the splash screen
-  var resume=null;try{resume=JSON.parse(store('fountain:resume')||'null')}catch(e){}
+  var resume=storeJson('fountain:resume',null);
   if(resume){
     store('fountain:resume','');
     (resume.b?openBinder(resume.b):resume.p?openPath(resume.p):Promise.resolve()).then(function(){

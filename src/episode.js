@@ -9,7 +9,7 @@ import {splitMeta,joinMeta} from './meta.js';
 export const EP='Episode',EPT='Episode Title';
 // The file's own spelling of a key (any capitalization), or undefined
 const keyOf=(m,k)=>Object.keys(m||{}).find(x=>x.toLowerCase()===k.toLowerCase());
-export const epGet=(m,k)=>{const x=keyOf(m,k);return x?String(m[x]||'').trim():''};
+const epGet=(m,k)=>{const x=keyOf(m,k);return x?String(m[x]||'').trim():''};
 export const hasEpisode=m=>!!(epGet(m,EP)||epGet(m,EPT));
 // "102" prints as "Episode 102"; anything else ("Pilot", "S1 E3", "Episode 4") as written
 export function episodeLine(v){v=String(v||'').trim();return /^\d/.test(v)?'Episode '+v:v}

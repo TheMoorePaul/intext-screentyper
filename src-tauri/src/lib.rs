@@ -154,14 +154,8 @@ fn compose(app: tauri::AppHandle, path: String, subject: String, body: String) -
 
     // 3. Last resort: a new email in the default mail app (mailto: carries the subject and the note, not the file), and an Explorer
     //    window with the PDF selected, ready to drag into it.
-    let enc = |s: &str| -> String {
-        s.bytes().map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
-            _ => format!("%{:02X}", b),
-        }).collect()
-    };
     let note = format!("{body}\n\n(Attach the PDF from the folder that just opened.)");
-    let url = format!("mailto:?subject={}&body={}", enc(&subject), enc(&note));
+    let url = format!("mailto:?subject={}&body={}", pct(&subject), pct(&note));
     // url.dll's FileProtocolHandler opens a link with its default app, with no command line parsing in between
     let mail = std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", &url]).creation_flags(NO_WINDOW).spawn();
     let _ = std::process::Command::new("explorer").raw_arg(format!("/select,\"{path}\"")).spawn();
@@ -258,7 +252,7 @@ fn compose(_app: tauri::AppHandle, _path: String, _subject: String, _body: Strin
 fn ours(app: &tauri::AppHandle, path: &str) -> Option<std::path::PathBuf> {
     use tauri::Manager;
     let p = std::fs::canonicalize(path).ok()?;
-    let under = |root: Option<std::path::PathBuf>| root.and_then(|r| std::fs::canonicalize(r).ok()).map_or(false, |r| p.starts_with(&r) && p != r);
+    let under = |root: Option<std::path::PathBuf>| root.and_then(|r| std::fs::canonicalize(r).ok()).is_some_and(|r| p.starts_with(&r) && p != r);
     let paths = app.path();
     // (and the spelling languages from Settings › Spelling › Global dictionary, in the configuration folder's dictionaries/,
     // and the profiles from Settings › Profile, in its profiles/)
@@ -303,9 +297,9 @@ async fn trash_moved_loose(app: tauri::AppHandle, path: String, copy: String) ->
     let refused = || "InText only moves its own files to the Trash.".to_string();
     let p = std::fs::canonicalize(&path).map_err(|_| refused())?;
     let script = p.is_file()
-        && p.extension().and_then(|e| e.to_str()).map_or(false, |e| matches!(e.to_ascii_lowercase().as_str(), "fountain" | "md" | "markdown" | "txt"));
-    let opened = app.try_fs_scope().map_or(false, |s| s.is_allowed(&p));
-    let copied = ours(&app, &copy).map_or(false, |c| c.is_file() && c != p);
+        && p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "fountain" | "md" | "markdown" | "txt"));
+    let opened = app.try_fs_scope().is_some_and(|s| s.is_allowed(&p));
+    let copied = ours(&app, &copy).is_some_and(|c| c.is_file() && c != p);
     if !(script && opened && copied) {
         return Err(refused());
     }
@@ -550,7 +544,7 @@ fn make_bible(app: tauri::AppHandle, first: String, name: String) -> Result<Stri
     use tauri_plugin_fs::FsExt;
     let refused = || "InText can only make a Bible beside a Binder it has opened.".to_string();
     let b = std::fs::canonicalize(&first).map_err(|_| refused())?;
-    let allowed = app.try_fs_scope().map_or(false, |s| s.is_allowed(&b));
+    let allowed = app.try_fs_scope().is_some_and(|s| s.is_allowed(&b));
     if !b.join(".binder").is_dir() || !allowed {
         return Err(refused());
     }
@@ -582,8 +576,8 @@ async fn trash_moved_binder(app: tauri::AppHandle, path: String, copy: String) -
     let refused = |why: &str| format!("The original Binder was kept: {why}.");
     let p = std::fs::canonicalize(&path).map_err(|_| refused("it can't be found"))?;
     let c = std::fs::canonicalize(&copy).map_err(|_| refused("its copy can't be found"))?;
-    let allowed = app.try_fs_scope().map_or(false, |s| s.is_allowed(&p));
-    let in_bible = c.parent().map_or(false, |b| b.join(".bible").is_dir());
+    let allowed = app.try_fs_scope().is_some_and(|s| s.is_allowed(&p));
+    let in_bible = c.parent().is_some_and(|b| b.join(".bible").is_dir());
     if !p.join(".binder").is_dir() || !allowed || !c.join(".binder").is_dir() || !in_bible || c == p || c.starts_with(&p) {
         return Err(refused("InText couldn't confirm the copy"));
     }
@@ -606,7 +600,7 @@ fn leave_bible(app: tauri::AppHandle, binder: String) -> Result<String, String> 
     use tauri_plugin_fs::FsExt;
     let refused = || "InText can only take out a Binder that's in a Bible.".to_string();
     let b = std::fs::canonicalize(&binder).map_err(|_| refused())?;
-    let allowed = app.try_fs_scope().map_or(false, |s| s.is_allowed(&b));
+    let allowed = app.try_fs_scope().is_some_and(|s| s.is_allowed(&b));
     let bible = b.parent().ok_or_else(refused)?;
     if !b.join(".binder").is_dir() || !bible.join(".bible").is_dir() || !allowed {
         return Err(refused());
@@ -635,7 +629,7 @@ async fn trash_bible(app: tauri::AppHandle, path: String) -> Result<(), String> 
     use tauri_plugin_fs::FsExt;
     let refused = || "InText only moves a Bible it has opened to the Trash.".to_string();
     let p = std::fs::canonicalize(&path).map_err(|_| refused())?;
-    let allowed = app.try_fs_scope().map_or(false, |s| s.is_allowed(&p));
+    let allowed = app.try_fs_scope().is_some_and(|s| s.is_allowed(&p));
     if !p.join(".bible").is_dir() || !allowed {
         return Err(refused());
     }
@@ -738,25 +732,27 @@ async fn install_version(app: tauri::AppHandle, version: String) -> Result<(), S
     }
 }
 
+// Percent-encoding for a link's query (Report a Problem's address, and the mailto: fallback for emailing a PDF on Windows), by hand,
+// so no extra library is needed: letters, digits and - _ . ~ stay as they are, every other byte becomes %XX.
+fn pct(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+            _ => format!("%{:02X}", b),
+        })
+        .collect()
+}
+
 // Report a problem: opens a new GitHub issue for InText in the default web browser, with the title and text filled in. The address
 // is built here, from a fixed start, so the page can only ever open InText's own "new issue" form, never another address.
 #[tauri::command]
 fn report_problem(title: String, body: String) -> Result<(), String> {
-    // percent-encoding by hand (letters, digits and - _ . ~ stay as they are), so no extra library is needed
-    let enc = |s: &str| -> String {
-        s.bytes()
-            .map(|b| match b {
-                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
-                _ => format!("%{:02X}", b),
-            })
-            .collect()
-    };
     // GitHub refuses very long addresses; the text is a short form plus a few lines of details, far below this
     let body: String = body.chars().take(6000).collect();
     let url = format!(
         "https://github.com/TheMoorePaul/intext-screentyper/issues/new?title={}&body={}",
-        enc(&title.chars().take(200).collect::<String>()),
-        enc(&body)
+        pct(&title.chars().take(200).collect::<String>()),
+        pct(&body)
     );
     open_in_browser(&url)
 }
@@ -799,8 +795,8 @@ pub fn run() {
         .plugin(tauri_plugin_persisted_scope::init());
     // The window opens where it was last closed: same screen, position and size, maximized or full screen (desktop only).
     // This plugin has to be in place BEFORE the window exists: it puts the window back, and starts keeping track of it, at the
-    // moment the window is created. Tauri creates the window just before running .setup below, so registered in there (as it was
-    // up to 0.31.0) it never saw the window at all, and the window's place was never saved, after an update or otherwise.
+    // moment the window is created. Tauri creates the window just before running .setup below, so registered in there (as it once
+    // was) it never saw the window at all, and the window's place was never saved, after an update or otherwise.
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_window_state::Builder::default().build());
     builder
