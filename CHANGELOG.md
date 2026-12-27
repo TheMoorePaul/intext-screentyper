@@ -21,6 +21,10 @@ the InText Pack (`intext.json`, format 1) and the binder (`.binder/binder.json`,
 - Bible notes and cards are backed up in the Bible's own backups, on the longest schedule among its Binders, and the structure check looks at the Bible too (a card both here and in the Bible, two seasons with one number, Bible notes' broken links).
 - Take out of Bible (right-click a Binder in the Bible view, or its ⋯ in the Binder tab) moves a Binder back beside its Bible. Delete Bible (Bible Settings, or right-click its stack on the Shelf) either moves its Binders back out first or sends them to the Trash with it, after a second question naming each one; nothing is deleted for good.
 
+### Fixed
+- A character's card opened from the Infodrawer (clicking a name in the Characters tab, say) no longer opens under the drawer's shade on laptop-sized and smaller windows, where its buttons couldn't be clicked: the drawer steps aside. The card panel's title also keeps its words when its buttons crowd it.
+- While a dialog is open on a wider screen, messages show in the top right corner instead of over the dialog's title.
+
 ## [0.47.2] - 2026-12-26
 
 ### Changed
