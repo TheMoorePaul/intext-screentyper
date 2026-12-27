@@ -24,7 +24,7 @@
 <!-- data-tauri-drag-region: in the desktop app the header is the title bar; dragging its empty space moves the window, double-clicking it maximizes -->
 <header data-tauri-drag-region>
 <div class="bar" data-tauri-drag-region>
-  <div class="side l" data-tauri-drag-region><button class="ib" id="bScenes" aria-label="Scenes"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button>
+  <div class="side l" data-tauri-drag-region><button class="ib" id="bScenes" aria-label="Infodrawer" title="Infodrawer: scenes, characters and the Binder"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button>
   <!-- The wordmark: in the app, a way back to the start page (the Shelf), where any Binder or screenplay can be opened -->
   <button class="home" id="bHome" aria-label="InText: back to the start page" title="Back to the start page"><svg class="logo" viewBox="0 0 418.0 100" aria-hidden="true" focusable="false"><title>InText</title><g class="lt"><polygon points="0.0,0.0 20.0,0.0 20.0,100.0 0.0,100.0"/><polygon points="35.0,0.0 55.0,0.0 55.0,100.0 35.0,100.0"/><polygon points="85.0,0.0 105.0,0.0 105.0,100.0 85.0,100.0"/><polygon points="35.0,0.0 56.0,0.0 105.0,100.0 84.0,100.0"/><polygon points="120.0,0.0 184.0,0.0 184.0,20.0 120.0,20.0"/><polygon points="142.0,0.0 162.0,0.0 162.0,100.0 142.0,100.0"/><polygon points="198.0,0.0 218.0,0.0 218.0,100.0 198.0,100.0"/><polygon points="198.0,0.0 256.0,0.0 256.0,20.0 198.0,20.0"/><polygon points="198.0,40.0 248.0,40.0 248.0,60.0 198.0,60.0"/><polygon points="198.0,80.0 256.0,80.0 256.0,100.0 198.0,100.0"/><polygon points="271.0,0.0 295.0,0.0 339.0,100.0 315.0,100.0"/><polygon points="315.0,0.0 339.0,0.0 295.0,100.0 271.0,100.0"/><polygon points="354.0,0.0 418.0,0.0 418.0,20.0 354.0,20.0"/><polygon points="376.0,0.0 396.0,0.0 396.0,100.0 376.0,100.0"/></g><polygon class="cut" points="191.0,0.0 207.0,0.0 169.0,100.0 153.0,100.0"/><polygon class="sl" points="191.0,0.0 207.0,0.0 169.0,100.0 153.0,100.0"/></svg><!-- On small screens the wordmark gives way to the app icon's I/E, drawn the same way: theme ink, brand-colored slash --><svg class="logo mark" viewBox="0 0 102 100" aria-hidden="true" focusable="false"><title>InText</title><g class="lt"><polygon points="0,0 20,0 20,100 0,100"/><polygon points="44,0 64,0 64,100 44,100"/><polygon points="44,0 102,0 102,20 44,20"/><polygon points="44,40 94,40 94,60 44,60"/><polygon points="44,80 102,80 102,100 44,100"/></g><polygon class="cut" points="50,0 66,0 28,100 12,100"/><polygon class="sl" points="50,0 66,0 28,100 12,100"/></svg></button></div>
   <button class="ttl" id="ttlBox" aria-haspopup="dialog" aria-label="Title page"><b id="tTitle">Untitled</b><span id="tBy"></span></button>
@@ -58,7 +58,7 @@
   <!-- Focus mode: here, one click away while writing (it was in Settings › View for a while); its state on the right -->
   <button data-m="focus" role="menuitemcheckbox" aria-checked="false" id="mFocus">Focus mode<em id="fS">Off</em></button>
   <button data-m="compare">Compare with a backup…</button>
-  <button data-m="tobinder" id="mMove" hidden>Move or Copy to Binder…</button>
+  <button data-m="tobinder" id="mMove" hidden>Move or copy to Binder…</button>
   <button data-m="export">Export…</button>
   <!-- Settings: Theme, Page, View, Shortcuts, Spelling, Export and Updates, in one panel (the lookd panel below) -->
   <button data-m="look">Settings…</button>
@@ -89,7 +89,7 @@
 <div id="packd" class="modal" hidden><div class="dlg sm" role="dialog" aria-label="Yeet Binder">
   <h2>Yeet Binder</h2>
   <p id="packInfo" class="askm"></p>
-  <div class="opts"><label id="packFilesRow"><input type="checkbox" id="pFiles"><span>Include font files installed from files<small>Only tick this if the fonts' licences allow sharing. Fonts from Fontsource and Google Fonts are never copied: the other person's InText downloads them.</small></span></label></div>
+  <div class="opts"><label id="packFilesRow"><input type="checkbox" id="pFiles"><span>Include font files installed from files<small>Only check this if the fonts’ licenses allow sharing. Fonts from Fontsource and Google Fonts are never copied: the other person's InText downloads them.</small></span></label></div>
   <div class="dbtns"><button id="packX">Cancel</button><button id="packGo" class="pri">Save…</button></div>
 </div></div>
 <!-- Set Up <name>: shown once when a Binder is created, with the defaults picked (main.js openSetup). Today its one decision is the
@@ -103,8 +103,8 @@
   </div>
   <div class="lbl bkl2">Backups</div>
   <div class="opts bko">
-    <label><input type="radio" name="bkMode" value="age" id="bkAge"><span>By age<small>Keep every backup from the last day, one a day for the last <input type="number" id="bkDays" class="bkn" min="2" max="365" step="1" inputmode="numeric" aria-label="Days of daily backups"> days, and one a week before that. Each file's newest 10 always stay.</small></span></label>
-    <label><input type="radio" name="bkMode" value="count" id="bkCount"><span>By number<small>Keep each file's newest <input type="number" id="bkKeep" class="bkn" min="5" max="1000" step="1" inputmode="numeric" aria-label="Backups to keep per file"> backups.</small></span></label>
+    <label><input type="radio" name="bkMode" value="age" id="bkAge"><span>By Age<small>Keep every backup from the last day, one a day for the last <input type="number" id="bkDays" class="bkn" min="2" max="365" step="1" inputmode="numeric" aria-label="Days of daily backups"> days, and one a week before that. Each file’s newest 10 always stay.</small></span></label>
+    <label><input type="radio" name="bkMode" value="count" id="bkCount"><span>By Number<small>Keep each file’s newest <input type="number" id="bkKeep" class="bkn" min="5" max="1000" step="1" inputmode="numeric" aria-label="Backups to keep per file"> backups.</small></span></label>
   </div>
   <p class="askm bkh">Choosing a schedule is your go-ahead (change it any time in Binder Settings, the gear at the bottom of the Binder tab): as the Binder opens, backups beyond the schedule go to the Trash on their own, together in one folder (once there are a few to spare, so the Trash isn’t filled one file at a time).</p>
   <div class="dbtns"><button id="bkX">Later</button><button id="bkGo" class="pri">Use these settings</button></div>
@@ -114,23 +114,23 @@
   <h2 id="bsetH">Binder Settings</h2>
   <div class="pbody">
     <p id="bsWhere" class="hint"></p>
-    <h3 class="fh">What it’s for</h3>
+    <h3 class="fh">What It’s For</h3>
     <!-- In a Series or a Franchise Bible (bible.js), what a Binder is comes from its Bible: a season, with its number here, or a film -->
-    <div id="bsBible" class="opts bss" hidden><p class="hint" id="bsBibleT"></p><label id="bsSeasonL"><span>Season number <input type="number" id="bsSeason" class="bkn" min="1" max="99" step="1" inputmode="numeric" aria-label="Season number"></span></label></div>
+    <div id="bsBible" class="opts bss" hidden><p class="hint" id="bsBibleT"></p><label id="bsSeasonL"><span>Season Number <input type="number" id="bsSeason" class="bkn" min="1" max="99" step="1" inputmode="numeric" aria-label="Season number"></span></label></div>
     <div class="kinds" id="bsKinds" role="radiogroup" aria-label="What this Binder is for">
       <button data-kind="feature" role="radio">Feature</button><button data-kind="series" role="radio">Series</button><button data-kind="short" role="radio">Short</button><button data-kind="undefined" role="radio">Undefined</button>
     </div>
-    <div class="opts bss"><label><input type="checkbox" id="bsDrafts"><span>Offer to move older drafts<small>When several screenplays sit at the top of the Binder, offer (as it opens) to keep the newest there and move the rest into Old Drafts. Never offered in a Series Binder.</small></span></label></div>
-    <h3 class="fh">Backup schedule</h3>
+    <div class="opts bss"><label><input type="checkbox" id="bsDrafts"><span>Offer to Move Older Drafts<small>When several screenplays sit at the top of the Binder, offer (as it opens) to keep the newest there and move the rest into Old Drafts. Never offered in a Series Binder.</small></span></label></div>
+    <h3 class="fh">Backup Schedule</h3>
     <div class="opts bko bss">
-      <label><input type="radio" name="bsMode" value="age" id="bsAge"><span>By age<small>Keep every backup from the last day, one a day for the last <input type="number" id="bsDays" class="bkn" min="2" max="365" step="1" inputmode="numeric" aria-label="Days of daily backups"> days, and one a week before that. Each file's newest 10 always stay.</small></span></label>
-      <label><input type="radio" name="bsMode" value="count" id="bsCount"><span>By number<small>Keep each file's newest <input type="number" id="bsKeep" class="bkn" min="5" max="1000" step="1" inputmode="numeric" aria-label="Backups to keep per file"> backups.</small></span></label>
+      <label><input type="radio" name="bsMode" value="age" id="bsAge"><span>By Age<small>Keep every backup from the last day, one a day for the last <input type="number" id="bsDays" class="bkn" min="2" max="365" step="1" inputmode="numeric" aria-label="Days of daily backups"> days, and one a week before that. Each file’s newest 10 always stay.</small></span></label>
+      <label><input type="radio" name="bsMode" value="count" id="bsCount"><span>By Number<small>Keep each file’s newest <input type="number" id="bsKeep" class="bkn" min="5" max="1000" step="1" inputmode="numeric" aria-label="Backups to keep per file"> backups.</small></span></label>
     </div>
     <p id="bsRuleNote" class="hint"></p>
-    <div class="bsrow"><button id="bsRuleGo">Save schedule</button></div>
+    <div class="bsrow"><button id="bsRuleGo">Save Schedule</button></div>
     <h3 class="fh">Fonts</h3>
     <div id="bsFonts" class="flist bsl"></div>
-    <div class="bsrow"><button id="bsFontAdd">Install fonts…</button></div>
+    <div class="bsrow"><button id="bsFontAdd">Install Fonts…</button></div>
     <h3 class="fh">Pictures</h3>
     <div id="bsImgs" class="flist bsl"></div>
     <h3 class="fh">Trash</h3>
@@ -144,14 +144,14 @@
   <h2 id="bibleH">Bible Settings</h2>
   <div class="pbody">
     <p id="biWhere" class="hint"></p>
-    <h3 class="fh">What it is</h3>
+    <h3 class="fh">What It Is</h3>
     <div class="kinds k3" id="biKinds" role="radiogroup" aria-label="What this Bible is">
       <button data-kind="series" role="radio">Series</button><button data-kind="franchise" role="radio">Franchise</button><button data-kind="mixed" role="radio">Mixed</button>
     </div>
     <p class="hint" id="biKindT"></p>
-    <div id="biNumW"><h3 class="fh">Episode numbers</h3>
+    <div id="biNumW"><h3 class="fh">Episode Numbers</h3>
     <div class="kinds k2" id="biNum" role="radiogroup" aria-label="How new episodes are numbered">
-      <button data-num="season" role="radio">Season + episode</button><button data-num="show" role="radio">Through the show</button>
+      <button data-num="season" role="radio">Season + Episode</button><button data-num="show" role="radio">Through the Show</button>
     </div>
     <p class="hint" id="biNumT"></p></div>
     <h3 class="fh">Title Page</h3>
@@ -180,7 +180,7 @@
     <p class="hint">A Bible holds several Binders, such as the seasons of a show or the films of a franchise. The Binders you pick move into a new folder named after the Bible, beside the first one, and keep working as they do now.</p>
     <div class="nsf"><label><span>Name</span><input id="mkbName" autocomplete="off" spellcheck="false"></label></div>
     <p id="mkbWhere" class="hint"></p>
-    <h3 class="fh">What it is</h3>
+    <h3 class="fh">What It Is</h3>
     <div class="kinds k3" id="mkbKinds" role="radiogroup" aria-label="What this Bible is">
       <button data-kind="series" role="radio">Series</button><button data-kind="franchise" role="radio">Franchise</button><button data-kind="mixed" role="radio">Mixed</button>
     </div>
@@ -212,9 +212,9 @@
       <div class="themes" id="themes" role="radiogroup" aria-label="Theme">
         <button data-th="system" role="radio">System</button><button data-th="light" role="radio">Light</button><button data-th="dark" role="radio">Dark</button><button data-th="daylight" role="radio" title="Light by day, dark after sunset">Daylight</button>
       </div>
-      <div class="lbl">Accent color <em id="cS">Off</em></div>
+      <div class="lbl">Accent color <em id="cS">Default</em></div>
       <div id="cp"><div class="cpi"><div class="sw">
-          <button class="no" data-c="" aria-label="No color"></button>
+          <button class="no" data-c="" aria-label="Default (InText’s own green)"></button>
           <button style="--c:#2b4fd8" data-c="#2b4fd8" aria-label="Blue"></button>
           <button style="--c:#0f9d9a" data-c="#0f9d9a" aria-label="Teal"></button>
           <button style="--c:#2f9e5b" data-c="#2f9e5b" aria-label="Green"></button>
@@ -422,14 +422,14 @@
         <dt><code>*italic* **bold** _underline_</code></dt><dd>Emphasis. The marks hide except on the line you’re editing.</dd>
         <dt><code>===</code></dt><dd>A page break.</dd>
       </dl>
-      <p>When a line isn’t recognized the way you meant, right-click it › <b>Force element</b>.</p>
+      <p>When a line isn’t recognized the way you meant, right-click it<span class="hl-touch"> (or long-press)</span> › <b>Force element</b>.</p>
       <div class="lbl">Enter and Tab</div>
       <p><kbd data-k="para"></kbd> starts a new paragraph with a blank line before it, or a single line break after a character or a parenthetical, where the next element follows directly (and on an empty line, so each extra press adds one line). It always starts a new line, even when name suggestions are showing: <kbd>Tab</kbd> accepts a suggestion. A blank screenplay offers <b>INT.</b>, <b>EXT.</b> and <b>OVER BLACK</b> to start with: <kbd>↑</kbd> <kbd>↓</kbd> to choose, <kbd>Space</kbd> to take one, or click it. <kbd data-k="lineBreak"></kbd> is always a single line break. <kbd data-k="nextEl"></kbd> and <kbd data-k="prevEl"></kbd> change the current line’s element: scene heading, action, character, parenthetical, dialogue.</p>
       <div class="lbl">Title page</div>
       <p>Click the title in the header, or the title page above the script, to fill in the title, credit, author and contact details. Empty fields are left off; the draft date updates itself. Keys can be in any capitals (<code>TITLE:</code> is <code>Title:</code>).</p>
       <p>If a screenplay opens with a title page InText can’t sort out, it shows it as it is and as it would be fixed, and asks. A ⚠ beside a line is a question: a <code>Title:</code> on its own in the script (is it the title page?), or notes above the title page (fold them away?). A title page further down the script shows as one small marker, and prints as a title page of its own.</p>
       <div class="lbl">Comments<span class="hl-files">, pictures and notes</span></div>
-      <p>Right-click › <b>Add comment</b> (or <kbd data-k="addComment"></kbd>, or type <code>[[</code>) puts a note to yourself beside the page, signed with your initials from Settings › Profile. In the file it’s an ordinary Fountain note, <code>[[like this]]</code>, which other apps ignore.<span class="hl-files"> Right-click › <b>Insert picture here…</b> adds an image to a screenplay, sized for print as it’s added (unless Settings › Saving says not to); right-click a picture to resize, replace or remove it.</span></p>
+      <p>Right-click<span class="hl-touch"> (or long-press)</span> › <b>Add comment</b> (or <kbd data-k="addComment"></kbd>, or type <code>[[</code>) puts a note to yourself beside the page, signed with your initials from Settings › Profile. In the file it’s an ordinary Fountain note, <code>[[like this]]</code>, which other apps ignore.<span class="hl-files"> Right-click<span class="hl-touch"> (or long-press)</span> › <b>Insert picture here…</b> adds an image to a screenplay, sized for print as it’s added (unless Settings › Saving says not to); right-click<span class="hl-touch"> (or long-press)</span> a picture to resize, replace or remove it.</span></p>
       <p class="hl-files">Notes (<code>.md</code>, <code>.txt</code>) are for everything that isn’t script: research, outlines, character bios. <code># Heading</code> makes a heading, listed in the Infodrawer, and <code>#tag</code> (no space) tags a note. Markdown’s symbols (<code>**</code>, <code>_</code>, <code>#</code>…) hide on lines you aren’t editing.</p>
     </section>
     <section id="ht-tools" role="tabpanel" aria-labelledby="htb-tools" hidden>
@@ -437,17 +437,17 @@
       <p>Open it with ≡ at the top left.</p>
       <dl class="hk">
         <dt>Scenes</dt><dd>Every scene with its length and the running time. Click one to go there; drag one to move the whole scene.</dd>
-        <dt>Characters</dt><dd>Everyone who speaks and the scenes they’re in. The chip beside a name gives them a role (Main, Supporting, Guest or Extra), and whoever speaks most is marked <b>Lead</b>. Right-click a name to rename the character everywhere (Find and replace, then Replace all); InText offers to rename their Character Card too.</dd>
+        <dt>Characters</dt><dd>Everyone who speaks and the scenes they’re in. The chip beside a name gives them a role (Main, Supporting, Guest or Extra), and whoever speaks most is marked <b>Lead</b>. Right-click<span class="hl-touch"> (or long-press)</span> a name to rename the character everywhere (Find and replace, then Replace all); InText offers to rename their Character Card too.</dd>
       </dl>
       <div class="lbl hl-files">The Binder tab</div>
-      <p class="hl-files">The files in your Binder: new screenplays, notes and folders. A new screenplay asks for its title page first, and its file is named from the title and subtitle (no title yet? <b>Give me a dumb idea</b> picks two words from your dictionaries; the title page panel of an Untitled screenplay has it too); a new note asks for its name, and can start as an outline of a story structure to fill in (the ones that fit a Feature, Series or Short Binder: Three-Act, Hero’s Journey, Sitcom, Pilot, Short Film …). Both show where the file goes and the name it gets. ⋯ or right-click a file to rename, duplicate, move or delete it, or <b>Move or Copy to Binder…</b> to put it in another Binder, or drag it somewhere else. Notes go in the <b>Notes</b> folder; InText moves any others there as a Binder opens.</p>
+      <p class="hl-files">The files in your Binder: new screenplays, notes and folders. A new screenplay asks for its title page first, and its file is named from the title and subtitle (no title yet? <b>Give me a dumb idea</b> picks two words from your dictionaries; the title page panel of an Untitled screenplay has it too); a new note asks for its name, and can start as an outline of a story structure to fill in (the ones that fit a Feature, Series or Short Binder: Three-Act, Hero’s Journey, Sitcom, Pilot, Short Film …). Both show where the file goes and the name it gets. ⋯ or right-click a file to rename, duplicate, move or delete it, or <b>Move or copy to Binder…</b> to put it in another Binder, or drag it somewhere else. Notes go in the <b>Notes</b> folder; InText moves any others there as a Binder opens.</p>
       <p class="hl-files">In a <b>Series</b> Binder each screenplay is an episode: its title page asks for the <b>Episode</b> number and <b>Episode Title</b> instead of a Subtitle, prints them under the title (“Pilot”, then Episode 102), and names the file from the episode title. Changing a Binder’s label from Series asks whether to keep the episode titles as subtitles or remove them; changing it to Series offers to make the subtitles episode titles.</p>
-      <p class="hl-files">A <b>Bible</b> holds several Binders, such as the seasons of a show or the films of a franchise. Right-click a Binder on the Shelf<span class="hl-touch"> (or long-press it)</span> for <b>Make a Bible…</b>, or <b>Select</b> to pick several (Shift-click picks too). On the Shelf a Bible is one stack; open it and the Binder tab’s <b>This Bible</b> lists its Binders and <b>Bible Notes</b>, notes for the whole Bible. <b>Bible Settings</b> says what it is: a Series (each Binder a season, numbered in its Binder Settings), a Franchise (each a film) or Mixed (each with its own label). Right-click a Binder in This Bible for <b>Take out of Bible</b>; <b>Delete Bible…</b> (Bible Settings) can keep its Binders or send them to the Trash with it. A Bible’s Binders share its spelling words, title page defaults and color key (Bible Settings), and a character can have a <b>Bible Card</b> beside each season’s own card: open a character’s card and switch in its title bar, or <b>Promote to Bible…</b> to move it up. The ▾ beside the breadcrumb switches Binders; the Characters tab’s <b>Whole Show</b> lists everyone in every Binder. A Binder’s menu has <b>Move to Bible</b> and <b>Copy to Bible</b>; <b>Yeet Bible…</b> shares the whole thing in one file.</p>
-      <p class="hl-files"><b>On Your Shelf</b> shows every Binder, each with a label saying what it’s for (Feature, Series, Short); right-click the label to change it. A Binder still marked <b>Undefined</b> is tinted, as a nudge.</p>
+      <p class="hl-files">A <b>Bible</b> holds several Binders, such as the seasons of a show or the films of a franchise. Right-click a Binder on the Shelf<span class="hl-touch"> (or long-press it)</span> for <b>Make a Bible…</b>, or <b>Select</b> to pick several (Shift-click picks too). On the Shelf a Bible is one stack; open it and the Binder tab’s <b>This Bible</b> lists its Binders and <b>Bible Notes</b>, notes for the whole Bible. <b>Bible Settings</b> says what it is: a Series (each Binder a season, numbered in its Binder Settings), a Franchise (each a film) or Mixed (each with its own label). Right-click<span class="hl-touch"> (or long-press)</span> a Binder in This Bible for <b>Take out of Bible</b>; <b>Delete Bible…</b> (Bible Settings) can keep its Binders or send them to the Trash with it. A Bible’s Binders share its spelling words, title page defaults and color key (Bible Settings), and a character can have a <b>Bible Card</b> beside each season’s own card: open a character’s card and switch in its title bar, or <b>Promote to Bible…</b> to move it up. The ▾ beside the breadcrumb switches Binders; the Characters tab’s <b>Whole Show</b> lists everyone in every Binder. A Binder’s menu has <b>Move to Bible</b> and <b>Copy to Bible</b>; <b>Yeet Bible…</b> shares the whole thing in one file.</p>
+      <p class="hl-files"><b>On Your Shelf</b> shows every Binder, each with a label saying what it’s for (Feature, Series, Short); right-click<span class="hl-touch"> (or long-press)</span> the label to change it. A Binder still marked <b>Undefined</b> is tinted, as a nudge.</p>
       <p class="hl-files">At the bottom: <b>Backups</b>, <b>Refresh</b> (for files changed outside InText), <b>Empty Trash</b> and the gear, <b>Binder Settings</b>.</p>
       <p class="hl-files">Each time a Binder opens, InText checks how it’s put together and, if anything needs a look, lists it for you to fix or leave. If several screenplays sit at the top of a Binder, it offers to move the older ones into <b>Old Drafts</b> (never in a Series).</p>
       <div class="lbl">Colors</div>
-      <p>Right-click anywhere in a scene<span class="hl-touch"> (or long-press)</span>, or its row in the Scenes tab, for <b>Scene color</b>: a bar beside the scene, in the Scenes tab and in the pacing strip, and its sticky notes in the Characters tab tinted to match, for storylines, timelines or whatever helps. Comments take the color of the initials they’re signed with; Settings › Profile › <b>Comment Colors</b> changes anyone’s. Cards in a grid can have colors of their own too (below), and so can words: right-click › <b>Text color</b>, in screenplays and notes (it prints only with Print Text Colors on). Settings › Theme › <b>Color-Blind Mode</b> gives every color a symbol and a palette made to stay apart with color blindness; <b>Show Colors</b> off leaves only the accent.</p>
+      <p>Right-click anywhere in a scene<span class="hl-touch"> (or long-press)</span>, or its row in the Scenes tab, for <b>Scene color</b>: a bar beside the scene, in the Scenes tab and in the pacing strip, and its sticky notes in the Characters tab tinted to match, for storylines, timelines or whatever helps. Comments take the color of the initials they’re signed with; Settings › Profile › <b>Comment Colors</b> changes anyone’s. Cards in a grid can have colors of their own too (below), and so can words: right-click<span class="hl-touch"> (or long-press)</span> › <b>Text color</b>, in screenplays and notes (it prints only with Print Text Colors on). Settings › Theme › <b>Color-Blind Mode</b> gives every color a symbol and a palette made to stay apart with color blindness; <b>Show Colors</b> off leaves only the accent.</p>
       <div class="lbl hl-files">Character and Scene Cards</div>
       <p class="hl-files">The ⋯ beside a Binder’s name makes <b>Character Cards</b> or <b>Scene Cards</b>: a note for each character or scene of a screenplay, in the Binder’s Characters or Scenes folder, with a list that opens as a grid of cards. Character Cards ask four questions about the character; <b>More questions</b> on an open card adds nine more. In the Binder tab, click <b>Characters</b> or <b>Scenes</b> to open the grid, or the dot beside one (or double-click) to list the cards there. Right-click a card in the grid<span class="hl-touch"> (or long-press it)</span> for <b>Card color</b>: a background color of its own, just to tell cards apart. In the Characters tab, click a character’s name to open their card beside the screenplay (or make it, if there isn’t one yet).</p>
       <p class="hl-files">To look at one card while you write, right-click (or long-press) a scene heading or a character’s name above their dialogue › <b>Open Scene Card</b> or <b>Open Character Card</b>. It opens in a small panel over the page that you can drag by its title and resize from its corner; the screenplay stays editable underneath, and the card saves as you type. <b>Create and open</b> makes the card first if there isn’t one yet, and <b>Open on Writing Desk</b> moves the card onto the Writing Desk.</p>
@@ -489,7 +489,7 @@
 <div id="auditd" class="modal" hidden><div class="dlg panel" role="dialog" aria-labelledby="auditH">
   <h2 id="auditH">A Look Over This Binder</h2>
   <div class="pbody">
-    <p class="hint">InText checked how this Binder is put together and found a few things. Untick anything you’d rather leave.
+    <p class="hint">InText checked how this Binder is put together and found a few things. Uncheck anything you’d rather leave.
       Nothing is deleted: what’s taken away goes to the Trash.</p>
     <div id="auditList" class="alist"></div>
   </div>
@@ -516,7 +516,7 @@
   </div>
   <div class="dbtns"><button id="updX">Cancel</button><button id="updGo" class="pri">Install</button></div>
 </div></div>
-<!-- Move or Copy to Binder: Move or Copy first (Move unless chosen), then one of the other Binders on your Shelf, drawn as on the
+<!-- Move or copy to Binder: Move or Copy first (Move unless chosen), then one of the other Binders on your Shelf, drawn as on the
      start page (movepanel.js). The title, the words and every button follow the choice. -->
 <div id="movd" class="modal" hidden><div class="dlg panel mvp" role="dialog" aria-labelledby="movH" tabindex="-1">
   <h2 id="movH">Move to Binder</h2>
@@ -536,7 +536,7 @@
     <button class="row" data-m="fdx"><span>Export to Final Draft (FDX)…<small>For Final Draft, Fade In, Highland, WriterDuet and others.</small></span></button>
     <button class="row" data-m="pack"><span>Yeet Binder…<small>This screenplay with its fonts, pictures and styling, in one .yeetbin file to send to another InText writer.</small></span></button>
     <button class="row" data-m="carbon"><span>Carbon Copy…<small>A dated copy of this file, saved wherever you like.</small></span></button>
-    <button class="row" data-m="copy"><span>Copy Fountain text<small>The whole script as plain text, ready to paste anywhere.</small></span></button>
+    <button class="row" data-m="copy"><span>Copy Fountain Text<small>The whole script as plain text, ready to paste anywhere.</small></span></button>
   </div>
   <div class="dbtns"><button id="expX">Cancel</button></div>
 </div></div>
@@ -544,8 +544,8 @@
 <!-- Fonts: install from free open sources or from a file; installed fonts are stored in the Binder's .binder folder -->
 <div id="fontd" class="modal" hidden><div class="dlg" role="dialog" aria-label="Fonts">
   <h2>Fonts</h2>
-  <p class="askm">Fonts are saved in this Binder’s .binder folder, never in the .fountain file. Apply one with Change font… in the Writing Desk’s right-click menu: it changes the highlighted text, or the whole line if nothing is highlighted. PDFs use the same fonts; everything else is in Courier Prime, the editor’s own font.</p>
-  <div class="frow"><select id="fsrc"><option value="fontsource">Fontsource (open-source fonts)</option><option value="google">Google Fonts (type the exact name)</option></select><input id="fq" class="ain" placeholder="Search or type a family name" aria-label="Search fonts, or type a family name" autocomplete="off"></div>
+  <p class="askm">Fonts are saved in this Binder’s .binder folder, never in the .fountain file. Apply one with Change font… in the Writing Desk’s right-click menu<span class="hl-touch"> (long-press on a touch screen)</span>: it changes the highlighted text, or the whole line if nothing is highlighted. PDFs use the same fonts; everything else is in Courier Prime, the editor’s own font.</p>
+  <div class="frow"><select id="fsrc" aria-label="Where to get fonts"><option value="fontsource">Fontsource (open-source fonts)</option><option value="google">Google Fonts (type the exact name)</option></select><input id="fq" class="ain" placeholder="Search or type a family name" aria-label="Search fonts, or type a family name" autocomplete="off"></div>
   <div id="fres" class="flist"></div>
   <h3 class="fh">Installed in this Binder</h3>
   <div id="finst" class="flist"></div>
@@ -613,7 +613,7 @@
   <h2>Choose a Folder</h2>
   <div class="fbbar"><button id="fbUp" aria-label="Up one folder">↑</button><code id="fbPath"></code></div>
   <!-- Android without All files access: InText sees only its own files, so another app's folder (a synced vault) looks empty -->
-  <div id="fbPerm" class="fbperm" hidden><p>InText can only see files it made itself. To open screenplays that another app keeps here (a synced vault, say), turn on <b>All files access</b> for InText.</p><button id="fbPermGo" class="pri">Turn On All Files Access</button></div>
+  <div id="fbPerm" class="fbperm" hidden><p>InText can only see files it made itself. To open screenplays that another app keeps here (a synced vault, say), turn on <b>All files access</b> for InText.</p><button id="fbPermGo" class="pri">Turn on All files access</button></div>
   <div id="fbList" class="fblist"></div>
   <div class="dbtns"><button id="fbNew">New folder</button><button id="fbDisk" hidden>Folder on this computer…</button><span class="grow"></span><button id="fbX">Cancel</button><button id="fbUse" class="pri">Use this folder</button></div>
 </div></div>

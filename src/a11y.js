@@ -4,6 +4,7 @@
 // a screen reader needs, in one place:
 //   - dialogs: focus moves into a dialog when it opens, Tab stays inside it, Escape closes it, and focus goes back to where it was;
 //   - menus (⋯ and the right-click menu): arrow keys, Home and End move through the items; Escape closes and returns focus;
+//   - the start page and the open Infodrawer: Tab stays inside them, as in a dialog;
 //   - the Infodrawer: its tabs are real tabs, and every scene, character and file in its list can be reached with Tab and opened with
 //     Enter or Space (Shift+F10 or the Menu key opens a file's actions);
 //   - roles and states screen readers announce: which tab is selected, whether a menu or a folder is open.
@@ -13,6 +14,10 @@ const shown=el=>!!el&&!el.hidden&&el.getClientRects().length>0&&getComputedStyle
 const items=box=>[...box.querySelectorAll(FOCUSABLE)].filter(shown);
 
 // Which button closes each dialog when Escape is pressed (the others close on Escape by themselves)
+// Dialogs whose point is typing something (a one-line answer, a new screenplay's title, a new Bible's name): on a touch screen
+// these still put the caret in their text field as they open; the rest don't, so the keyboard doesn't cover them uninvited
+const TYPE_FIRST=['ask','nsd','mkbd'];
+const coarse=matchMedia('(hover: none) and (pointer: coarse)');
 const CLOSE={packd:'packX',fontd:'fclose',lookd:'lookX',expd:'expX',updd:'updX',helpd:'helpX',licd:'licX',cardd:'cardX',tpfixd:'tpfixX',auditd:'auditX',bgd:'bgX',nsd:'nsX',fbd:'fbX'};
 
 export function initA11y({editor}){
@@ -35,7 +40,11 @@ export function initA11y({editor}){
         // after the dialog has filled itself in: its chosen tab if it has tabs, else its text field, else its first button that isn't Cancel
         requestAnimationFrame(()=>{
           if(m.hidden||m.contains(document.activeElement))return;
-          const f=items(m),pick=f.find(e=>e.getAttribute('role')==='tab'&&e.getAttribute('aria-selected')==='true')||f.find(e=>/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName))||f.find(e=>e.classList.contains('pri'))||f[0];
+          // (on a touch screen, a text field only where typing is what the dialog is for: focusing one there brings up the keyboard)
+          const typing=!coarse.matches||TYPE_FIRST.includes(m.id);
+          // (a text field: a box to type in, not a checkbox or a radio button, which only look like the first thing to fill in)
+          const boxy=e=>/^(TEXTAREA|SELECT)$/.test(e.tagName)||e.tagName==='INPUT'&&!/^(checkbox|radio|range|color|file)$/.test(e.type);
+          const f=items(m),pick=f.find(e=>e.getAttribute('role')==='tab'&&e.getAttribute('aria-selected')==='true')||(typing&&f.find(boxy))||f.find(e=>e.classList.contains('pri'))||(typing?f[0]:f.find(e=>!boxy(e)));
           if(pick)pick.focus();
         });
       }else if(m.hidden&&back.has(m)){
@@ -54,7 +63,7 @@ export function initA11y({editor}){
       else if(!e.shiftKey&&(i===f.length-1||i<0)){e.preventDefault();f[0].focus()}
     }else if(e.key==='Escape'&&CLOSE[m.id]){e.preventDefault();$(CLOSE[m.id]).click()}
   });
-  // The one-line question dialog: its text field is labelled by the question
+  // The one-line question dialog: its text field is labeled by the question
   $('askI').setAttribute('aria-labelledby','askT');
 
   // ---- menus ----
@@ -136,6 +145,27 @@ export function initA11y({editor}){
     scenesBtn.setAttribute('aria-expanded',String(open));
     if(open&&document.activeElement===scenesBtn)requestAnimationFrame(()=>{const t=tabs.querySelector('button.on');if(t)t.focus()});
   }).observe(document.body,{attributes:true,attributeFilter:['class']});
+  // ---- the start page and the open Infodrawer ----
+  // Both cover the Writing Desk, so Tab goes round them the way it goes round a dialog, never to the header or the screenplay behind
+  // them (the screenplay keeps Tab for itself, for the next element type, so focus that got there was stuck). Focus that's behind
+  // one (as the start page opens over the screenplay) comes back in with the next Tab. A dialog or a menu on top handles its own.
+  const splash=$('splash'),panel=$('panel');
+  const cover=()=>{
+    if(topModal()||!ctx.hidden||!menu.hidden)return null;
+    if(shown(splash)&&!splash.classList.contains('closed'))return splash;
+    return document.body.classList.contains('open')?panel:null;
+  };
+  document.addEventListener('keydown',e=>{
+    if(e.key!=='Tab'||e.altKey||e.ctrlKey||e.metaKey)return;
+    const box=cover();if(!box)return;
+    const f=items(box);if(!f.length)return;
+    const a=document.activeElement,i=f.indexOf(a);
+    let to=null;
+    if(!box.contains(a))to=e.shiftKey?f[f.length-1]:f[0];
+    else if(e.shiftKey&&i===0)to=f[f.length-1];
+    else if(!e.shiftKey&&i===f.length-1)to=f[0];
+    if(to){e.preventDefault();e.stopPropagation();to.focus()}
+  },true);                                                      // (capture: before the screenplay can take the Tab)
   document.addEventListener('keydown',e=>{
     if(e.key!=='Escape'||!document.body.classList.contains('open')||topModal()||!ctx.hidden||!menu.hidden)return;
     if(!$('panel').contains(document.activeElement))return;

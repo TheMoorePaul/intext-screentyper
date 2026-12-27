@@ -46,7 +46,7 @@ function editLine(view,fn){
 // Where the line is in the cycle is read from the line itself (its flag), not from how Fountain reads it in place: a forced
 // character with no dialogue under it yet still reads as action, and a "." line inside a speech still reads as dialogue, so
 // going by that made Tab stick (it gave the same flag again and again) and never come round. Dialogue is the one step with no
-// flag to see, so the last line Tab wrote is remembered (lastTab) and recognised by its text.
+// flag to see, so the last line Tab wrote is remembered (lastTab) and recognized by its text.
 const ORDER=['scene','action','char','par','dia'];
 const SCENE_RE=/^(INT|EXT|EST|INT\.?\/EXT|I\/E)[. ]/i;
 let lastTab=null;                                    // {line, text, to}: what the last Tab wrote, and as what

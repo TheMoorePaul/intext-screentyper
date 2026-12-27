@@ -78,7 +78,7 @@ export async function installFontsource(dir,id){
 // Google Fonts' public CSS endpoint (no key): type the family name exactly as it appears on fonts.google.com.
 export async function installGoogle(dir,family){
   const css=await get('https://fonts.googleapis.com/css2?family='+encodeURIComponent(family).replace(/%20/g,'+'),'text');
-  // The CSS has one @font-face per unicode subset, each labelled by a comment; take the Latin one (or the last).
+  // The CSS has one @font-face per unicode subset, each labeled by a comment; take the Latin one (or the last).
   const blocks=css.split('/*').slice(1),pick=blocks.find(b=>/^\s*latin\s*\*\//.test(b))||blocks[blocks.length-1];
   const m=pick&&pick.match(/url\(([^)]+)\)/);
   if(!m)throw new Error('Google Fonts has no family called “'+family+'”');

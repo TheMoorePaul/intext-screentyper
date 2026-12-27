@@ -1,4 +1,4 @@
-// The Move or Copy to Binder panel. It shows the other Binders on your Shelf the way the splash screen does (covers, or spines
+// The Move or copy to Binder panel. It shows the other Binders on your Shelf the way the splash screen does (covers, or spines
 // when there are more than five), so a Binder looks the same wherever you choose it. Choosing a cover only marks it; Move (or
 // Copy) does it, because moving files on a single stray click would be too easy. Double-clicking a cover is the shortcut.
 // Move and Copy are two different things, so the panel never leaves you guessing which one happens: the choice at the top
@@ -6,7 +6,7 @@
 // - Move: the screenplay or note goes, with its styling, pictures, fonts and backups; the original goes to the Trash.
 // - Copy: a copy goes, with its styling, pictures and fonts; the original stays where it is, with its backups.
 // chooseBinder(name, binders) resolves to {to, copy}: to is the chosen Binder's path, '?' for "Choose a folder…" or '+' for
-// "New Binder…"; or null when cancelled.
+// "New Binder…"; or null when canceled.
 import {shelfHtml,wireShelf} from './shelf.js';
 import {esc} from './html.js';
 

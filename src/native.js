@@ -44,12 +44,12 @@ export async function pickFile(filters,limit){
   const {open}=await import('@tauri-apps/plugin-dialog');
   const {readFile,stat}=await import('@tauri-apps/plugin-fs');
   const path=await open(Object.assign({multiple:false,directory:false},filters?{filters}:{}));
-  if(!path)return null;                              // dialog cancelled
+  if(!path)return null;                              // dialog canceled
   if(limit){const n=(await stat(path)).size;if(n>limit.max)throw tooBig(baseName(path),n,limit.max,limit.what)}
   return {file:new File([await readFile(path)],baseName(path)),path};
 }
 
-// Ask where to save and write data (text or bytes). Returns the chosen path, or null if cancelled.
+// Ask where to save and write data (text or bytes). Returns the chosen path, or null if canceled.
 export async function saveAs({name,label,ext},data){
   if(!isTauri())return download(name,data);
   const {save}=await import('@tauri-apps/plugin-dialog');
@@ -187,7 +187,7 @@ export async function removePath(path){
   const {invoke}=await import('@tauri-apps/api/core');
   await invoke('move_to_trash',{path});
 }
-// Move or Copy to Binder › Move, for a loose file outside InText's folders: after its copy is in a Binder, the original goes to
+// Move or copy to Binder › Move, for a loose file outside InText's folders: after its copy is in a Binder, the original goes to
 // the system Trash as well (lib.rs trash_moved_loose, which checks that you opened it yourself and that the copy is there).
 // Throws where it can't (phones, the web app: their loose files are in InText's own folders anyway).
 export async function trashMovedLoose(path,copy){

@@ -15,7 +15,7 @@ import {join,exists,readJson,writeJson,listDir,ensureDir} from './native.js';
 const BIBLE_FORMAT=1;                // the .bible folder's layout; a Bible from a newer InText is left unchanged (see bibleIsCurrent)
 export const BIBLE_NOTES='Bible Notes';
 export const BIBLE_LABELS={series:'Series',franchise:'Franchise',mixed:'Mixed'};
-const NUMBERINGS={season:'Season + episode (201)',show:'Through the show (11, 12…)'};
+const NUMBERINGS={season:'Season + Episode (201)',show:'Through the Show (11, 12…)'};
 const KIND_LABELS={feature:'Feature',series:'Series',short:'Short',undefined:'Undefined'};
 
 // The folder a path sits in ('' at the top)

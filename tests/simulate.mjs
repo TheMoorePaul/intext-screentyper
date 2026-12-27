@@ -222,7 +222,7 @@ const ctx=vm.createContext(Object.assign({
   resetDoc:(v,t,m)=>{docText=t;edMode=m||'fountain'},EditorView:{scrollIntoView:()=>({})},setImageHost(){},refreshImages:{of:()=>({})},jpegInfo:pdf.jpegInfo,URL,Blob,TextDecoder,TextEncoder,
   Image:class{set src(v){setTimeout(()=>this.onload&&this.onload(),0)}get naturalWidth(){return 300}get naturalHeight(){return 200}},getFontMarks:()=>marks.map(m=>({...m})),setFontMarks:(v,m)=>{marks=(m||[]).map(x=>({...x}))},getSizeMarks:()=>sizeMarks.map(m=>({...m})),setSizeMarks:(v,m)=>{sizeMarks=(m||[]).map(x=>({...x}))},getColorMarks:()=>colorMarks.map(m=>({...m})),setColorMarks:(v,m)=>{colorMarks=(m||[]).filter(x=>x&&colorsStub.COLORS.includes(x.color)).map(x=>({...x}))},applyColor:(v,from,to,color)=>{colorMarks=colorMarks.filter(m=>m.to<=from||m.from>=to);if(color)colorMarks.push({from,to,color,text:docText.slice(from,to)})},applySize:(v,from,to,size)=>{sizeMarks=sizeMarks.filter(m=>m.to<=from||m.from>=to);if(size)sizeMarks.push({from,to,size,text:docText.slice(from,to)})},applyFont:(v,from,to,font)=>{marks.push({from,to,font,text:docText.slice(from,to)})},refreshSpell:{of:()=>({})},
   tokens:spell.tokens,isMisspelled:spell.isMisspelled,suggest:spell.suggest,setDict:spell.setDict,getDict:spell.getDict,addWord:spell.addWord,removeWord:spell.removeWord,inDict:spell.inDict,ignoreWord:spell.ignoreWord,ensureEngine:async()=>{},requestIdleCallback:undefined,
-  navigator:{platform:'Linux',userAgent:''},guessLocation:sun.guessLocation,shelfHtml:shelfM.shelfHtml,isScriptPath:shelfM.isScriptPath,rememberKind:shelfM.rememberKind,rememberBible:shelfM.rememberBible,forgetBible:shelfM.forgetBible,readBibles:shelfM.readBibles,isBiblePath:shelfM.isBiblePath,loadPdf:async()=>pdf,updateStats(){},pageCount:parser.pageCount,
+  navigator:{platform:'Linux',userAgent:''},matchMedia:()=>({matches:false}),guessLocation:sun.guessLocation,shelfHtml:shelfM.shelfHtml,isScriptPath:shelfM.isScriptPath,rememberKind:shelfM.rememberKind,rememberBible:shelfM.rememberBible,forgetBible:shelfM.forgetBible,readBibles:shelfM.readBibles,isBiblePath:shelfM.isBiblePath,loadPdf:async()=>pdf,updateStats(){},pageCount:parser.pageCount,
 },nfs,fontStubs));
 Object.assign(ctx,{MAX_TEXT:limitsStub.MAX_TEXT,MAX_PICTURE:limitsStub.MAX_PICTURE,MAX_FONT:limitsStub.MAX_FONT,MAX_IMPORT:limitsStub.MAX_IMPORT,TREE_FILES:limitsStub.TREE_FILES,TREE_DIRS:limitsStub.TREE_DIRS,tooBig:limitsStub.tooBig});
 vm.runInContext('function sync(){items=__parse(view.state.doc.toString().split("\\n"));items.meta=lowerMeta()}',Object.assign(ctx,{__parse:parser.parse}));
@@ -405,8 +405,8 @@ ok(rp.text===fs.readFileSync(path.join(tmp,'Archive/SunsetNights.fountain'),'utf
 ctx.fonts.length=0;marks=[];answers.length=0;answers.push(true);
 ok(/SunsetNights\.yeetbin$/.test(packPath),'Yeet Binder saves a .yeetbin file');
 const rcv=await imp.importFile(new File([pbytes],'SunsetNights.yeetbin'));
-ok(rcv.pack&&rcv.pack.manifest.script==='SunsetNights.fountain','importer recognises a pack and hands it over whole');
-ok((await imp.importFile(new File([pbytes],'Old name.intextpack'))).pack,'an InText Pack from before 0.33 (.intextpack) still opens: files are recognised by their contents');
+ok(rcv.pack&&rcv.pack.manifest.script==='SunsetNights.fountain','importer recognizes a pack and hands it over whole');
+ok((await imp.importFile(new File([pbytes],'Old name.intextpack'))).pack,'an InText Pack under its older name (.intextpack) still opens: files are recognised by their contents');
 await call('loadFile(new File([Uint8Array.from(__p)],"SunsetNights.intextpack"))'.replace('__p','['+Array.from(pbytes).join(',')+']'));await sleep(40);
 ok(fontsInstalled.includes('special-elite:fontsource')&&has('.binder/styles/Archive__SunsetNights 2.fountain.json'),'receiving it installs referenced fonts and writes the styling for the new script');
 ok(/Not available, shown in the default font: Handmade/.test(toasts[toasts.length-1]||''),'a font that was installed by hand (not shared) is reported, not silently dropped');
@@ -609,7 +609,7 @@ section('Shelf, loose screenplays and the central .binder');
       'New Binder…: Set Up is asked before anything moves, then the file is moved into the new Binder, which opens on it '+JSON.stringify([setupShown,info.kind,C('binder')===nb,C('fileRel')]));
     ctx.pickFolder=pf;await call('openBinder('+JSON.stringify(tmp)+')');await sleep(60);
   }
-  // Move or Copy to Binder › Copy: the copy goes with its styling; the original stays, open, where it was, with its backups
+  // Move or copy to Binder › Copy: the copy goes with its styling; the original stays, open, where it was, with its backups
   {
     fs.writeFileSync(path.join(tmp,'Copy Me.fountain'),'INT. COPY - DAY\n\nTwice.\n');await call('scanTree().then(function(t){tree=t})');
     const sf=C("styleFile('Copy Me.fountain')");fs.mkdirSync(path.dirname(sf),{recursive:true});fs.writeFileSync(sf,JSON.stringify({fonts:[],sizes:[{from:0,to:3,size:14}]}));
@@ -1838,7 +1838,7 @@ section('Android: a folder another app keeps in sync, without All files access')
   ctx.window={InTextStorage:{allFiles:()=>false,ask:()=>opened.push('settings')}};
   asked.length=0;answers.push(true);
   await call('openBinder('+JSON.stringify(vault)+')');await sleep(150);await call("$('bkd').hidden=true");await call("$('auditd').hidden||closeAudit()");await sleep(50);
-  ok(asked.includes('This folder looks empty to InText')&&opened.length===1,'an empty-looking Binder without All files access: InText says why, and Turn On All Files Access opens Android’s setting');
+  ok(asked.includes('This folder looks empty to InText')&&opened.length===1,'an empty-looking Binder without All files access: InText says why, and Turn on All files access opens Android’s setting');
   asked.length=0;await call('openBinder('+JSON.stringify(vault)+')');await sleep(150);
   ok(!asked.includes('This folder looks empty to InText'),'(asked once a session, not every time)');
   ctx.window={InTextStorage:{allFiles:()=>true,ask(){}}};
@@ -2081,7 +2081,7 @@ section('Title pages: any capitalization, repairs, title pages further down, tex
   ok(ta&&ta.from===3&&ta.to===4&&T.textAbove('INT. DINER\n\nTitle: X\nAuthor: Y')===null&&T.textAbove('MAYA\nHi.\n\nTitle: X\nAuthor: Y')===null,'text above a title page is found, unless it\'s screenplay (a scene heading, a character)');
   const mjs=fs.readFileSync(path.join(root,'src/main.js'),'utf8');
   ok(/if\(p\)return d\.slice\(0,p\)\.replace\(\/\\n\*\$\/,'\\n'\)\+joinMeta\(meta,/.test(mjs)&&/it\[k\]=Object\.assign\(\{\},it\[k\],\{type:'note'\}\)/.test(mjs),'folded text above the title page stays at the top of the file when saved, and doesn\'t print');
-  ok(/agreed=true;\n\s*await readyToRestart\(up\.version\);/.test(mjs)&&/async function readyToRestart\(version,auto\)\{\n\s*await flush\(\);/.test(mjs)&&/if\(agreed\)failedAt=e;/.test(mjs)&&/if\(failedAt\)updateFailed\(/.test(mjs),'a quiet update check stays quiet, but a failed install after "Install and restart" says so (and offers Try Again and the release page)');
+  ok(/agreed=true;\n\s*await readyToRestart\(up\.version\);/.test(mjs)&&/async function readyToRestart\(version,auto\)\{\n\s*await flush\(\);/.test(mjs)&&/if\(agreed\)failedAt=e;/.test(mjs)&&/if\(failedAt\)updateFailed\(/.test(mjs),'a quiet update check stays quiet, but a failed install after "Install and restart" says so (and offers Try again and the release page)');
   {  // readyToRestart, run for real: saved first, then where the writer is (a Binder, or a loose screenplay), auto only when automatic
     const fn=mjs.slice(mjs.indexOf('async function readyToRestart('),mjs.indexOf('async function checkForUpdate('));
     const st=new Map(),order=[],sb={store:(k,v)=>{order.push('store');st.set(k,v)},flush:async()=>{order.push('flush')},loose:false,binder:'/b/Night Owl',filePath:'/b/Night Owl/Pilot.fountain'};
@@ -2222,7 +2222,7 @@ console.log('\nBibles: Yeet Bible, Trash, health check, backups');
   ok(/function bibleRule/.test(M)&&/r\.mode==='age'&&best\.mode!=='age'/.test(M)&&/bibleNoteHere\(\),dir=bn\?bibleBackupDir\(bible\)/.test(M)&&/c\.bibleSide&&!c\.backedUp&&disk!==null/.test(M),
     'Bible notes and cards are backed up in .bible/backups, thinned on the longest schedule among its Binders');
   ok(/await copiesOnLeaving\(\[b\],bib\);\s*var to=await leaveBibleFolder\(b\);/.test(M)&&/await copiesOnLeaving\(kids,b\);/.test(M),'Take Out and Delete Bible offer copies before a Binder leaves');
-  ok((M.match(/await combineIntoBible\(/g)||[]).length===2,'Make a Bible and Move or Copy to Bible both offer to move cards and words up');
+  ok((M.match(/await combineIntoBible\(/g)||[]).length===2,'Make a Bible and Move or copy to Bible both offer to move cards and words up');
 }
 
 // --- the audit's fixes, Dec 26 ---
@@ -2239,6 +2239,24 @@ console.log('\nBibles: audit fixes');
   ok(/if\(!bible\)addRecent\(path\);else dropRecent\(path\);/.test(M)&&/async function pruneBibles/.test(M)&&/pruneBibles\(\)\.then/.test(M),'Bible notes stay off the Shelf, and Bibles gone from disk are forgotten by it');
   ok(!/'Take Out of Bible'/.test(M)&&/'Take out of Bible'/.test(M),'menus say “Take out of Bible” (sentence case)');
   ok(/@media \(min-width:760px\)\{body:has\(\.modal:not\(\[hidden\]\)\) #toast\{left:auto;right:16px;transform:none\}\}/.test(C)&&/#cardp \.cardph\{flex-wrap:wrap/.test(C),'messages clear a centered dialog\'s title; the card panel\'s title keeps its words');
+}
+console.log('\nUI audit fixes');
+{
+  const col=await import(pathToFileURL(path.join(root,'src/colors.js')).href),V=n=>vm.runInContext(n,ctx);
+  ok(col.COLOR_NAMES.grey==='Gray'&&col.colorKey('Gray')==='grey'&&col.sceneColorIn('INT. X [[color: gray]]')==='grey'&&col.withSceneColor('INT. X','grey')==='INT. X [[color: grey]]',
+    'Gray is how the color is shown; files still say grey, and a hand-typed "gray" reads as the same color');
+  const keep=V('[bibleInfo,JSON.stringify(binderInfos)]');
+  V("bibleInfo={label:'series'};binderInfos['/b/Season 1']={season:1};binderInfos['/b/Night Owl S2']={season:2}");
+  ok(JSON.stringify(V("[binderTitle('/b/Season 1'),binderTitle('/b/Night Owl S2'),sameAsLabel('/b/Season 1')]"))==='["Season 1","Season 2 · Night Owl S2",true]',
+    'a season whose folder is already called "Season 1" reads "Season 1", not "Season 1 · Season 1"');
+  ctx.__keep=keep;V('bibleInfo=__keep[0];binderInfos=JSON.parse(__keep[1])');
+  const tau=ctx.isTauri;ctx.isTauri=()=>false;ctx.fbName='In this browser';const fb='In this browser';   // (fbName is set further down main.js than this harness runs)
+  ok(V("placeOf('/web/Night Owl')")===fb+'/Night Owl'&&(ctx.isTauri=()=>true,V("placeOf('/Users/p/Night Owl')"))==='/Users/p/Night Owl','Bible Settings and Binder Settings say where it is the same way (no internal /web/ path in the browser)');
+  ctx.isTauri=tau;
+  const mob=ctx.mobile;ctx.mobile=true;const onPhone=V("keyHint('undo')");ctx.mobile=false;const onDesk=V("keyHint('undo')");ctx.mobile=mob;
+  ok(onPhone===''&&onDesk.length>0,'the right-click menu shows Undo’s shortcut on a computer, and none on a phone');
+  const css=fs.readFileSync(path.join(root,'src/style.css'),'utf8');
+  ok(/\.opts\[hidden\],\.opts label\[hidden\]\{display:none\}/.test(css),'a hidden row in a settings group stays hidden (Binder Settings’ season row)');
 }
 
 // --- Series episodes on the title page (episode.js), Dec 26 ---
@@ -2307,8 +2325,8 @@ console.log('\nDead ends');
   ok(cards.removeCardLine(L,'../../Characters/Ghost.md')==='# C\n\n- [Maya](<../../Characters/Maya.md>)\n\n#cards\n'&&cards.removeCardLine(L,'../../x.md')===L,'Remove from List takes out only the missing card\'s line (its color with it)');
   const mj=fs.readFileSync(path.join(root,'src/main.js'),'utf8'),a11=fs.readFileSync(path.join(root,'src/a11y.js'),'utf8'),lr=fs.readFileSync(path.join(root,'src-tauri/src/lib.rs'),'utf8');
   ok(/fbd:'fbX'/.test(a11),'Escape closes the folder browser');
-  ok(/if\(err\)updateFailed\(v,err\)/.test(mj)&&/if\(failedAt\)updateFailed\(up&&up\.version,failedAt\)/.test(mj)&&/label:'Try Again',value:'again'\},\{label:'Open the Release Page'/.test(mj)&&/fn open_releases\(\)/.test(lr)&&/open_guide, open_releases, install_version/.test(lr),
-    'a desktop update that fails (either way of installing) offers Try Again and the release page');
+  ok(/if\(err\)updateFailed\(v,err\)/.test(mj)&&/if\(failedAt\)updateFailed\(up&&up\.version,failedAt\)/.test(mj)&&/label:'Try again',value:'again'\},\{label:'Open the release page'/.test(mj)&&/fn open_releases\(\)/.test(lr)&&/open_guide, open_releases, install_version/.test(lr),
+    'a desktop update that fails (either way of installing) offers Try again and the release page');
   ok(/ok:'Save as Fountain…'/.test(mj)&&!/toast\('Copy failed'\)/.test(mj),'a copy the browser refuses offers to save a .fountain file instead');
   ok(/Settings › Updates › Add It Again puts InText in Obtainium’s list/.test(mj),'asking Obtainium to look says where to add InText again if nothing happens');
 }
@@ -2331,8 +2349,8 @@ console.log('\nScene and comment colors');
   ok(cm.findComments(t2,false).map(n=>n.text).join('|')==='Color: grade this warmer|color: blue'&&cm.findComments('Ideas\n<!-- color: talk palette -->\nplain <!-- color: red -->',true).length===2,
     'a note that starts with "Color:" is a comment again, and so is a color note anywhere but a scene heading (or a card list\'s line)');
   {const mgs=fs.readFileSync(path.join(root,'src/margins.js'),'utf8'),body=mgs.slice(mgs.indexOf('export function commentColor'),mgs.indexOf('}',mgs.indexOf('return initialsColor(commentInitials'))+1);
-   const commentColor=new Function('COLORS','initialsColor','commentInitials','chosen','return ('+body.replace('export ','')+')')(col.COLORS,col.initialsColor,t=>{const m=/^([\p{L}\p{N}.\-]{1,6}): /u.exec(t||'');return m?m[1]:''},{});
-   ok(commentColor('color: green')==='green'&&commentColor('Color: grade this warmer')!=='green'&&commentColor('PM: hi')===col.initialsColor('PM'),'a leftover "color: green" card (its heading became another element) shows in green, not as a person called COLOR')}
+   const commentColor=new Function('COLORS','colorKey','initialsColor','commentInitials','chosen','return ('+body.replace('export ','')+')')(col.COLORS,col.colorKey,col.initialsColor,t=>{const m=/^([\p{L}\p{N}.\-]{1,6}): /u.exec(t||'');return m?m[1]:''},{});
+   ok(commentColor('color: green')==='green'&&commentColor('color: gray')==='grey'&&commentColor('Color: grade this warmer')!=='green'&&commentColor('PM: hi')===col.initialsColor('PM'),'a leftover "color: green" card (its heading became another element) shows in green, not as a person called COLOR')}
   ok(/\.focus \.cm-scstripes\{opacity:\.3/.test(fs.readFileSync(path.join(root,'src/style.css'),'utf8')),'Focus mode dims the scene bars with the text');
   const fx=fdx.fountainToFdx('\nINT. DINER - NIGHT #7# [[color: blue]]\n\nHi.\n');
   ok(/Number="7"/.test(fx)&&!/color/i.test(fx.replace(/<\?xml[^>]*>/,'')),'Final Draft export leaves the color out and keeps the scene number');

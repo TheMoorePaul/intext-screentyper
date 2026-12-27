@@ -139,7 +139,7 @@ function renderDrawer(){
     }).join('')+'</div>'+h;
   }else if(tab==='f'){
     // The binder as a file tree: folders first, folders open and close, the open script is bold. The header row is also a drop target for "move to the top level".
-    h=bibleCrumb()+viewSwitch()+(treeView==='bible'?bibleHtml():treeView==='all'?allBindersHtml():loose?'<div class="hint"><b>'+(mdMode?'Loose note':'Loose screenplay')+'</b><span class="lh">Not in a Binder. Use Move or Copy to Binder… to file it.</span></div>'+treeHtml(tree,0):'<div class="hint" data-rel="" data-bin="'+esc(binder||'')+'"><b>'+esc(binder?baseName(binder):'')+'</b><button class="mi" data-act="newscript" data-rel="">+ Screenplay</button><button class="mi" data-act="newnote" data-rel="">+ Note</button><button class="mi" data-act="newfolder" data-rel="">+ Folder</button>'+binderMo(binder)+'</div>'+(treeHtml(tree,0)||'<div class="empty">No screenplays or notes yet.</div>')
+    h=bibleCrumb()+viewSwitch()+(treeView==='bible'?bibleHtml():treeView==='all'?allBindersHtml():loose?'<div class="hint"><b>'+(mdMode?'Loose note':'Loose screenplay')+'</b><span class="lh">Not in a Binder. Use Move or copy to Binder… to file it.</span></div>'+treeHtml(tree,0):'<div class="hint" data-rel="" data-bin="'+esc(binder||'')+'"><b>'+esc(binder?baseName(binder):'')+'</b><button class="mi" data-act="newscript" data-rel="">+ Screenplay</button><button class="mi" data-act="newnote" data-rel="">+ Note</button><button class="mi" data-act="newfolder" data-rel="">+ Folder</button>'+binderMo(binder)+'</div>'+(treeHtml(tree,0)||'<div class="empty">No screenplays or notes yet.</div>')
       // shown only while something is being dragged: a plain target for "move to the top level of the binder"
       +'<div class="rootdrop" data-rel="">Drop here to move to the top level of '+esc(binder?baseName(binder):'the Binder')+'</div>');
   }else if(bible&&!loose&&charView==='show'){
@@ -680,7 +680,7 @@ function applyTint(){
   updateIcon();
   root.classList.toggle('tinted',!!tint);
   if(tint)root.style.setProperty('--tint',tint);else root.style.removeProperty('--tint');
-  $('cS').textContent=tint?tint.toUpperCase():'Off';
+  $('cS').textContent=tint?tint.toUpperCase():'Default';
   Array.prototype.forEach.call(document.querySelectorAll('#cp .sw button'),function(b){b.classList.toggle('on',(b.dataset.c||'')===tint)});
 }
 function setTint(c){tint=c;store('fountain:tint',c);$('hex').value=c;applyTint()}
@@ -688,7 +688,7 @@ function setTint(c){tint=c;store('fountain:tint',c);$('hex').value=c;applyTint()
 /* --- the app icon follows the accent color and the theme while InText runs --- */
 // The browser tab, the running window (Windows, Linux) and the macOS Dock show the icon with the slash in the accent, made darker
 // or lighter where needed to stay readable. In the dark theme they show the dark version (ink board, white letters). The installed
-// icon (Finder, Start menu, shortcuts) is never changed: it stays the recognisable default, and macOS puts the Dock icon back by
+// icon (Finder, Start menu, shortcuts) is never changed: it stays the recognizable default, and macOS puts the Dock icon back by
 // itself when the app quits.
 var iconT,iconShown='',favHref=null;
 // Dark as the page actually shows it: the theme picked in the menu, or the system's when the theme is System
@@ -1031,7 +1031,7 @@ async function importProf(){
   var f=await pickFile(null,{max:40*1024*1024,what:'profile'});if(!f)return;
   var r=readProfileFile(await f.file.text()),p=profs(),a=activeProf(),same=p.list.find(function(x){return x.id===r.profile.id});
   if(same){
-    var c=await ask({title:'Import Profile',message:'“'+same.name+'” is already here'+(same.id===a.id?', and it’s the one in use':'')+'. Replace it with the imported one, or keep both?',choices:[{label:'Keep Both',value:'both'},{label:'Replace',value:'replace',danger:true}]});
+    var c=await ask({title:'Import Profile',message:'“'+same.name+'” is already here'+(same.id===a.id?', and it’s the one in use':'')+'. Replace it with the imported one, or keep both?',choices:[{label:'Keep both',value:'both'},{label:'Replace',value:'replace',danger:true}]});
     if(!c)return;
     if(c==='both'){r.profile.id=newId();r.profile.name+=' (imported)';same=null}
   }
@@ -1577,7 +1577,7 @@ async function flush(){
 }
 // The open file is no longer where InText opened it: deleted, renamed or moved outside InText. Asked once, with the text still
 // on the Writing Desk: put it back where it was, or close it (its text is kept in Backups first, so closing loses nothing).
-// Cancelling keeps it open and unsaved, and asks again at the next save. Returns true when the save may go ahead.
+// Canceling keeps it open and unsaved, and asks again at the next save. Returns true when the save may go ahead.
 var missingAsking=false,missingOk=false;                     // missingOk: "Save it again" was chosen, for the save that follows
 async function resolveMissing(){
   if(missingAsking)return false;missingAsking=true;
@@ -1588,7 +1588,7 @@ async function resolveMissing(){
       {label:'Close it (a copy goes to Backups)',value:'close'}]});
     if(choice==='save'){dirty=true;missingOk=true;return true}
     if(choice==='close'){await closeGone();return false}
-    dirty=true;return false;                                   // (cancelled: still unsaved, asked again next time)
+    dirty=true;return false;                                   // (canceled: still unsaved, asked again next time)
   }finally{missingAsking=false}
 }
 // Closes a file that's gone, after keeping its text in Backups, and opens another one (or the Shelf for a loose screenplay)
@@ -1599,7 +1599,7 @@ async function closeGone(){
   if(loose){showSplash();return}
   var all=flatRels(tree);if(all.length)await openScript(all[0]);else{await newScriptIn('');offerTitlePage(fileRel)}
 }
-// The file changed on disk while we hold unsaved edits. Three ways out; cancelling keeps the edits and asks again at the next save.
+// The file changed on disk while we hold unsaved edits. Three ways out; canceling keeps the edits and asks again at the next save.
 async function resolveConflict(disk){
   var choice=await ask({title:'This '+(mdMode?'note':'screenplay')+' changed outside InText',message:'Another app, person or sync service saved a different version. Which should win?',choices:[
     {label:'Keep my version (replace theirs)',value:'mine'},
@@ -1678,7 +1678,7 @@ async function backup(orig){
    marks, the width of every picture it shows, and which installed fonts it uses. The picture and font files themselves are
    copied into .binder/backups/files once per distinct file (named by a checksum of their bytes, so a picture used in a hundred
    backups is stored once, and a changed picture with the same name is stored again). Restore puts all of it back.
-   Notes have no styling, so they get no styling file. Backups made before 0.40 have none either: restoring one keeps the
+   Notes have no styling, so they get no styling file. Backups made by early versions have none either: restoring one keeps the
    fonts and sizes there now. */
 var BK_SIDE='styles',BK_FILES='files';
 function sidePath(dir,name){return join(join(dir,BK_SIDE),name+'.json')}
@@ -2199,7 +2199,7 @@ async function openBinder(path){
     // Android without All files access: a folder another app keeps in sync shows nothing InText didn't make itself
     if(!allFilesOk()&&!flatRels(t).length&&!askedAllFiles){
       askedAllFiles=true;
-      ask({title:'This folder looks empty to InText',message:'Android shows InText only the files InText made itself. If another app keeps your screenplays here (a synced vault, say), turn on All files access for InText, then come back.',ok:'Turn On All Files Access'})
+      ask({title:'This folder looks empty to InText',message:'Android shows InText only the files InText made itself. If another app keeps your screenplays here (a synced vault, say), turn on All files access for InText, then come back.',ok:'Turn on All files access'})
         .then(function(go){if(go)try{window.InTextStorage.ask()}catch(e){}}).catch(function(){});
     }
     if(t.over&&!quietOpen){
@@ -2545,12 +2545,17 @@ async function loadBibleKids(){
   try{var nt=await readTree(join(bible,BIBLE_NOTES));(function walk(ns){ns.forEach(function(n){if(n.dir)walk(n.children||[]);else if(isNoteName(n.name))notes.push(n.rel)})})(nt||[])}catch(e){}
   bibleNotes=notes;
 }
+// A menu item's shortcut, shown on its right: none on a phone or a touch screen, where there's usually no keyboard to press it on
+function keyHint(id){return mobile||matchMedia('(hover: none) and (pointer: coarse)').matches?'':keyText(getKey(id))}
 function binderLabelOf(k){return binderLabel(bibleInfo&&bibleInfo.label,binderInfos[k]||{kind:binderKinds[k]})}
+// Its label and its folder's name ("Season 2 · Night Owl S2"), or the label alone when the folder is already called that, so a
+// Binder named "Season 2" doesn't read "Season 2 · Season 2"
+function sameAsLabel(k){return binderLabelOf(k).trim().toLowerCase()===baseName(k).trim().toLowerCase()}
+function binderTitle(k){return sameAsLabel(k)?binderLabelOf(k):binderLabelOf(k)+' · '+baseName(k)}
 // The top of the Binder tab in a Bible: "Night Owl › Season 2". The Bible's name shows the Bible view; the rest, this Binder.
 function bibleCrumb(){
   if(!bible)return '';
-  var here=loose?BIBLE_NOTES:binderLabelOf(binder)+(bibleInfo.label==='mixed'?'':' · '+baseName(binder));
-  if(!loose&&bibleInfo.label==='mixed')here=baseName(binder);
+  var here=loose?BIBLE_NOTES:bibleInfo.label==='mixed'?baseName(binder):binderTitle(binder);
   return '<nav class="crumb" aria-label="Where you are"><button data-tv="bible" title="This Bible: its Binders and Bible Notes">'+esc(baseName(bible))+'</button><i aria-hidden="true">›</i>'
     +(loose?'<span>'+esc(here)+'</span>':'<button data-tv="this" title="This Binder">'+esc(here)+'</button>')
     // the season switcher: the Bible's other Binders, one click away
@@ -2562,7 +2567,7 @@ function bibleHtml(){
   var h='<div class="hint bbh"><b>'+esc(baseName(bible))+'</b><span class="bkind" data-bset="1" role="button" tabindex="0" title="What this Bible is (click for Bible Settings)">'+BIBLE_LABELS[bibleInfo.label]+'</span></div>';
   h+='<h4 class="bsec">Binders</h4>'+(bibleKids.map(function(k){
     var cur=k===binder&&!loose;
-    return '<div class="fr bbin'+(cur?' cur':'')+'" data-bbin="'+esc(k)+'" title="'+esc(k)+'"><span class="tg"></span><span class="ficon dir">'+ICON_FOLDER+'</span><span class="fn">'+esc(baseName(k))+'</span><em class="blab">'+esc(binderLabelOf(k))+'</em></div>';
+    return '<div class="fr bbin'+(cur?' cur':'')+'" data-bbin="'+esc(k)+'" title="'+esc(k)+'"><span class="tg"></span><span class="ficon dir">'+ICON_FOLDER+'</span><span class="fn">'+esc(baseName(k))+'</span>'+(sameAsLabel(k)?'':'<em class="blab">'+esc(binderLabelOf(k))+'</em>')+'</div>';
   }).join('')||'<div class="empty sm">No Binders in this Bible.</div>');
   h+='<h4 class="bsec">'+BIBLE_NOTES+'</h4>'+(bibleNotes.map(function(r){
     var p=r.split('/').reduce(join,join(bible,BIBLE_NOTES)),cur=loose&&filePath===p;
@@ -2677,7 +2682,7 @@ async function openCastCard(n,x,y){
 async function openBibleSettings(){
   if(!bible)return;
   bibleInfo=await readBible(bible);
-  $('bibleH').textContent='Bible Settings';$('biWhere').textContent=baseName(bible)+' · '+bible;
+  $('bibleH').textContent='Bible Settings';$('biWhere').textContent=placeOf(bible);
   pickSeg($('biKinds'),'kind',bibleInfo.label);pickSeg($('biNum'),'num',bibleInfo.numbering);biTexts();
   var tp=bibleInfo.titlePage||{};['Title','Credit','Contact','Copyright'].forEach(function(k){$('bi'+k).value=tp[k]||''});
   var bx=bibleInfo.export||{};$('biWm').value=bx.wmText||'';$('biTc').value=typeof bx.textColors==='boolean'?(bx.textColors?'on':'off'):'';
@@ -3079,10 +3084,12 @@ $('bbRef').onclick=async function(){
   catch(e){failed(e)}
   b.disabled=false;
 };
+// Where a Binder or Bible is, for the top of its Settings: the real folder in the app; in the browser or on a server, its place
+// there ("In this browser/Sunset Nights")
+function placeOf(p){return isTauri()?p:p.replace(/^\/(web|srv)\/?/,fbName+'/').replace(/^\/disk\/[^\/]+\//,'')}
 async function openBinderSettings(){
   if(!binder||loose)return;
-  // where it is: the real folder in the app; in the browser or on a server, its place there ("In this browser/Sunset Nights")
-  $('bsWhere').textContent=isTauri()?binder:binder.replace(/^\/(web|srv)\/?/,fbName+'/').replace(/^\/disk\/[^\/]+\//,'');
+  $('bsWhere').textContent=placeOf(binder);
   // the backup schedule: filled in once as the panel opens (not on every refresh, so it never undoes what's being typed)
   showKinds('bsKinds',await kindOf(binder));
   // In a Series or a Franchise Bible, what it is comes from the Bible: a season (its number here) or a film (bible.js)
@@ -3530,7 +3537,7 @@ function srcCtx(b){
 // Copy one script into another binder (into folder destDir there), with its pictures, picture sizes, styling and the fonts that
 // styling uses, then remove the original. Returns the script's path in the destination. Never overwrites: a name that is taken
 // gets a number. Copy first, delete last, because the two binders can be on different drives.
-// copy (Move or Copy to Binder › Copy): the same copy, and nothing more: the original stays, with its backups (the copy starts
+// copy (Move or copy to Binder › Copy): the same copy, and nothing more: the original stays, with its backups (the copy starts
 // its own, as Duplicate's does). leftAt says, after a move, where an original that couldn't go to the Trash still is.
 var leftAt=null;
 async function moveFileAcross(srcB,rel,dest,destDir,copy){
@@ -3946,7 +3953,7 @@ function oneColumn(){var g=$('boardGrid');g.classList.toggle('one',!$('board').h
 if(window.ResizeObserver)new ResizeObserver(oneColumn).observe($('boardGrid'));else window.addEventListener('resize',oneColumn);
 // Remove from List: the missing card's line comes out of the list note, as one edit Undo takes back (no file is touched)
 function dropGoneCard(g){
-  ask({title:'“'+g.dataset.label+'” isn’t there any more',message:'Its note was moved, renamed or removed. Take it off this list? Undo puts it back.',ok:'Remove from List'}).then(function(go){
+  ask({title:'“'+g.dataset.label+'” isn’t there any more',message:'Its note was moved, renamed or removed. Take it off this list? Undo puts it back.',ok:'Remove from list'}).then(function(go){
     if(!go)return;var t=view.state.doc.toString(),n=removeCardLine(t,g.dataset.gone);if(n===t)return;
     view.dispatch({changes:{from:0,to:t.length,insert:n}});renderBoard().catch(failed);
   });
@@ -3980,7 +3987,7 @@ function colorCard(href,color){
 }
 $('boardGrid').addEventListener('contextmenu',function(e){
   var g=e.target.closest('[data-gone]');
-  if(g){e.preventDefault();var gr=g.getBoundingClientRect();showCtx(e.clientX||gr.left+12,e.clientY||gr.top+12,[{label:'Remove from List…',run:function(){dropGoneCard(g)}}]);return}
+  if(g){e.preventDefault();var gr=g.getBoundingClientRect();showCtx(e.clientX||gr.left+12,e.clientY||gr.top+12,[{label:'Remove from list…',run:function(){dropGoneCard(g)}}]);return}
   var b=e.target.closest('[data-card][data-href]');if(!b)return;
   e.preventDefault();
   var now=b.dataset.color||null,href=b.dataset.href,r=b.getBoundingClientRect();
@@ -4019,8 +4026,8 @@ function rowMenu(rel,isDir){
     {label:expanded[rel]?'Hide cards':'Show cards',run:function(){var r=document.querySelector('#list .fr[data-cards][data-rel="'+rel+'"]');if(r)toggleCardFolder(r).catch(failed)}},{sep:1}]:[];
   return isDir
     ?cardsOpen.concat([{label:'New screenplay here',run:go('newscript')},{label:'New note here',run:go('newnote')},{label:'New folder here',run:go('newfolder')},{sep:1},{label:'Rename…',run:go('rename')},{label:'Move to…',run:go('move')},{sep:1},{label:'Delete…',run:go('delete')}])
-    :loose?[{label:'Rename…',run:go('rename')},{label:'Move or Copy to Binder…',run:go('tobinder')},{sep:1},{label:'Delete…',run:go('delete')}]
-    :[{label:'Open',run:go('open')},{label:'Rename…',run:go('rename')},{label:'Duplicate',run:go('duplicate')}].concat(isNoteName(rel)?[{label:'Make a screenplay copy',run:go('toscreenplay')}]:[],[{label:'Move to…',run:go('move')},{label:'Move or Copy to Binder…',run:go('tobinder')},{sep:1},{label:'Delete…',run:go('delete')}]);
+    :loose?[{label:'Rename…',run:go('rename')},{label:'Move or copy to Binder…',run:go('tobinder')},{sep:1},{label:'Delete…',run:go('delete')}]
+    :[{label:'Open',run:go('open')},{label:'Rename…',run:go('rename')},{label:'Duplicate',run:go('duplicate')}].concat(isNoteName(rel)?[{label:'Make a screenplay copy',run:go('toscreenplay')}]:[],[{label:'Move to…',run:go('move')},{label:'Move or copy to Binder…',run:go('tobinder')},{sep:1},{label:'Delete…',run:go('delete')}]);
 }
 // Clicks inside the Binder tab. Returns true when the click was one of ours.
 function treeClick(e){
@@ -4037,7 +4044,7 @@ function treeClick(e){
   var sw=e.target.closest('[data-seasons]');
   if(sw){var swr=sw.getBoundingClientRect(),keep=treeView;
     showCtx(swr.left,swr.bottom+4,[{header:baseName(bible)}].concat(bibleKids.map(function(k){var here=k===binder&&!loose;
-      return {label:binderLabelOf(k)+(bibleInfo.label==='mixed'?'':' · ')+(bibleInfo.label==='mixed'?' · '+baseName(k):baseName(k)),hint:here?'✓':'',run:function(){if(here)return;openBinder(k).then(function(){if(binder===k){treeView=keep==='bible'?'bible':'this';renderDrawer()}}).catch(failed)}}})));
+      return {label:binderTitle(k),hint:here?'✓':'',run:function(){if(here)return;openBinder(k).then(function(){if(binder===k){treeView=keep==='bible'?'bible':'this';renderDrawer()}}).catch(failed)}}})));
     return true}
   // the Bible view: a Binder opens; a Bible note opens; a new Bible note; Bible Settings
   var bb=e.target.closest('[data-bbin]');if(bb){var bp=bb.dataset.bbin;if(bp===binder&&!loose){treeView='this';renderDrawer()}else openBinder(bp).then(function(){if(binder===bp){treeView='bible';renderDrawer()}}).catch(failed);return true}
@@ -4422,7 +4429,7 @@ async function importBiblePack(f){
   toast('Added the Bible “'+baseName(dir)+'”.',4500);
 }
 $('biYeet').onclick=function(){if(!bible)return;var b=bible;$('bibled').hidden=true;yeetBible(b).catch(failed)};
-/* --- sharing: Yeet Binder (.yeetbin; called an InText Pack, .intextpack, before 0.33) --- */
+/* --- sharing: Yeet Binder (.yeetbin; called an InText Pack, .intextpack, in early versions) --- */
 // A pack is the script as a normal .fountain file plus InText's extras in one zip (see pack.js). Fonts travel as references
 // (Fontsource id / Google family) that the other person's InText downloads, not as copies.
 function usedFonts(marks){var s={};marks.forEach(function(x){s[x.font]=1});return Object.keys(s)}
@@ -4658,7 +4665,7 @@ function editorMenu(pos,more,card){
     if(bibleImgDir())items.push({label:'Insert picture here',sub:biblePicItems(pos)});   // (in a Bible: its shared pictures too)
     else items.push({label:'Insert picture here…',run:function(){insertImage(pos).catch(failed)}});
   }
-  items.push({sep:1},{label:'Undo',hint:keyText(getKey('undo')),run:function(){undo(view);view.focus()}},{label:'Redo',hint:keyText(getKey('redo')),run:function(){redo(view);view.focus()}});
+  items.push({sep:1},{label:'Undo',hint:keyHint('undo'),run:function(){undo(view);view.focus()}},{label:'Redo',hint:keyHint('redo'),run:function(){redo(view);view.focus()}});
   // Cut, Copy and Paste are on the phone's own text toolbar, which appears with a long press anyway
   if(mobile)return items;
   items.push({sep:1},{label:'Cut',run:function(){view.focus();document.execCommand('cut')}},{label:'Copy',run:function(){view.focus();document.execCommand('copy')}},
@@ -4880,7 +4887,7 @@ async function promoteCard(rel){
 function cardHead(text,rel){return (String(text).match(/^#\s+(.+)$/m)||[])[1]||baseName(rel).replace(/\.md$/i,'')}
 // A short card left behind by a promote: it links up to the Bible's card, and says nothing else of its own yet
 function isSeasonStub(text){return /\]\(<(\.\.\/)+Characters\/[^>]+>\)/.test(text)}
-// The move itself, for any Binder b in the Bible bib (labelled bl): the card's text to the Bible card (under "## From <Binder>"
+// The move itself, for any Binder b in the Bible bib (labeled bl): the card's text to the Bible card (under "## From <Binder>"
 // when the Bible already has one), a backup of the Binder's card in its backups, and the short season card in its place
 async function promoteCardFile(b,rel,bib,bl){
   var sp=rel.split('/').reduce(join,b),bp=rel.split('/').reduce(join,bib),text=await readText(sp),eol=/\r\n/.test(text)?'\r\n':'\n';text=text.replace(/\r\n?/g,'\n');
@@ -4899,7 +4906,7 @@ async function promoteCardFile(b,rel,bib,bl){
 // (Force element, fonts, pictures, comments in the margin).
 function cardMenu(v,pos,more){
   var items=spellItems(v,pos,more);
-  items.push({label:'Undo',hint:keyText(getKey('undo')),run:function(){undo(v);v.focus()}},{label:'Redo',hint:keyText(getKey('redo')),run:function(){redo(v);v.focus()}});
+  items.push({label:'Undo',hint:keyHint('undo'),run:function(){undo(v);v.focus()}},{label:'Redo',hint:keyHint('redo'),run:function(){redo(v);v.focus()}});
   if(mobile)return items;                                   // (Cut, Copy and Paste are on the phone's own toolbar)
   items.push({sep:1},{label:'Cut',run:function(){v.focus();document.execCommand('cut')}},{label:'Copy',run:function(){v.focus();document.execCommand('copy')}},
     {label:'Paste',run:function(){navigator.clipboard.readText().then(function(t){v.dispatch(v.state.replaceSelection(t))}).catch(function(){})}});
@@ -5549,7 +5556,7 @@ $('pdfX').onclick=closePdfDialog;
 $('pdfd').addEventListener('click',function(e){if(e.target===this)closePdfDialog()});
 window.addEventListener('resize',function(){if(!$('pdfd').hidden)renderPrev()});
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('pdfd').hidden)closePdfDialog()});
-// PDFs are exports: they never become the open script. Resolves false if the save dialog was cancelled (the dialog stays open).
+// PDFs are exports: they never become the open script. Resolves false if the save dialog was canceled (the dialog stays open).
 async function exportPdf(){
   await pdfBaseFont();pdfImgInfo=await pdfImages();pdfFontInfo=await pdfFonts();
   var bytes=(await loadPdf()).buildPdf(pdfItems(),runOpts()),name=scriptBase()+'.pdf';
@@ -5831,7 +5838,7 @@ async function checkAndroid(manual){
     if(obtainiumOn()){
       if(!manual)return;
       var asked=false;try{asked=!!window.InTextObtainium.check()}catch(e){}
-      // (Obtainium says nothing back: if the import was cancelled, or Obtainium is too old to look on request, nothing would
+      // (Obtainium says nothing back: if the import was canceled, or Obtainium is too old to look on request, nothing would
       // happen, so the message says where to add InText again)
       if(asked){toast('Obtainium is looking for a new version of InText. Nothing there? Settings › Updates › Add It Again puts InText in Obtainium’s list.',7000);return}
     }
@@ -6069,7 +6076,7 @@ async function updateFailed(v,e){
   var why=String((e&&e.message)||e||'something went wrong').replace(/\.\s*$/,'');
   toast('Couldn’t install InText '+(v||'')+': '+why+'.',4000);
   var c=await ask({title:'InText '+(v||'the update')+' couldn’t be installed',message:why+'.\n\nInText is still the version you had, and your work is saved. Try again, or download the installer from InText’s release page and run it yourself.',
-    choices:[{label:'Try Again',value:'again'},{label:'Open the Release Page',value:'page'}],cancel:'Close'});
+    choices:[{label:'Try again',value:'again'},{label:'Open the release page',value:'page'}],cancel:'Close'});
   if(c==='again')openUpdates().catch(failed);
   else if(c==='page'){
     try{await (await import('@tauri-apps/api/core')).invoke('open_releases')}

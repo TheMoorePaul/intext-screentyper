@@ -1,12 +1,12 @@
-// Yeet Binder (.yeetbin): one file for sharing a script between InText users. Before 0.33 it was called an InText Pack
-// (.intextpack); the inside is the same, and both open, because InText recognises the file by its contents, not its name.
+// Yeet Binder (.yeetbin): one file for sharing a script between InText users. It used to be called an InText Pack
+// (.intextpack); the inside is the same, and both open, because InText recognizes the file by its contents, not its name.
 //
 // It is an ordinary zip containing
 //   <Script name>.fountain   the script exactly as it is on disk, so any app (or a person unzipping it) still gets a normal Fountain file
 //   intext.json              everything InText adds: which fonts the script uses and where to get them, the styled ranges, dictionary words
 //   fonts/...                font FILES, only if the sender chose to include them
 // Fonts are referenced by source (Fontsource id / Google family) rather than copied, so the recipient downloads them from the
-// original publisher and no font licence is stretched by passing files around.
+// original publisher and no font license is stretched by passing files around.
 import {zipSync,unzipSync,strToU8,strFromU8} from 'fflate';
 
 const PACK_VERSION=1;

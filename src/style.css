@@ -112,7 +112,7 @@ main{flex:1;min-height:0;position:relative;background:color-mix(in srgb,var(--bg
 #list .sb:active{background:var(--line)}@media (hover:hover){#list .sb:hover{background:var(--line)}}
 #list .sb i{font-style:normal;color:var(--mute);min-width:2ch;text-align:right}
 .tabs{display:flex;gap:4px;margin:14px 14px 8px;background:var(--line);border-radius:var(--r);padding:2px}
-.tabs button{flex:1;padding:7px;border-radius:var(--r);font-size:13px;color:var(--mute)}
+.tabs button{flex:1;padding:7px;border-radius:var(--r);font-size:13px;color:color-mix(in srgb,var(--mute),var(--fg) 25%)}   /* (a little nearer the text color than --mute: readable on the tray) */
 .tabs button.on{background:var(--paper);color:var(--fg);box-shadow:0 1px 2px #0002}
 .ch{border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;margin:0 4px 8px}
 .chh{display:flex;align-items:baseline;gap:8px}
@@ -149,8 +149,10 @@ main{flex:1;min-height:0;position:relative;background:color-mix(in srgb,var(--bg
 #cp .sw{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
 #cp .sw button{display:block;position:relative;width:100%;aspect-ratio:1;padding:0;border-radius:var(--r);border:2px solid var(--line);background:var(--c)}
 @media (hover:hover){#cp .sw button:hover{background:var(--c)}}
-#cp .sw .no{--c:var(--paper)}
-#cp .sw .no::after{content:"";position:absolute;inset:0;border-radius:var(--r);background:linear-gradient(135deg,transparent 44%,var(--mute) 44% 56%,transparent 56%)}
+/* the default: InText's own green (as in the light and dark themes), not a "none" slash, since the accent never goes away */
+#cp .sw .no{--c:#007b6b}
+:root[data-theme="dark"] #cp .sw .no{--c:#42bba7}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #cp .sw .no{--c:#42bba7}}
 #cp .sw .on{outline:2px solid var(--fg);outline-offset:2px}
 #hex{display:block;margin-top:12px;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg);color:var(--fg);font:16px var(--mono)}
 #hex:focus{outline:2px solid var(--accent);outline-offset:1px}
@@ -235,11 +237,13 @@ main{flex:1;min-height:0;position:relative;background:color-mix(in srgb,var(--bg
 .dlg h2{margin:0;padding:16px 18px 6px;font-size:16px}
 .opts{padding:6px 18px 10px;display:grid;gap:10px}
 .opts label{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+/* (display rules like the two above beat the hidden attribute, so a hidden row or group would still show: say it again) */
+.opts[hidden],.opts label[hidden]{display:none}
 .opts input{margin-top:3px;accent-color:var(--accent)}
 .opts small{display:block;color:var(--mute);font-size:12px;line-height:1.35}
 /* Backups panel: the number sits inside the sentence it belongs to, sized for three or four digits */
 .bko small{line-height:1.9}
-.opts .bkn{width:4.6em;height:22px;box-sizing:border-box;margin:0 3px;padding:0 6px;vertical-align:baseline;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:var(--r);font:inherit;font-size:13px;accent-color:var(--accent)}
+.opts .bkn{width:4.6em;height:24px;box-sizing:border-box;margin:0 3px;padding:0 6px;vertical-align:baseline;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:var(--r);font:inherit;font-size:13px;accent-color:var(--accent)}
 .askm.bkh{font-size:12px}
 #bsetd .bss{padding:2px 0 0}
 /* Backups list: one group per file, newest first; a row opens that backup in Compare */
@@ -271,7 +275,7 @@ main{flex:1;min-height:0;position:relative;background:color-mix(in srgb,var(--bg
 #bbar #bbTrash{border-color:#c0392b;color:#c0392b;border-color:light-dark(#c0392b,#e5705f);color:light-dark(#c0392b,#e5705f)}   /* (lighter red on dark, where supported) */
 @media (hover:hover){#bbar #bbTrash:hover{background:#c0392b;color:#fff}}
 #bbar #bbTrash:active{background:#c0392b;color:#fff}
-#bbar #bbTrash.empty{border-color:var(--line);color:var(--mute);opacity:.6}
+#bbar #bbTrash.empty{border-color:var(--line);color:var(--mute)}   /* nothing to empty: grey, not red (still readable: it still answers) */
 @media (hover:hover){#bbar #bbTrash.empty:hover{background:none;color:var(--mute)}}
 /* Preview pages are drawn at real PDF size (612x792 pt) and scaled with --s, so what you see is the layout the PDF gets */
 .prev{flex:1;min-height:180px;overflow-y:auto;background:var(--line);padding:12px 8px;--s:.5}
@@ -297,7 +301,7 @@ button.ttl[aria-expanded="true"]{border-color:var(--line)}@media (hover:hover){b
 .ttl b{font:600 14px/1.25 system-ui,sans-serif}
 .ttl b.ph{color:var(--mute)}
 .ttl span{display:block;font:12px/1.25 system-ui,sans-serif;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-/* The title page panel: labelled fields, styled like the menus */
+/* The title page panel: labeled fields, styled like the menus */
 #tp{position:fixed;z-index:12;width:min(340px,calc(100vw - 20px));max-height:calc(100% - 80px);overflow-y:auto;background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px 8px;box-shadow:0 8px 28px #0003}
 /* The title page panel drops in like the ⋯ menu (it was there or not, with nothing in between) */
 #tp{transition:opacity var(--t) var(--ease),transform var(--t) var(--ease),visibility 0s}
@@ -351,7 +355,7 @@ button.ttl[aria-expanded="true"]{border-color:var(--line)}@media (hover:hover){b
 .fr.cur{font-weight:700}
 .fr .fn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fr .tg{width:16px;color:var(--mute)}
-.fr .mo{padding:0 8px;color:var(--mute);opacity:.7}
+.fr .mo{padding:4px 8px;margin:-4px 0;min-width:24px;color:var(--mute)}   /* (padding in, margin out: a 24px target without moving the row) */
 @media (hover:hover){.fr .mo:hover{opacity:1}}
 /* a sync service's conflict copy: a small ! after the name (the tooltip says what to do) */
 .fr .cfl{flex:none;margin-left:6px;padding:0 5px;border-radius:var(--r);background:var(--accent);color:var(--paper);font:700 11px/16px system-ui,sans-serif}
@@ -466,7 +470,7 @@ body.md-mode #draft,body.md-mode #stats{display:none}
 .tabs button[hidden]{display:none}
 
 /* ---------- Pictures in screenplays ---------- */
-/* Centred in the text column; the width comes from the picture's stored size in inches (see ImageWidget in editor.js). */
+/* Centered in the text column; the width comes from the picture's stored size in inches (see ImageWidget in editor.js). */
 .img-wrap{text-align:center;padding:.4em 0;cursor:pointer}
 .img-wrap img{display:inline-block;max-width:100%;height:auto;vertical-align:top}
 .img-missing{color:var(--mute);font-style:italic;border:1px dashed var(--line);padding:.8em}
@@ -564,13 +568,14 @@ html.native #splash .sp-in{padding-top:56px}
 .ch.whole .cn{margin-left:auto;font-size:11px;color:var(--mute)}                 /* in a Bible: This Binder, This Bible, On Your Shelf */
 /* The breadcrumb at the top of the Binder tab, in a Bible: the Bible's name, then this Binder (bible.js) */
 .crumb{display:flex;align-items:baseline;gap:6px;margin:0 6px 6px;font-size:12px;color:var(--mute);min-width:0}
-.crumb button{font:600 12px/1.3 system-ui,sans-serif;color:var(--fg);padding:1px 2px;border-radius:var(--r);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crumb button{font:600 12px/1.3 system-ui,sans-serif;color:var(--fg);padding:5px 2px;margin:-4px 0;border-radius:var(--r);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .crumb span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .crumb i{font-style:normal}
-.crumb .sw{flex:none;font-weight:400;color:var(--mute);padding:1px 4px}    /* the season switcher */
+.crumb .sw{flex:none;font-weight:400;color:var(--mute);padding:5px 5px;min-width:24px}   /* (5px: 12px type at 1.3 plus padding is a full 24px target) */    /* the season switcher */
 @media (hover:hover){.crumb button:hover{text-decoration:underline;text-underline-offset:3px}}
 /* The Bible view: its name and label, then its Binders (each with what it is) and its Bible Notes */
-.bbh{display:flex;align-items:baseline;gap:4px}.bbh .bkind{cursor:pointer}
+.bbh{display:flex;align-items:baseline;gap:4px}.bbh .bkind{cursor:pointer;position:relative}
+.bbh .bkind::after{content:"";position:absolute;inset:-3px -1px}   /* (the label opens Bible Settings: a 24px target around the small box, which stays as drawn) */
 #list .bsec{margin:12px 10px 4px;font-size:11px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.05em}
 #list .fr .blab{margin-left:auto;padding-left:8px;font-style:normal;font-size:11px;color:var(--mute);white-space:nowrap}
 /* One row per binder on the shelf; it opens like a folder */
@@ -653,7 +658,7 @@ body:has(.modal:not([hidden])) .cm-tooltip-autocomplete{display:none}
 body.open .cm-tooltip-autocomplete{display:none}   /* nor over the open Infodrawer, which covers the desk the same way */
 
 /* Splash: the version number, under the binder explanation, as quiet as text gets */
-.sp-ver{margin:6px 0 0;font-size:11px;color:var(--mute);opacity:.8;text-align:center;font-variant-numeric:tabular-nums}
+.sp-ver{margin:6px 0 0;font-size:11px;color:var(--mute);text-align:center;font-variant-numeric:tabular-nums}
 
 /* Dragging in the Binder tab: a strip at the bottom of This binder for "top level", visible only during a drag. The whole empty
    space under the list counts too, and dropping on a script puts the dragged item beside it. */
@@ -863,7 +868,7 @@ body:not(.focus) #sc.has-notes{--pg:max(14px,min(24px,calc((100vw - 340px)/51)))
 /* Characters tab: right-click a name to find and replace it */
 .chh b.rn,.alts .rn.alt{cursor:context-menu}
 /* in a Binder a name opens its Character Card: a pointer, and an underline on hover (no lasting decoration: the list stays quiet) */
-.ch:not(.pick) .rn.cardable{cursor:pointer}
+.ch:not(.pick) .rn.cardable{cursor:pointer;padding:4px 0;margin:-4px 0}   /* (a 24px target for a click or tap, same layout) */
 @media (hover:hover){.ch:not(.pick) .rn.cardable:hover{text-decoration:underline;text-underline-offset:3px}}
 
 /* stats box: the PDF's own page count, when text sizes make it differ from the standard count */
@@ -919,10 +924,10 @@ body:not(.focus) #sc.has-notes{--pg:max(14px,min(24px,calc((100vw - 340px)/51)))
 .cmpsame{padding:24px;text-align:center;color:var(--mute);font:14px system-ui,sans-serif}
 
 /* --- #tags in notes: a soft chip in the text, and a list in the Outline tab --- */
-.md-tag{color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent);border-radius:3px;padding:0 .15em}
+.md-tag{color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent);border-radius:var(--r);padding:0 .15em}
 .ol-tags{padding:12px 6px 4px;border-top:1px solid var(--line);margin-top:10px}
 .ol-tags h4{margin:0 4px 6px;font:600 11px system-ui,sans-serif;text-transform:uppercase;letter-spacing:.05em;color:var(--mute)}
-.tagb{display:inline-flex;align-items:center;gap:4px;margin:3px;padding:2px 8px;border:1px solid var(--line);border-radius:999px;
+.tagb{display:inline-flex;align-items:center;gap:4px;margin:3px;padding:2px 8px;border:1px solid var(--line);border-radius:var(--r);
   font:13px system-ui,sans-serif;color:var(--accent);background:var(--paper)}
 
 /* ---- The Appearance and Export panels ---- */
@@ -981,7 +986,7 @@ body:not(.focus) #sc.has-notes{--pg:max(14px,min(24px,calc((100vw - 340px)/51)))
 .fblist{margin:0 18px;border:1px solid var(--line);border-radius:var(--r);max-height:55vh;overflow:auto;min-height:120px}
 .fbrow{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:12px;border-bottom:1px solid var(--line);font-size:15px}
 .fbrow:last-child{border-bottom:0}
-.fbb{font-size:10px;text-transform:uppercase;letter-spacing:.05em;padding:2px 6px;border-radius:999px;background:var(--accent);color:var(--paper)}
+.fbb{font-size:10px;text-transform:uppercase;letter-spacing:.05em;padding:2px 6px;border-radius:var(--r);background:var(--accent);color:var(--paper)}
 .fbmsg{padding:16px;color:var(--mute);font-size:14px;line-height:1.45}
 .dbtns .grow{flex:1}
 
@@ -1118,7 +1123,7 @@ html.mobile .hl-nav{display:none}   /* Back, Forward, Reload, On Your Shelf keys
 .sp-quote blockquote::before{content:"“"}.sp-quote blockquote::after{content:"”"}
 .sp-quote figcaption{margin-top:6px;font-size:12px}
 .sp-quote figcaption::before{content:"— "}
-.sp-quote cite{display:block;font-style:normal;font-size:11px;opacity:.85}
+.sp-quote cite{display:block;font-style:normal;font-size:11px}
 
 /* ---- Create Character Cards / Create Scene Cards ---- */
 #cardd .dlg{width:min(520px,100%);height:min(640px,100%)}
@@ -1140,7 +1145,7 @@ html.mobile .hl-nav{display:none}   /* Back, Forward, Reload, On Your Shelf keys
 .cardlist em{margin-left:auto;font-style:normal;font-size:12px;color:var(--mute);white-space:nowrap}
 .cardlist label.have{cursor:default;color:var(--mute)}
 /* a Binder's ⋯ in the Infodrawer's Binder tab */
-.bh .bmo,#list .hint .bmo{margin-left:auto;padding:0 6px;color:var(--mute);opacity:.7;flex:none}
+.bh .bmo,#list .hint .bmo{margin-left:auto;padding:0 6px;min-width:24px;color:var(--mute);flex:none}
 @media (hover:hover){.bh .bmo:hover,#list .hint .bmo:hover{opacity:1}}
 .bh em+.bmo{margin-left:4px}
 
@@ -1432,6 +1437,11 @@ button.fc:focus-visible{transform:translateY(-2px);box-shadow:0 6px 14px #0002}@
 .kinds.k3{grid-template-columns:repeat(3,1fr)}.kinds.k2{grid-template-columns:repeat(2,1fr)}
 .kinds[hidden]{display:none}                              /* (Binder Settings in a Series or Franchise Bible: the label comes from the Bible) */
 #bibled .kinds,#mkbd .kinds{margin:2px 0 6px}
+/* Bible Settings and Make a Bible line up as Binder Settings does: headings and fields at the panel's edge, not indented the way
+   .fh and .nsf are in other dialogs; and no field here is a screenplay's title, so none is set large and bold */
+#bibled .fh,#mkbd .fh{margin:14px 0 4px}
+#bibled .nsf,#mkbd .nsf{padding:4px 0 2px;overflow:visible}
+#bibled .nsf>label:first-child input{font-weight:400;font-size:14px}
 #bibled .dbtns.l{justify-content:flex-start;padding:4px 0 0}
 /* Bible Settings › Color Key: a swatch, the color's name, and a box for what it means */
 .bikey .bik{display:grid;grid-template-columns:14px 64px 1fr;align-items:center;gap:8px;margin:0 0 6px}

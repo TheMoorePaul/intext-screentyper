@@ -50,7 +50,7 @@ export const ACTIONS=[
 const STORE='fountain:keys';
 let custom={};
 try{custom=JSON.parse(localStorage.getItem(STORE)||'{}')||{}}catch(e){custom={}}
-// Before 0.44 a Mac shortcut with Option was kept as the symbol the key typed (⌥K is "˚", so "Mod-Alt-˚"); shortcuts are now
+// Older versions kept a Mac shortcut with Option as the symbol the key typed (⌥K is "˚", so "Mod-Alt-˚"); shortcuts are now
 // read by the key's place (fromEventOn), so one kept that way would never match. Once, those are turned back into the letter,
 // by the standard US Mac layout (the one most Macs use; a key it doesn't know is left as it is, to set again in Shortcuts).
 const OPT={'å':'a','∫':'b','ç':'c','∂':'d','´':'e','ƒ':'f','©':'g','˙':'h','ˆ':'i','∆':'j','˚':'k','¬':'l','µ':'m','˜':'n','ø':'o','π':'p','œ':'q','®':'r','ß':'s','†':'t','¨':'u','√':'v','∑':'w','≈':'x','¥':'y','Ω':'z'};

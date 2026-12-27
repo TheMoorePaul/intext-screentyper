@@ -77,7 +77,7 @@ export function joinMeta(meta,body,blocks=[],orig=null){
 export const draftDate=d=>d.toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'});
 
 // A new draft date in the SAME style the file already uses, so saving never rewrites "7/11/2017" as "December 7, 2026".
-// Recognised: 2017-07-11, 7/11/2017, 07.11.17 (month first, unless the first number can't be a month), anything else gets the long form.
+// Recognized: 2017-07-11, 7/11/2017, 07.11.17 (month first, unless the first number can't be a month), anything else gets the long form.
 export function draftDateLike(existing,d){
   const e=(existing||'').trim(),p=n=>String(n).padStart(2,'0'),y=d.getFullYear(),mo=d.getMonth()+1,da=d.getDate();
   if(/^\d{4}-\d{2}-\d{2}$/.test(e))return y+'-'+p(mo)+'-'+p(da);

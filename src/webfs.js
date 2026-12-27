@@ -228,6 +228,6 @@ export async function purgeTrash(item){
 
 /* --- keeping it --- */
 // Browsers may clear a site's storage when the device runs low on space, unless the site is allowed to keep it. Installing the app
-// (or the browser's own judgement) grants that; asking is harmless. Returns true when the storage will be kept.
+// (or the browser's own judgment) grants that; asking is harmless. Returns true when the storage will be kept.
 export async function keepStorage(){
   if(SRV)return true;try{return (await navigator.storage.persisted())||(await navigator.storage.persist())}catch(e){return false}}

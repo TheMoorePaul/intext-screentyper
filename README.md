@@ -265,14 +265,14 @@ what InText promises about it from 1.0 on, and how to get work back after a cras
     emptied item by item by an app, so on a Mac it tells you to empty it from the Finder.)
   - The **gear**, **Binder Settings**:
     - **What it's for:** Feature, Series, Short or Undefined.
-    - **Offer to move older drafts**: the Old Drafts offer (below), on unless you chose "Keep them here".
-    - **Backup schedule.** **By age** keeps every backup from the last day, one a day for the last 30 days (or as many as you
-      set), one a week before that, and each file's newest 10; **by number** keeps each file's newest 50 (or as many as you
+    - **Offer to Move Older Drafts**: the Old Drafts offer (below), on unless you chose "Keep them here".
+    - **Backup Schedule.** **By Age** keeps every backup from the last day, one a day for the last 30 days (or as many as you
+      set), one a week before that, and each file's newest 10; **By Number** keeps each file's newest 50 (or as many as you
       set). Saving a schedule is your go-ahead: from then on, as the Binder opens, backups beyond it go to the Trash on their
       own, together as one folder ("Older backups …"), once there are a few to spare (30 by age; a tenth of your number, at
       least 5, by number). Until you choose one, the structure audit asks first. Keeping by number says how many hours of
       writing that covers at your backup interval (up to that much: opening a file also makes a backup).
-    - The fonts installed in the Binder (remove one, or Install fonts…), its pictures (with how many screenplays use each;
+    - The fonts installed in the Binder (remove one, or Install Fonts…), its pictures (with how many screenplays use each;
       remove one), and what of it is in the Trash (with Restore… in the browser and on a server). Removing a font or picture
       moves its file to the Trash.
 - **One panel at a time.** Panels and questions that come up on their own (a title page to fix, the Old Drafts offer, an
@@ -283,7 +283,7 @@ what InText promises about it from 1.0 on, and how to get work back after a cras
   (`Research/ideas.md` becomes `Notes/Research/ideas.md`, so your grouping stays). Cards stay in Characters and Scenes, and a
   folder holding a code project (a `.git` folder) is left alone. Nothing is overwritten (a clash gets " 2"). If several screenplays sit at the top of the Binder, InText offers, once as it
   opens, to keep the most recently changed one there and move the rest into **Old Drafts**: "Not now" asks next time, "Keep
-  them here" stops asking for that Binder (Binder Settings › "Offer to move older drafts" turns it back on). It's never
+  them here" stops asking for that Binder (Binder Settings › "Offer to Move Older Drafts" turns it back on). It's never
   offered in a Series Binder, where episodes sit side by side, and a new Untitled screenplay doesn't count as a newer draft.
 - **Structure audit.** Every time a Binder opens, InText also looks over how it's put together and, if it finds anything,
   lists it in a panel, by group, fixing only what you leave ticked:
@@ -322,7 +322,7 @@ what InText promises about it from 1.0 on, and how to get work back after a cras
   links with a `#cards` tag. InText opens any note with that tag as a grid of index cards (title, facts and the first lines of
   each card; click one to open it; where the cards stand in one column, as on a phone, tapping a card's header folds it), and **Edit list** shows it as text, to reorder or remove cards. A new run adds the new cards
   to the end and leaves your changes alone. A card whose note has gone (moved, renamed or removed outside the list) says
-  so on the grid; click it (or right-click › Remove from List) to take it off the list, which Undo puts back. On a wide
+  so on the grid; click it (or right-click › Remove from list) to take it off the list, which Undo puts back. On a wide
   window the cards stand three across.
   **Card color**: right-click a card in the grid (long-press on a phone) to give it a background color: red, yellow, blue,
   green, orange, purple, grey or brown, as a pastel in the light theme and a dark shade in the dark one. It's only a color, not
@@ -432,7 +432,7 @@ Bible's name for the Bible view.
   screenplay's title is suggested), tick its Binders, and choose what it is. It becomes a folder beside the first Binder, with the
   Binders moved inside. A Binder on another drive is copied in, checked file by file, and only then is the original sent to the
   Trash. In the web app, a folder chosen on your computer can't be moved, so it can't join a Bible.
-- **What it is** (Bible Settings, at the bottom of the Bible view): a **Series** (each Binder a season, numbered in its Binder
+- **What It Is** (Bible Settings, at the bottom of the Bible view): a **Series** (each Binder a season, numbered in its Binder
   Settings, each screenplay an episode), a **Franchise** (each Binder a film), or **Mixed** (Binders of every kind, each with its own
   label). A Binder's own label is only set aside in a Series or a Franchise, and comes back when the Bible is Mixed again. A Series
   also chooses how new episodes are numbered: Season 2's as 201, 202…, or counting on through the whole show. A Series Bible
@@ -488,7 +488,7 @@ Binder, it offers:
   into a new `.fountain` in `Documents/InText`. If the file lives inside a Binder that's on your Shelf, it opens in that Binder instead.
 
 A screenplay or note that isn't in any Binder keeps its InText extras (backups, styling, pictures, fonts, dictionary) in a **central
-`.binder`** in the app's configuration folder. **Move or Copy to Binder…** (main menu, or a file's ⋯ menu in the Binder tab) puts a
+`.binder`** in the app's configuration folder. **Move or copy to Binder…** (main menu, or a file's ⋯ menu in the Binder tab) puts a
 screenplay or note into a Binder, or from one Binder into another. Choose **Move** or **Copy** at the top of the panel (it starts
 on Move); its title, its words and every button follow the choice, so it's always clear which one happens:
 - **Move**: the screenplay or note goes with its styling, pictures, picture sizes, the fonts its styling uses, and its backups.

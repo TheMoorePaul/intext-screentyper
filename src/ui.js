@@ -50,7 +50,7 @@ export function initUi(){
   addEventListener('scroll',()=>{if(Date.now()-kbAt>800)hideCtx()},true);
 }
 
-// Prompt / confirm / pick-one dialog. Resolves to: the typed text (input), true (confirm), the chosen value (choices), or null (cancelled).
+// Prompt / confirm / pick-one dialog. Resolves to: the typed text (input), true (confirm), the chosen value (choices), or null (canceled).
 // Every question uses the one #ask dialog, so they take turns: a second ask() while one is open waits for it to be answered
 // (otherwise it would rewrite the first one's text and buttons, and the first would never get its answer).
 let asking=Promise.resolve();

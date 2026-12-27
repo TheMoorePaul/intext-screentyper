@@ -8,6 +8,25 @@ Versions before 0.15.0 were assigned afterwards, by retracing the project's revi
 delivered. Dates are local (Pacific time). Separate from the app version, three file formats carry their own version numbers:
 the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, format 1) and the Bible (`.bible/bible.json`, format 1).
 
+## [Unreleased]
+
+### Fixed
+- Binder Settings no longer shows a Season Number box for every Binder: it's only for a season in a Series Bible.
+- A season whose folder is already called "Season 1" reads "Season 1" in the Bible's breadcrumb, Binder list and season switcher, not "Season 1 · Season 1".
+- Bible Settings says where the Bible is the way Binder Settings does ("In this browser/Night Owl"), not with an internal path.
+- With a keyboard, Tab goes round the start page's own buttons and round the open Infodrawer, never to the screenplay hidden behind them (where Tab changes the element type, so focus used to get stuck there).
+- Easier to read: the ⋯ buttons in the Binder tab, Empty Trash when there's nothing to empty, the Infodrawer's other tabs, and the quote's source and version on the start page.
+- Bigger targets for a click or tap: the ⋯ buttons, the Bible's breadcrumb and season switcher, its label in the Bible view, Binder Settings' number boxes, and character names in the Characters tab.
+- On a touch screen, a dialog opens without putting the caret in a text box (which brought up the keyboard) unless typing is what it's for: a one-line answer, a new screenplay, a new Bible.
+- The right-click menu shows no keyboard shortcuts on a phone. Help says "or long-press" wherever it says right-click.
+- The font source list in Fonts, and the Infodrawer's button, have names screen readers can say.
+
+### Changed
+- The gray color is spelled "Gray", as elsewhere in InText's US English (files still say grey, and a hand-typed `[[color: gray]]` is the same color).
+- Settings › Theme: the accent color's first choice is "Default", shown in InText's own green, in place of "Off" and a crossed-out box (the accent never goes away).
+- Wording: Title Case in Binder Settings and Bible Settings, sentence case in menus and dialog buttons (Move or copy to Binder…, Remove from list…, Try again), US spelling (check, licenses), and Bible Settings lined up as Binder Settings is.
+- Tags in notes and small badges have square corners, like the rest of InText.
+
 ## [0.48.0] - 2026-12-26
 > **The Roddenberry Update:** Bibles, a home for every season of a show or every film of a franchise, sharing notes, character cards, pictures, spelling words and export settings.
 

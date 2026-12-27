@@ -3,16 +3,18 @@
 // draws each as a family: --cc-<color> a card's background, --cd-<color> its ink (a deep tone in the light theme, a light one in
 // the dark), so a color means the same thing everywhere in the app.
 export const COLORS=['red','yellow','blue','green','orange','purple','grey','brown'];
-export const COLOR_NAMES={red:'Red',yellow:'Yellow',blue:'Blue',green:'Green',orange:'Orange',purple:'Purple',grey:'Grey',brown:'Brown'};
+export const COLOR_NAMES={red:'Red',yellow:'Yellow',blue:'Blue',green:'Green',orange:'Orange',purple:'Purple',grey:'Gray',brown:'Brown'};
 
 /* --- Scene colors ---
    A scene's color is kept in the screenplay itself, as a Fountain note on its heading: "INT. DINER - NIGHT [[color: blue]]".
    So it survives rewrites, reordering and copying, and goes wherever the file goes. Other Fountain apps show it as a note; the
    PDF and Final Draft exports drop notes, so it's never printed. The parser takes it off the heading (parser.js: the heading
    text, scene numbers and Scene Cards never see it) and keeps the color; the editor hides it and draws the scene's stripe. */
+// The name a color is stored by: "grey" (as files have always said it), with "gray", the US spelling InText shows, read as the same
+export const colorKey=c=>{c=String(c||'').toLowerCase();return c==='gray'?'grey':c};
 export const SCENE_COLOR=/[ \t]*\[\[\s*color\s*:\s*([a-z]+)\s*\]\]/i;
 // The color noted on a heading line, or null (a note with an unknown color counts as none)
-export function sceneColorIn(line){const m=String(line).match(SCENE_COLOR),c=m&&m[1].toLowerCase();return COLORS.includes(c)?c:null}
+export function sceneColorIn(line){const m=String(line).match(SCENE_COLOR),c=m&&colorKey(m[1]);return COLORS.includes(c)?c:null}
 // The heading line with its color set (or taken off, for null): any color note goes, and the new one goes at the end
 export function withSceneColor(line,color){
   const bare=String(line).replace(new RegExp(SCENE_COLOR.source,'gi'),'').replace(/[ \t]+$/,'');

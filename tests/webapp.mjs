@@ -90,6 +90,8 @@ async function click(sel,tries=12){
 const seen=async(expr,ms=8000)=>{for(let i=0;i<ms/100;i++){if(await js(`Promise.race([(async()=>(${expr}))(),new Promise(r=>setTimeout(()=>r(false),2000))])`).catch(()=>false))return true;await sleep(100)}return false};
 // The Infodrawer open on one of its tabs (f: Binder, c: Characters, s: Scenes), as a person would get there: ≡ only if it's
 // closed (pressing it while open closes it), then the tab.
+// Tab (or Shift+Tab) as the keyboard sends it: Chrome moves the focus by itself
+const tab=async back=>{for(const type of ['rawKeyDown','keyUp'])await send('Input.dispatchKeyEvent',{type,key:'Tab',code:'Tab',windowsVirtualKeyCode:9,modifiers:back?8:0});await sleep(60)};
 const infobar=async t=>{if(!(await js(`document.body.classList.contains('open')`))){await click('#bScenes');await sleep(300)}await click(t==='f'?'#tabF':'.tabs [data-t="'+t+'"]');await sleep(400)};
 const until=async(expr,ms=8000)=>{if(!(await seen(expr,ms)))throw new Error('waited '+ms/1000+'s and this never came true: '+expr);return true};
 async function answer(text){                                   // InText's own question box (ui.js ask)
@@ -212,7 +214,21 @@ try{
 
   await click('#bHome');await sleep(1200);
   ok(await js(`!document.getElementById('bHome').disabled&&!document.getElementById('splash').classList.contains('closed')`),'the wordmark goes back to the Shelf');
+  // With a keyboard: Tab goes round the start page's own buttons, never to the header or the screenplay hidden behind it
+  {
+    const where=[];for(let i=0;i<14;i++){await tab();where.push(await js(`document.getElementById('splash').contains(document.activeElement)`))}
+    const ids=new Set();for(let i=0;i<12;i++){await tab();ids.add(await js(`document.activeElement.id||document.activeElement.className`))}
+    ok(where.every(Boolean)&&ids.has('spOpen'),'Tab stays on the start page and goes round its buttons (Open Binder among them)');
+  }
   await click('#spRecent .rc');await sleep(1500);
+  // ...and round the Infodrawer while it's open, not to what its shade covers
+  {
+    await infobar('s');await js(`document.querySelector('#panel .tabs button.on').focus()`);
+    const inside=[];for(let i=0;i<20;i++){await tab();inside.push(await js(`document.getElementById('panel').contains(document.activeElement)`))}
+    await tab(true);const back=await js(`document.getElementById('panel').contains(document.activeElement)`);
+    ok(inside.every(Boolean)&&back,'Tab and Shift+Tab go round the open Infodrawer');
+    await js(`document.body.classList.remove('open')`);await sleep(300);
+  }
   // Removing goes to InText's Trash, after asking; Restore from Trash puts it back
   await infobar('f');
   // + Screenplay asks for the title page first: Cancel makes nothing; the file is named from Title and Subtitle, cleaned
@@ -486,6 +502,18 @@ try{
   ok(await js(`[...document.querySelectorAll('#ctx button')].map(b=>b.textContent).join('|')==='Create Character Cards…|Create Scene Cards…|Make a Bible…'`),'a Binder\'s ⋯ in the Infodrawer offers Create Character Cards…, Create Scene Cards… and (not in a Bible) Make a Bible… and Create Scene Cards…');
   // The backup schedule, in Binder Settings (the gear): by age or by number, kept in the Binder's .binder/binder.json
   await js(`document.body.click()`);await sleep(200);await click('#bbSet');await until(`!document.getElementById('bsetd').hidden`);await sleep(300);
+  ok(await js(`getComputedStyle(document.getElementById('bsBible')).display==='none'&&!document.getElementById('bsKinds').hidden`),'Binder Settings for a Binder that isn’t in a Bible shows no season number (hidden means hidden)');
+  // on a touch screen, a settings panel opens without the caret in a text field (that would bring up the keyboard)
+  {
+    const typedFirst=await js(`document.activeElement.tagName`);
+    await js(`document.getElementById('bsetX').click()`);await sleep(400);
+    await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});   // (a touch screen: hover none, pointer coarse)
+    const coarse=await js(`matchMedia('(hover: none) and (pointer: coarse)').matches`);
+    await js(`document.getElementById('bbSet').click()`);await until(`!document.getElementById('bsetd').hidden`);await sleep(400);
+    const touchFirst=await js(`document.activeElement.tagName+' '+(document.getElementById('bsetd').contains(document.activeElement))`);
+    await send('Emulation.setTouchEmulationEnabled',{enabled:false});
+    ok(coarse&&typedFirst==='INPUT'&&touchFirst==='BUTTON true','with a mouse Binder Settings starts in its first box; on a touch screen on a button instead ('+typedFirst+' / '+touchFirst+')');
+  }
   const bk0=await js(`document.getElementById('bsAge').checked&&document.getElementById('bsDays').value==='30'&&document.getElementById('bsKeep').value==='50'`);
   await js(`(()=>{const k=document.getElementById('bsKeep');k.value='25';k.dispatchEvent(new Event('input'))})()`);
   const bk1=await js(`document.getElementById('bsCount').checked`);
@@ -533,7 +561,7 @@ try{
   const rmaya=`(()=>{const e=document.querySelector('#boardGrid [data-card="Characters/Maya.md"]'),r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+20,clientY:r.top+20}))})()`;
   await js(rmaya);await sleep(250);
   const cmenu=await js(`[...document.querySelectorAll('#ctx .ch, #ctx button')].map(b=>b.textContent).join('|')`);
-  ok(cmenu==='Card color|Red|Yellow|Blue|Green|Orange|Purple|Grey|Brown|No color'&&await js(`document.querySelectorAll('#ctx .csw').length===8&&[...document.querySelectorAll('#ctx button')].pop().disabled`),'right-clicking a card offers Card color: the eight colors with swatches, and No color (off while it has none): '+cmenu);
+  ok(cmenu==='Card color|Red|Yellow|Blue|Green|Orange|Purple|Gray|Brown|No color'&&await js(`document.querySelectorAll('#ctx .csw').length===8&&[...document.querySelectorAll('#ctx button')].pop().disabled`),'right-clicking a card offers Card color: the eight colors with swatches, and No color (off while it has none): '+cmenu);
   ok(await js(`document.querySelector('#boardGrid [data-card="Characters/Maya.md"]').classList.contains('picking')`),'the card the menu is for is ringed while it\'s open');
   await js(`[...document.querySelectorAll('#ctx button')].find(b=>b.textContent==='Blue').click()`);await sleep(500);
   ok(await js(`!document.querySelector('#boardGrid .picking')`),'…and the ring goes when the menu closes');
@@ -545,7 +573,7 @@ try{
   ok(await js(`/✓/.test([...document.querySelectorAll('#ctx button')].find(b=>b.textContent.startsWith('Blue')).textContent)`),'the menu marks the card\'s color');
   await js(`[...document.querySelectorAll('#ctx button')].find(b=>b.textContent==='No color').click()`);await sleep(500);
   ok(await js(`!document.querySelector('#boardGrid [data-card="Characters/Maya.md"]').dataset.color`),'No color takes it off');
-  // a card whose note is gone: choosing it offers Remove from List, which takes its line out of the list
+  // a card whose note is gone: choosing it offers Remove from list, which takes its line out of the list
   await click('#boardEdit');await sleep(400);await js(`document.querySelector('.cm-content').focus()`);
   for(const type of ['keyDown','keyUp'])await send('Input.dispatchKeyEvent',{type,key:'End',code:'End',windowsVirtualKeyCode:35,modifiers:2});   // Ctrl+End
   await send('Input.insertText',{text:'\n- [Ghost](<../../Characters/Ghost.md>)'});await sleep(300);
@@ -553,7 +581,7 @@ try{
   ok(await js(`(()=>{const g=document.querySelector('#boardGrid button.fc.gone[data-gone]');return !!g&&/take it off this list/.test(g.textContent)})()`),'a missing card says so, and that choosing it takes it off the list');
   await js(`document.querySelector('#boardGrid button.fc.gone').click()`);await until(`!document.getElementById('ask').hidden`);
   const gq=await js(`document.getElementById('ask').innerText`);await js(`document.getElementById('askOk').click()`);await sleep(900);
-  ok(/Ghost/.test(gq)&&/Remove from List/.test(gq)&&await js(`!document.querySelector('#boardGrid .fc.gone')`),'Remove from List takes the missing card\'s line out (the other cards stay)');
+  ok(/Ghost/.test(gq)&&/Remove from list/.test(gq)&&await js(`!document.querySelector('#boardGrid .fc.gone')`),'Remove from list takes the missing card\'s line out (the other cards stay)');
   await sleep(300);
   await click('#boardGrid [data-card="Characters/Maya.md"]');
   ok(await seen(`document.getElementById('board').hidden&&/Maya/.test(document.querySelector('.cm-content').innerText)&&!document.getElementById('cardMore').hidden`,6000),'clicking a card opens it, with More questions');

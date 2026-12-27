@@ -63,7 +63,7 @@ The same app as on the desktop, in the phone's screen: the Writing Desk, the Inf
 sync app (Syncthing, FolderSync, a cloud drive's app) can see them too. New screenplays without a Binder go in
 Documents/InText. On the first launch Android shows the "All files access" switch for InText: turn it on. Without it, Android shows
 InText only the files InText made itself, so a folder another app keeps in sync (a vault, say) looks empty. If you skipped it,
-the folder browser shows a Turn On All Files Access button that opens the switch again, and a Binder that opens looking empty
+the folder browser shows a Turn on All files access button that opens the switch again, and a Binder that opens looking empty
 offers the same; come back to InText and the folder fills in. Open Binder and Create Binder use InText's own folder browser: tap through
 the folders, Binders are marked, New folder makes one, and **Use this folder** (or **Open this Binder**) picks it. Your existing
 Binders found in shared storage show up On Your Shelf.

@@ -6,7 +6,7 @@ import {readPack} from './pack.js';
 const bad=()=>new Error('Unsupported file. Try Fountain, Final Draft (.fdx), Fade In, Highland, Celtx or plain text.');
 // DOMParser doesn't throw on bad XML; it returns a <parsererror> document, so check for that.
 const dom=(s,t)=>{const d=new DOMParser().parseFromString(s,t);if(d.getElementsByTagName('parsererror').length)throw bad();return d};
-// Normalise Windows/old-Mac line endings once, at the single exit point.
+// Normalize Windows/old-Mac line endings once, at the single exit point.
 const out=t=>({text:t.replace(/\r\n?/g,'\n')});
 
 // Reads a File and returns {text} in Fountain.
@@ -17,7 +17,7 @@ export async function importFile(file){
   if(head.startsWith('%PDF'))throw new Error('PDFs can’t be opened. Export Fountain or FDX from the original app.');
   // 'PK' is the zip signature. Highland, Fade In and Celtx are all zips containing the actual script.
   if(head.startsWith('PK')){
-    // A Yeet Binder (.yeetbin, or .intextpack from before 0.33) carries more than text, so it is recognised first and handed back whole
+    // A Yeet Binder (.yeetbin, or .intextpack, its older name) carries more than text, so it is recognized first and handed back whole
     const pk=readPack(buf);
     if(pk){const r=out(pk.text);r.pack=pk;return r}
     const z=unzipSync(buf),names=Object.keys(z).filter(n=>!/(^|\/)(__MACOSX|\.)/.test(n)),pick=re=>names.find(n=>re.test(n));
