@@ -2197,6 +2197,22 @@ console.log('\nBibles: Yeet Bible, Trash, health check, backups');
   ok((M.match(/await combineIntoBible\(/g)||[]).length===2,'Make a Bible and Move or Copy to Bible both offer to move cards and words up');
 }
 
+// --- the audit's fixes, Dec 26 ---
+console.log('\nBibles: audit fixes');
+{
+  const M=fs.readFileSync(path.join(root,'src/main.js'),'utf8'),C=fs.readFileSync(path.join(root,'src/style.css'),'utf8'),te=new TextEncoder();
+  const files={};for(let i=0;i<pack.BIBLE_FILES+1;i++)files['f'+i+'.md']=te.encode('x');files['.bible/bible.json']=te.encode('{}');
+  let msg='';try{pack.readBiblePack(pack.buildBiblePack({name:'x',binders:[],files}))}catch(e){msg=e.message}
+  ok(/unpacks to more than InText opens/.test(msg)&&pack.BIBLE_UNPACKED===400*1024*1024&&pack.zipContents(pack.buildBiblePack({name:'x',binders:[],files:{'a.md':te.encode('hello')}})).bytes>5,'a Yeet Bible that unpacks past 400 MB or 20,000 files is refused before it\'s unpacked ('+msg+')');
+  ok(/async function openCardPanel\(rel,side\)\{\s*if\(!binder\|\|loose\)return;\s*drawerAside\(\);/.test(M)&&/function drawerAside\(\)\{var sh=\$\('sh'\)/.test(M),'a card opens with the Infodrawer stepping aside when its shade would cover the card');
+  ok(/\.kinds\[hidden\]\{display:none\}/.test(C),'Binder Settings in a Series or Franchise Bible hides the Binder\'s own label choices');
+  ok(/filePath\.indexOf\(b\+'\/'\)===0\|\|filePath\.indexOf\(b\+'\\\\'\)===0/.test(M),'Delete Bible notices an open Bible note on Windows too');
+  ok(/c\.hash!==hs/.test(M)&&/leftLabel==='series'\?'This season':'Here'/.test(M)&&/if\(mkb\)mkb\.labelSet=true/.test(M),'Whole Show rereads a changed screenplay; copies on leaving use the left Bible\'s label; Make a Bible\'s label follows the ticks');
+  ok(/if\(!bible\)addRecent\(path\);else dropRecent\(path\);/.test(M)&&/async function pruneBibles/.test(M)&&/pruneBibles\(\)\.then/.test(M),'Bible notes stay off the Shelf, and Bibles gone from disk are forgotten by it');
+  ok(!/'Take Out of Bible'/.test(M)&&/'Take out of Bible'/.test(M),'menus say “Take out of Bible” (sentence case)');
+  ok(/@media \(min-width:760px\)\{body:has\(\.modal:not\(\[hidden\]\)\) #toast\{left:auto;right:16px;transform:none\}\}/.test(C)&&/#cardp \.cardph\{flex-wrap:wrap/.test(C),'messages clear a centered dialog\'s title; the card panel\'s title keeps its words');
+}
+
 // --- Series episodes on the title page (episode.js), Dec 26 ---
 console.log('\nSeries episodes on the title page');
 {

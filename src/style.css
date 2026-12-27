@@ -647,6 +647,8 @@ html:not(.native) .sp-upd{display:none}
    on the page's body, above everything, so it showed through on top of Set Up. */
 body:has(.modal:not([hidden])) #toast{bottom:auto;top:calc(14px + env(safe-area-inset-top,0px));translate:0 -6px}
 body:has(.modal:not([hidden])) #toast.on{translate:0 0}
+/* on a wider screen a dialog is centered: the message goes to the top right corner, clear of the dialog's title */
+@media (min-width:760px){body:has(.modal:not([hidden])) #toast{left:auto;right:16px;transform:none}}
 body:has(.modal:not([hidden])) .cm-tooltip-autocomplete{display:none}
 body.open .cm-tooltip-autocomplete{display:none}   /* nor over the open Infodrawer, which covers the desk the same way */
 
@@ -1427,6 +1429,7 @@ button.fc:focus-visible{transform:translateY(-2px);box-shadow:0 6px 14px #0002}@
 #bsetd .kinds{margin:2px 0 6px}
 /* Bibles (bible.js): three choices (Series, Franchise, Mixed) or two (the numbering) in a row */
 .kinds.k3{grid-template-columns:repeat(3,1fr)}.kinds.k2{grid-template-columns:repeat(2,1fr)}
+.kinds[hidden]{display:none}                              /* (Binder Settings in a Series or Franchise Bible: the label comes from the Bible) */
 #bibled .kinds,#mkbd .kinds{margin:2px 0 6px}
 #bibled .dbtns.l{justify-content:flex-start;padding:4px 0 0}
 /* Bible Settings › Color Key: a swatch, the color's name, and a box for what it means */
@@ -1530,7 +1533,9 @@ button,.fr,.bh,.sb,.krow{transition:background-color var(--t-fast) var(--ease),b
 #cardp[hidden]{display:none}
 #cardp .cardph{flex:none;display:flex;align-items:center;gap:8px;padding:6px 6px 6px 12px;border-bottom:1px solid var(--line);cursor:move;
   touch-action:none;user-select:none;-webkit-user-select:none;font:13px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-#cardp .cardph b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+#cardp .cardph b{flex:1 0 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+/* the title keeps its words; when the buttons don't fit beside it (a Bible card's switch and "Shared by…"), they go to a second row */
+#cardp .cardph{flex-wrap:wrap;row-gap:4px}
 #cardp .cardph button{cursor:pointer;flex:none;font:12px system-ui,sans-serif;padding:4px 8px;border:1px solid var(--line);border-radius:var(--r);background:none;color:var(--fg)}
 @media (hover:hover){#cardp .cardph button:hover{border-color:var(--mute)}}
 #cardp .cardph .x{border:0;font-size:18px;line-height:1;padding:2px 8px;color:var(--mute)}

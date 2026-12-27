@@ -444,7 +444,7 @@ Bible's name for the Bible view.
   **Copy to Bible**. Joining a Bible, or making one, offers to move the Binder's character cards and spelling words up into the
   Bible, shared by all its Binders: cards for the same character merge, each under its own heading, and the Binder keeps a short
   card per character linking up.
-- **Taking a Binder out.** Right-click a Binder in the Bible view (or use the ⋯ beside it in the Binder tab) for **Take Out of
+- **Taking a Binder out.** Right-click a Binder in the Bible view (or use the ⋯ beside it in the Binder tab) for **Take out of
   Bible**: it moves back beside the Bible, a Binder on its own again. First it offers copies of what it uses from the Bible (its
   characters' Bible cards, the Bible's spelling words, the Bible pictures its screenplays show), so it works the same on its own.
 - **Sharing a whole Bible.** **Yeet Bible…** (Bible Settings, or right-click its stack on the Shelf) saves every Binder, note,

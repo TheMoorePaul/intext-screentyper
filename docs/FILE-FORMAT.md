@@ -155,7 +155,7 @@ Night Owl/                 the Bible
 - **Yeet Bible** (`.yeetbible`): a zip with `intext-bible.json` (`{"format": "intext-bible", "version": 1, "name", "binders"}`)
   and the Bible's files under `bible/` at their places, backups and Trash left out. Opening one makes a new folder; a path that
   would land outside it is refused.
-- **Take Out of Bible** moves a Binder back beside its Bible (as "Name 2" if the name is taken there). **Delete Bible** sends the
+- **Take out of Bible** moves a Binder back beside its Bible (as "Name 2" if the name is taken there). **Delete Bible** sends the
   Bible's folder to the Trash, with its Binders or after moving them back out, as the writer chooses.
 
 ## What stays on this computer only

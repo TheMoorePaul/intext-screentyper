@@ -304,7 +304,7 @@ export async function trashMovedBinder(path,copy){
 }
 // A rename that failed because the two places are on different drives (it has to be a copy there)
 export const acrossDrives=e=>/cross-device|EXDEV|os error 18\b|os error 17\b|not same device|different (disk|drive|device)/i.test(String((e&&e.message)||e));
-// Take Out of Bible: the Binder moves back beside its Bible (lib.rs leave_bible; the web app and the server rename it
+// Take out of Bible: the Binder moves back beside its Bible (lib.rs leave_bible; the web app and the server rename it
 // themselves). "Name 2" there if its name is taken. Answers the new path.
 export async function leaveBibleFolder(binder){
   if(isTauri()){const {invoke}=await import('@tauri-apps/api/core');return invoke('leave_bible',{binder})}

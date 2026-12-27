@@ -19,7 +19,7 @@ the InText Pack (`intext.json`, format 1) and the binder (`.binder/binder.json`,
 - Move to Bible and Copy to Bible (a Binder's menu on the Shelf or in the Binder tab). Joining a Bible, or making one, offers to move the Binder's character cards and spelling words up into the Bible (same-name cards merge; the Binder keeps a short card linking up), and leaving one offers copies of the Bible cards, words and pictures it uses.
 - Yeet Bible (Bible Settings, or right-click its stack): every Binder, note, card and picture in one .yeetbible file; opening one makes a new Bible from it.
 - Bible notes and cards are backed up in the Bible's own backups, on the longest schedule among its Binders, and the structure check looks at the Bible too (a card both here and in the Bible, two seasons with one number, Bible notes' broken links).
-- Take Out of Bible (right-click a Binder in the Bible view, or its ⋯ in the Binder tab) moves a Binder back beside its Bible. Delete Bible (Bible Settings, or right-click its stack on the Shelf) either moves its Binders back out first or sends them to the Trash with it, after a second question naming each one; nothing is deleted for good.
+- Take out of Bible (right-click a Binder in the Bible view, or its ⋯ in the Binder tab) moves a Binder back beside its Bible. Delete Bible (Bible Settings, or right-click its stack on the Shelf) either moves its Binders back out first or sends them to the Trash with it, after a second question naming each one; nothing is deleted for good.
 
 ## [0.47.2] - 2026-12-26
 

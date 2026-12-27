@@ -699,6 +699,8 @@ try{
     await js(`[...document.querySelectorAll('#ctx button')].find(b=>b.textContent==='Create and open Character Card').click()`);
     ok(await seen(`!document.getElementById('cardp').hidden&&document.getElementById('cardpT').title==='Waitress'`)&&!!(await fileIn('Characters','Waitress.md')),'and Create and open makes the card and shows it');
     await shut();
+    // (opening a card stepped the drawer aside where it covers the page: a writer tabbing to a name has it open)
+    await js(`document.body.classList.add('open')`);await sleep(400);
     await js(`(()=>{const n=document.querySelector('#list .ch .chh .rn[data-rn="MAYA"]');n.focus()})()`);
     await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
     ok(await js(`(()=>{const n=document.querySelector('#list .ch .chh .rn');return n.tabIndex===0&&n.getAttribute('role')==='button'})()`)&&await seen(`!document.getElementById('cardp').hidden&&document.getElementById('cardpT').title==='Maya'`),
@@ -1049,6 +1051,10 @@ try{
     await js(`document.getElementById('spSelGo').click()`);await until(`!document.getElementById('mkbd').hidden`);await sleep(500);
     ok(await js(`document.getElementById('mkbName').value==='Night Owl'&&document.querySelector('#mkbKinds .on').dataset.kind==='mixed'&&[...document.querySelectorAll('#mkbList input:checked')].length===2`),
       'Make a Bible suggests the screenplay\'s title, ticks the picked Binders, and is Mixed for a Series and a Feature');
+    await js(`(()=>{const i=document.querySelector('#mkbList input[data-mp="/web/Beta"]');i.checked=false;i.dispatchEvent(new Event('change',{bubbles:true}))})()`);await sleep(150);
+    const lab1=await js(`document.querySelector('#mkbKinds .on').dataset.kind`);
+    await js(`(()=>{const i=document.querySelector('#mkbList input[data-mp="/web/Beta"]');i.checked=true;i.dispatchEvent(new Event('change',{bubbles:true}))})()`);await sleep(150);
+    ok(lab1==='series'&&await js(`document.querySelector('#mkbKinds .on').dataset.kind`)==='mixed','the suggested label follows the ticked Binders (just the Series Binder: Series; with the Feature too: Mixed)');
     await js(`document.getElementById('mkbGo').click()`);
     ok(await seen(`document.getElementById('splash').classList.contains('closed')&&!!document.querySelector('.crumb')`,10000),'it opens the new Bible, with the breadcrumb at the top of the Binder tab');
     const tree=await js(`(async()=>{const r=await navigator.storage.getDirectory(),b=await r.getDirectoryHandle('Night Owl'),out=[];for await(const k of b.keys())out.push(k);let gone=true;try{await r.getDirectoryHandle('Alpha');gone=false}catch(e){}return [out.sort().join('|'),gone]})()`);
@@ -1061,7 +1067,7 @@ try{
     await js(`document.getElementById('biX').click()`);await sleep(500);
     await js(`document.querySelector('.tv [data-tv="this"]').click()`);await sleep(300);
     await js(`document.getElementById('bbSet').click()`);await until(`!document.getElementById('bsetd').hidden`);await sleep(300);
-    ok(await js(`!document.getElementById('bsBible').hidden&&document.getElementById('bsKinds').hidden`),'in a Series Bible, Binder Settings asks for the season number instead of what the Binder is for');
+    ok(await js(`!document.getElementById('bsBible').hidden&&document.getElementById('bsKinds').hidden&&getComputedStyle(document.getElementById('bsKinds')).display==='none'`),'in a Series Bible, Binder Settings asks for the season number instead of what the Binder is for');
     await js(`(()=>{const i=document.getElementById('bsSeason');i.value='2';i.dispatchEvent(new Event('change',{bubbles:true}))})()`);await sleep(800);
     await js(`document.getElementById('bsetX').click()`);await sleep(300);
     ok(await js(`/Night Owl\\s*›\\s*Season 2/.test(document.querySelector('.crumb').innerText)`),'the breadcrumb then says "Night Owl › Season 2"');
@@ -1087,7 +1093,8 @@ try{
     await js(`document.querySelector('.tabs [data-t="c"]').click()`);await sleep(300);
     await js(`[...document.querySelectorAll('#list .ch .chh .rn')].find(b=>b.dataset.rn==='MAYA').click()`);await sleep(500);
     await js(`[...document.querySelectorAll('#ctx button')].find(b=>b.textContent==='Create and open Character Card').click()`);
-    ok(await seen(`!document.getElementById('cardp').hidden&&!document.getElementById('cardpSw').hidden&&document.getElementById('cardpSw').textContent==='Promote to Bible…'`,6000),
+    ok(await seen(`!document.getElementById('cardp').hidden&&!document.getElementById('cardpSw').hidden&&document.getElementById('cardpSw').textContent==='Promote to Bible…'`,6000)
+      &&await js(`(()=>{const b=document.getElementById('cardpSw').getBoundingClientRect(),e=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);return e===document.getElementById('cardpSw')})()`),
       'in a Bible, a character\'s card offers Promote to Bible… when the Bible has no card for them');
     await js(`document.getElementById('cardpSw').click()`);await until(`!document.getElementById('ask').hidden`);
     await js(`document.getElementById('askOk').click()`);
@@ -1145,9 +1152,11 @@ try{
     await js(`document.getElementById('askI').value='Show Rules';document.getElementById('askOk').click()`);
     ok(await seen(`/Night Owl\\s*›\\s*Bible Notes/.test((document.querySelector('.crumb')||{}).innerText||'')&&[...document.querySelectorAll('#list .bnote')].some(r=>r.classList.contains('cur')&&/Show Rules/.test(r.innerText))`,6000),
       'a Bible note is made in Bible Notes and opened, under the breadcrumb "Night Owl › Bible Notes"');
+    await send('Input.insertText',{text:'Maya never leaves before dawn.'});await sleep(800);
+    ok(await js(`/Maya never leaves before dawn\./.test(document.querySelector('#ed .cm-content').innerText)`),'the new Bible note takes typing at once');
     // the Shelf: one stack for the Bible; it opens on the Bible view
     await js(`document.getElementById('bHome').click()`);await sleep(1200);
-    ok(await js(`!!document.querySelector('#spRecent .rc.bible[data-p="/web/Night Owl"]')&&!document.querySelector('#spRecent .rc[data-p="/web/Night Owl/Alpha"]')`),'the Shelf shows the Bible as one stack, not its Binders');
+    ok(await js(`!!document.querySelector('#spRecent .rc.bible[data-p="/web/Night Owl"]')&&!document.querySelector('#spRecent .rc[data-p="/web/Night Owl/Alpha"]')&&!document.querySelector('#spRecent .rc[data-p*="Bible Notes"]')`),'the Shelf shows the Bible as one stack, not its Binders, and not the Bible notes opened');
     await js(`document.querySelector('#spRecent .rc.bible').click()`);
     ok(await seen(`document.getElementById('splash').classList.contains('closed')&&(document.querySelector('.tv .on')||{}).textContent==='This Bible'`,8000),'opening the stack opens the Bible, on its Bible view');
     // The season switcher (▾ in the breadcrumb): another Binder in the Bible, in one click
@@ -1172,13 +1181,13 @@ try{
     await js(`document.querySelector('#list [data-bset]').click()`);await sleep(400);await js(`document.getElementById('biYeet').click()`);
     ok(await seen(`!!window.__dl&&window.__dl.name==='Night Owl.yeetbible'`,8000),'Yeet Bible saves the whole Bible as “Night Owl.yeetbible”');
     await js(`window.__dl.blob.arrayBuffer().then(b=>{window.__yb=b})`);await until(`!!window.__yb`);
-    // Take Out of Bible (right-click a Binder in the Bible view): it moves back beside the Bible
+    // Take out of Bible (right-click a Binder in the Bible view): it moves back beside the Bible
     await js(`(()=>{const r=[...document.querySelectorAll('#list .bbin')].find(x=>/Beta/.test(x.innerText)),b=r.getBoundingClientRect();r.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:b.left+20,clientY:b.top+5}))})()`);await sleep(250);
-    await js(`[...document.querySelectorAll('#ctx button')].find(b=>b.textContent==='Take Out of Bible').click()`);
+    await js(`[...document.querySelectorAll('#ctx button')].find(b=>b.textContent==='Take out of Bible').click()`);
     ok(await seen(`!document.getElementById('ask').hidden&&document.getElementById('askT').textContent==='Take copies from the Bible?'`,6000),'leaving the Bible offers copies of the shared things the Binder uses');
     await js(`[...document.querySelectorAll('#askL button')].find(b=>b.textContent==='Take copies').click()`);await sleep(2000);
     const out=await js(`(async()=>{const r=await navigator.storage.getDirectory();let a=false,b=true;try{await (await r.getDirectoryHandle('Beta')).getDirectoryHandle('.binder');a=true}catch(e){}try{await (await r.getDirectoryHandle('Night Owl')).getDirectoryHandle('Beta')}catch(e){b=false}return [a,b]})()`);
-    ok(out[0]&&!out[1]&&await js(`[...document.querySelectorAll('#list .bbin')].length===1`),'Take Out of Bible moves the Binder back beside the Bible, a Binder on its own again');
+    ok(out[0]&&!out[1]&&await js(`[...document.querySelectorAll('#list .bbin')].length===1`),'Take out of Bible moves the Binder back beside the Bible, a Binder on its own again');
     ok(await js(`navigator.storage.getDirectory().then(r=>r.getDirectoryHandle('Beta')).then(d=>d.getDirectoryHandle('.binder')).then(d=>d.getFileHandle('dictionary.json')).then(f=>f.getFile()).then(f=>f.text()).then(t=>/Zorbly/.test(t)).catch(()=>false)`),'with copies, it takes the Bible\'s spelling words along');
     // Delete Bible, keeping its Binders: they move out first; the Bible (with its notes) goes to InText's Trash
     await js(`document.querySelector('#list [data-bset]').click()`);await sleep(400);
