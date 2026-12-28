@@ -195,6 +195,47 @@ export async function trashMovedLoose(path,copy){
   const {invoke}=await import('@tauri-apps/api/core');
   await invoke('trash_moved_loose',{path,copy});
 }
+// ---- On Your Shelf: Rename, Duplicate, Move to Trash, Show in Finder (main.js, the start page's right-click menu) ----
+// For a Binder, a Bible, or a loose screenplay or note on the Shelf. In the app, lib.rs does each step and checks it (the
+// folders the Shelf's entries sit in aren't open to the page); in the browser and on a server, the same steps with the files
+// there. Never over anything already there, and the Trash only, never deleted.
+const SHELF_FILE=/\.(fountain|md|markdown|txt)$/i;
+const upOf=p=>{const i=Math.max(p.lastIndexOf('/'),p.lastIndexOf('\\'));return i>0?p.slice(0,i):p};
+const nameOf=p=>p.slice(Math.max(p.lastIndexOf('/'),p.lastIndexOf('\\'))+1);
+// The new path. name: the new name (a screenplay or note keeps its extension, added here if it's left off)
+export async function renameShelfItem(p,name){
+  if(isTauri()){const {invoke}=await import('@tauri-apps/api/core');return invoke('rename_shelf_item',{path:p,name})}
+  const m=p.match(SHELF_FILE),ext=m?m[0]:'',full=ext&&!name.toLowerCase().endsWith(ext.toLowerCase())?name+ext:name,to=join(upOf(p),full);
+  if(to!==p&&!caseOnly(p,to)&&await exists(to))throw takenError(to);
+  await renameFile(p,to);
+  return to;
+}
+// A copy beside it, "<name> copy" (or "copy 2"...), as the Binder tab's Duplicate names them. The new path.
+export async function duplicateShelfItem(p){
+  if(isTauri()){const {invoke}=await import('@tauri-apps/api/core');return invoke('duplicate_shelf_item',{path:p})}
+  const m=p.match(SHELF_FILE),ext=m?m[0]:'',stem=nameOf(p).slice(0,nameOf(p).length-ext.length);
+  let to=join(upOf(p),stem+' copy'+ext),k=1;
+  while(await exists(to))to=join(upOf(p),stem+' copy '+(++k)+ext);
+  if(ext)await copyFile(p,to);else await copyFolder(p,to);
+  return to;
+}
+// A Binder, or a loose screenplay or note, to the Trash (a Bible goes by trashBible). On a phone, a loose screenplay is in
+// InText's own Documents/InText folder, which the ordinary removePath takes; a whole Binder lib.rs refuses there, with a reason.
+export async function trashShelfItem(p){
+  if(!isTauri()||(isAndroid()&&SHELF_FILE.test(p)))return removePath(p);
+  const {invoke}=await import('@tauri-apps/api/core');
+  await invoke('trash_shelf_item',{path:p});
+}
+// Its folder in Finder, File Explorer or the file manager, with it selected: the desktop app only
+export const isDesktopApp=()=>isTauri()&&!isAndroid();
+export const canShowInFolder=isDesktopApp;
+export async function showInFolder(p){
+  const {invoke}=await import('@tauri-apps/api/core');
+  await invoke('show_in_folder',{path:p});
+}
+// What it's called in the menu, by the system's own name for its file browser
+export const showInFolderLabel=()=>typeof navigator!=='undefined'&&/Mac/.test(navigator.platform||navigator.userAgent||'')?'Show in Finder'
+  :typeof navigator!=='undefined'&&/Win/.test(navigator.platform||navigator.userAgent||'')?'Show in File Explorer':'Show in File Manager';
 // A Binder's Trash, for Binder Settings: what InText has removed from inside that Binder. {supported, count, items?}: on a Mac the
 // Finder's Trash can't be read item by item (supported false); in the browser or on a server it's InText's own Trash (items
 // listed, so they can be restored too). emptyBinderTrash deletes them for good: the one permanent deletion in InText, and only

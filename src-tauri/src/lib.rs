@@ -548,10 +548,8 @@ fn make_bible(app: tauri::AppHandle, first: String, name: String) -> Result<Stri
     if !b.join(".binder").is_dir() || !allowed {
         return Err(refused());
     }
-    let clean = name.trim();
-    if clean.is_empty() || clean.starts_with('.') || clean.chars().any(|c| matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control()) {
-        return Err("That name can't be a folder name.".into());
-    }
+    let clean = plain_name(&name).ok_or_else(|| "That name can't be a folder name.".to_string())?;
+    let clean = clean.as_str();
     let parent = b.parent().ok_or_else(refused)?;
     let dir = parent.join(clean);
     if dir.exists() {
@@ -563,6 +561,197 @@ fn make_bible(app: tauri::AppHandle, first: String, name: String) -> Result<Stri
         let _ = s.allow_directory(&dir, true);
     }
     Ok(dir.to_string_lossy().to_string())
+}
+
+// A name InText will give a folder or file: trimmed, not empty, not hidden (a leading dot), and none of the characters a folder name
+// can't hold on some system (/ \ : * ? " < > |) or control characters. None: refused.
+fn plain_name(name: &str) -> Option<String> {
+    let clean = name.trim();
+    let bad = clean.is_empty() || clean.starts_with('.') || clean.chars().any(|c| matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control());
+    (!bad).then(|| clean.to_string())
+}
+
+// ---- On Your Shelf: Rename, Duplicate, Move to Trash, Show in Finder (the start page's right-click menu, main.js) ----
+// What a Shelf entry is: a Binder (a folder holding .binder), a Bible (a folder holding .bible), or a loose screenplay or note (a
+// file with InText's extensions). Every command below takes only one of those, and only one InText has opened or found (in its
+// file scope, kept between sessions by the persisted-scope plugin), whatever the page asks. The Shelf's folder above isn't
+// open to the page, so these steps happen here.
+#[derive(PartialEq)]
+enum ShelfKind {
+    Binder,
+    Bible,
+    Script,
+}
+fn shelf_item(app: &tauri::AppHandle, path: &str) -> Result<(std::path::PathBuf, ShelfKind), String> {
+    use tauri_plugin_fs::FsExt;
+    let refused = || "InText only changes a Binder, Bible or screenplay that's on its Shelf.".to_string();
+    let p = std::fs::canonicalize(path).map_err(|_| refused())?;
+    if !app.try_fs_scope().is_some_and(|s| s.is_allowed(&p)) {
+        return Err(refused());
+    }
+    let kind = if p.is_dir() && p.join(".bible").is_dir() {
+        ShelfKind::Bible
+    } else if p.is_dir() && p.join(".binder").is_dir() {
+        ShelfKind::Binder
+    } else if p.is_file() && p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "fountain" | "md" | "markdown" | "txt")) {
+        ShelfKind::Script
+    } else {
+        return Err(refused());
+    };
+    Ok((p, kind))
+}
+// What the page may reach from now on: a folder with everything in it, or one file
+fn allow_new(app: &tauri::AppHandle, p: &std::path::Path) {
+    use tauri_plugin_fs::FsExt;
+    if let Some(s) = app.try_fs_scope() {
+        let _ = if p.is_dir() { s.allow_directory(p, true) } else { s.allow_file(p) };
+    }
+}
+
+// Rename: in the same folder, to a plain name (a screenplay or note keeps its extension), never over anything already there
+// (a change of capitals only, "draft" to "Draft", is allowed: on Mac and Windows disks that's the same name). Answers the new path.
+#[tauri::command]
+fn rename_shelf_item(app: tauri::AppHandle, path: String, name: String) -> Result<String, String> {
+    let (p, kind) = shelf_item(&app, &path)?;
+    let mut clean = plain_name(&name).ok_or_else(|| "That name can't be a folder or file name.".to_string())?;
+    if kind == ShelfKind::Script {
+        let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("fountain").to_string();
+        if !clean.to_lowercase().ends_with(&format!(".{}", ext.to_lowercase())) {
+            clean = format!("{clean}.{ext}");
+        }
+    }
+    let parent = p.parent().ok_or_else(|| "It can't be renamed there.".to_string())?;
+    let dest = parent.join(&clean);
+    if dest.exists() && std::fs::canonicalize(&dest).ok().as_ref() != Some(&p) {
+        return Err(format!("“{clean}” already exists there."));
+    }
+    std::fs::rename(&p, &dest).map_err(|e| format!("Couldn't rename it: {e}"))?;
+    allow_new(&app, &dest);
+    Ok(as_given(&path, &dest))
+}
+// The new path spelled the way the page gave the old one: canonicalize resolves links and, on Windows, adds \\?\ in front, and the
+// Shelf remembers everything by the path it was given, so the answer is that path's folder with the new name
+fn as_given(given: &str, dest: &std::path::Path) -> String {
+    let g = std::path::Path::new(given.trim_end_matches(['/', '\\']));
+    match dest.file_name() {
+        Some(n) => g.with_file_name(n).to_string_lossy().to_string(),
+        None => dest.to_string_lossy().to_string(),
+    }
+}
+
+// Duplicate: a copy beside it, "<name> copy" (or "copy 2"...), with everything in it (a Binder's .binder, a Bible's Binders),
+// never over anything already there: the copy's folder is made new, and a file copy is created new. Symlinks aren't followed.
+// Answers the new path.
+#[tauri::command]
+async fn duplicate_shelf_item(app: tauri::AppHandle, path: String) -> Result<String, String> {
+    let (p, kind) = shelf_item(&app, &path)?;
+    let parent = p.parent().ok_or_else(|| "It can't be copied there.".to_string())?.to_path_buf();
+    let (stem, ext) = if kind == ShelfKind::Script {
+        (p.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), p.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default())
+    } else {
+        (p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), String::new())
+    };
+    let mut dest = parent.join(format!("{stem} copy{ext}"));
+    let mut k = 1;
+    while dest.exists() {
+        k += 1;
+        dest = parent.join(format!("{stem} copy {k}{ext}"));
+    }
+    let (from, to) = (p.clone(), dest.clone());
+    tauri::async_runtime::spawn_blocking(move || copy_new(&from, &to))
+        .await
+        .map_err(|e| format!("Couldn't copy it: {e}"))?
+        .map_err(|e| format!("The copy stopped partway ({e}); what was copied is in “{}”.", dest.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()))?;
+    allow_new(&app, &dest);
+    Ok(as_given(&path, &dest))
+}
+fn copy_new(a: &std::path::Path, b: &std::path::Path) -> std::io::Result<()> {
+    if a.is_file() {
+        let mut out = std::fs::OpenOptions::new().write(true).create_new(true).open(b)?;
+        std::io::copy(&mut std::fs::File::open(a)?, &mut out)?;
+        return Ok(());
+    }
+    std::fs::create_dir(b)?;
+    for e in std::fs::read_dir(a)? {
+        let e = e?;
+        let ft = e.file_type()?;
+        if ft.is_symlink() {
+            continue;
+        }
+        copy_new(&e.path(), &b.join(e.file_name()))?;
+    }
+    Ok(())
+}
+
+// Move to Trash: a Binder (with everything in it) or a loose screenplay or note to the Trash / Recycle Bin, never deleted; the
+// page asks first. A Bible goes by Delete Bible (trash_bible), which asks what becomes of its Binders.
+#[cfg(desktop)]
+#[tauri::command]
+async fn trash_shelf_item(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    let (p, kind) = shelf_item(&app, &path)?;
+    if kind == ShelfKind::Bible {
+        return Err("A Bible goes to the Trash by Delete Bible. Nothing was deleted.".into());
+    }
+    to_system_trash(p).await
+}
+#[cfg(not(desktop))]
+#[tauri::command]
+async fn trash_shelf_item(_path: String) -> Result<(), String> {
+    Err("On a phone, delete a Binder in a file manager app. Nothing was deleted.".into())
+}
+
+// Show in Finder / File Explorer / the file manager: its folder opened with it selected. Desktop only (a phone has no file
+// browser to send it to); the menu doesn't offer it elsewhere.
+#[cfg(desktop)]
+#[tauri::command]
+fn show_in_folder(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    let (p, _) = shelf_item(&app, &path)?;
+    let failed = |e: std::io::Error| format!("Couldn't open its folder: {e}");
+    #[cfg(target_os = "macos")]
+    std::process::Command::new("open").arg("-R").arg(&p).spawn().map_err(failed)?;
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        // canonicalize gives \\?\C:\... (or \\?\UNC\server\...), which File Explorer doesn't take: back to the plain form
+        let raw = p.to_string_lossy().to_string();
+        let s = if let Some(r) = raw.strip_prefix(r"\\?\UNC\") {
+            format!(r"\\{r}")
+        } else if let Some(r) = raw.strip_prefix(r"\\?\") {
+            r.to_string()
+        } else {
+            raw.clone()
+        };
+        // (raw: File Explorer wants /select,"path" exactly, which Rust's own quoting would wrap again)
+        std::process::Command::new("explorer").raw_arg(format!("/select,\"{s}\"")).spawn().map_err(failed)?;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        // The freedesktop file manager interface selects it (Files, Dolphin, Nemo, Caja...); without one, its folder is opened
+        let mut uri = String::from("file://");
+        for b in p.to_string_lossy().bytes() {
+            if b.is_ascii_alphanumeric() || matches!(b, b'/' | b'-' | b'_' | b'.' | b'~') {
+                uri.push(b as char);
+            } else {
+                uri.push_str(&format!("%{b:02X}"));       // (a comma too: dbus-send would split the list there)
+            }
+        }
+        let shown = std::process::Command::new("dbus-send")
+            .args(["--session", "--print-reply", "--dest=org.freedesktop.FileManager1", "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1.ShowItems"])
+            .arg(format!("array:string:{uri}"))
+            .arg("string:")
+            .output()
+            .is_ok_and(|o| o.status.success());
+        if !shown {
+            let dir = p.parent().unwrap_or(&p);
+            std::process::Command::new("xdg-open").arg(dir).spawn().map_err(failed)?;
+        }
+    }
+    Ok(())
+}
+#[cfg(not(desktop))]
+#[tauri::command]
+fn show_in_folder(_path: String) -> Result<(), String> {
+    Err("A phone has no file browser to show it in.".into())
 }
 
 // After a Binder on another drive was copied into a Bible (a move across drives has to copy), the original goes to the Trash /
@@ -843,7 +1032,7 @@ pub fn run() {
             refresh_icon_after_update(_app);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![set_dock_icon, find_binders, make_bible, trash_moved_binder, leave_bible, trash_bible, email_file, move_to_trash, trash_moved_loose, binder_trash, empty_binder_trash, report_problem, open_guide, open_releases, install_version])
+        .invoke_handler(tauri::generate_handler![set_dock_icon, find_binders, make_bible, rename_shelf_item, duplicate_shelf_item, trash_shelf_item, show_in_folder, trash_moved_binder, leave_bible, trash_bible, email_file, move_to_trash, trash_moved_loose, binder_trash, empty_binder_trash, report_problem, open_guide, open_releases, install_version])
         .run(tauri::generate_context!())
         .expect("error while running InText");
 }
@@ -851,7 +1040,43 @@ pub fn run() {
 // same_files decides whether the original of a Binder moved across drives may go to the Trash, so it's checked on real folders
 #[cfg(all(test, desktop))]
 mod tests {
-    use super::same_files;
+    use super::{as_given, copy_new, plain_name, same_files};
+    // Rename and Make a Bible: only a plain name, trimmed
+    #[test]
+    fn plain_names_only() {
+        assert_eq!(plain_name("  Night Owl  ").as_deref(), Some("Night Owl"));
+        for bad in ["", "   ", ".hidden", "a/b", "a\\b", "C:", "what?", "a*", "\"q\"", "<x>", "a|b", "tab\there", ".."] {
+            assert_eq!(plain_name(bad), None, "{bad:?} is refused");
+        }
+    }
+    // A new name comes back in the page's own spelling of the path, not the canonical one
+    #[test]
+    fn new_paths_keep_the_given_spelling() {
+        let d = std::path::Path::new("/real/place/Night Owl copy");
+        assert_eq!(as_given("/w/Night Owl", d), "/w/Night Owl copy");
+        assert_eq!(as_given("/w/Night Owl/", d), "/w/Night Owl copy");
+        assert_eq!(as_given("/w/Draft.fountain", std::path::Path::new("/x/Final.fountain")), "/w/Final.fountain");
+    }
+    // Duplicate: everything copied, a symlink not followed, and never written over anything already there
+    #[test]
+    fn duplicates_never_write_over() {
+        let root = std::env::temp_dir().join(format!("intext-dup-{}", std::process::id()));
+        let a = root.join("Night Owl");
+        std::fs::create_dir_all(a.join(".binder/backups")).unwrap();
+        std::fs::write(a.join("Pilot.fountain"), "INT. DINER").unwrap();
+        std::fs::write(a.join(".binder/backups/Pilot 1.fountain"), "old").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink("/etc", a.join("elsewhere")).unwrap();
+        let b = root.join("Night Owl copy");
+        copy_new(&a, &b).unwrap();
+        assert!(same_files(&a, &b), "everything in it is copied");
+        assert!(!b.join("elsewhere").exists(), "a symlink isn't followed");
+        assert!(copy_new(&a, &b).is_err(), "a folder already there isn't copied into");
+        std::fs::write(root.join("Taken.fountain"), "mine").unwrap();
+        assert!(copy_new(&a.join("Pilot.fountain"), &root.join("Taken.fountain")).is_err());
+        assert_eq!(std::fs::read_to_string(root.join("Taken.fountain")).unwrap(), "mine", "a file already there is never written over");
+        let _ = std::fs::remove_dir_all(&root);
+    }
     #[test]
     fn copies_must_match_byte_for_byte() {
         let root = std::env::temp_dir().join(format!("intext-same-{}", std::process::id()));

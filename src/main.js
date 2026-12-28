@@ -13,7 +13,7 @@ import {runTime,sectionEighths,secLevel,moveScene} from './scenes.js';
 import {diffLines,wordDiff,hunks,stats as diffStats,backupTime} from './diff.js';
 import {isNight} from './sun.js';
 import {locSetting,saveLocSetting,currentLocation,describe as describeLoc,fromSystem,lookUp,MODES as LOC_MODES} from './location.js';
-import {isNative,fileSize,caseOnly,binderTrash,emptyBinderTrash,fileTime,isTauri,isWeb,pickFile,pickFolder,saveAs,writeText,readText,exists,ensureDir,renameFile,readTree as readTreeRaw,removePath,trashMovedLoose,trashName,copyFile,readBytes,writeBytes,appConfigPath,documentPath,pickSavePath,pathKind,listDir,appWindow,readJson,writeJson,join,baseName,isAndroid,ANDROID_STORAGE,setFolderBrowser,makeBibleFolder,copyFolder,trashMovedBinder,acrossDrives,leaveBibleFolder,trashBible} from './native.js';
+import {renameShelfItem,duplicateShelfItem,trashShelfItem,canShowInFolder,isDesktopApp,showInFolder,showInFolderLabel,isNative,fileSize,caseOnly,binderTrash,emptyBinderTrash,fileTime,isTauri,isWeb,pickFile,pickFolder,saveAs,writeText,readText,exists,ensureDir,renameFile,readTree as readTreeRaw,removePath,trashMovedLoose,trashName,copyFile,readBytes,writeBytes,appConfigPath,documentPath,pickSavePath,pathKind,listDir,appWindow,readJson,writeJson,join,baseName,isAndroid,ANDROID_STORAGE,setFolderBrowser,makeBibleFolder,copyFolder,trashMovedBinder,acrossDrives,leaveBibleFolder,trashBible} from './native.js';
 import {repairTop,textAbove,scriptLike,blockMeta,splitAuthors,splitAuthorList,joinAuthorList,authorsNeedMemory,authorsShown,canonKey,canonMeta} from './titlepage.js';
 import {esc} from './html.js';
 import {outlinesFor,outlineById,outlineText} from './outlines.js';
@@ -21,7 +21,7 @@ import {PROFILE_KEYS,EXT as PROF_EXT,initialsOf,cleanInitials,cleanName as clean
 import {splitMeta,joinMeta,draftDateLike,plain,liftSubtitle} from './meta.js';
 import {EP,EPT,episodeLines,episodeToSubtitle,subtitleToEpisode,retitle,hasEpisode} from './episode.js';
 import {ask,showCtx,hideCtx,initUi} from './ui.js';
-import {shelfHtml,wireShelf,isScriptPath,rememberKind,rememberBible,forgetBible,readBibles,isBiblePath} from './shelf.js';
+import {shelfHtml,wireShelf,isScriptPath,rememberKind,rememberBible,forgetBible,readBibles,isBiblePath,notHidden,hideFromShelf,unhideShelf,HIDDEN} from './shelf.js';
 import {BIBLE_LABELS,BIBLE_NOTES,nextEpisode,parentOf,readBible,saveBible,bibleIsCurrent,bibleOf,forgetBibleOf,bibleBinders,binderLabel,labelFromKinds,mixedKind,holdsEpisodes,bibleFolderName} from './bible.js';
 import {cueName,cardFact,setCardRole,isCharacterCard,missingQuestions,addQuestions,isCardList,listLinks,setCardColor,removeCardLine,cardList,cardSummary,characterListFile,sceneListFile,CARDS_DIR,CARD_FOLDERS,cardHref,listKind,legacyList,relinkList,resolveRel,leadCharacter,charactersOf,scenesOf,isProperName,titleCase,renameCardLink,characterFile,sceneFile,characterCard,sceneCard,screenplayTitle} from './cards.js';
 import {WEB_ROOT,hasDiskFolders,pickDiskFolder,keepStorage,trashList,restoreFromTrash,onServer} from './webfs.js';
@@ -1802,9 +1802,9 @@ async function loadStyles(){
 function recents(){return storeJson(RECENT,[])}
 // The whole shelf: recently opened first, then the binders the launch-time search found (shelf.js keeps the same order)
 var FOUND='fountain:found';
-function shelfAll(){var r=recents(),f=storeJson(FOUND,[]);return r.concat(f.filter(function(p){return r.indexOf(p)<0}))}
+function shelfAll(){var r=recents(),f=storeJson(FOUND,[]);return notHidden(r.concat(f.filter(function(p){return r.indexOf(p)<0})))}
 function shelfBinders(){return shelfAll().filter(function(p){return !SCRIPTX.test(p)})}
-function addRecent(p){store(RECENT,JSON.stringify([p].concat(recents().filter(function(x){return x!==p})).slice(0,6)))}
+function addRecent(p){unhideShelf(p);store(RECENT,JSON.stringify([p].concat(recents().filter(function(x){return x!==p})).slice(0,6)))}
 function dropRecent(p){var r=recents();if(r.indexOf(p)>-1)store(RECENT,JSON.stringify(r.filter(function(x){return x!==p})))}
 // Before the web app kept screenplays as files (0.36), a browser kept one screenplay in its own storage (fountain:doc), and
 // nothing has shown it since. The first time the web app opens with one there, it becomes a screenplay file, "Kept in this
@@ -2582,6 +2582,7 @@ function bibleHtml(){
 }
 // Opening a Bible (its stack on the Shelf): the Binder in it used most recently (or the first), with the Binder tab on the Bible
 async function openBible(p){
+  unhideShelf(p);                                           // taken off the Shelf, then opened: back on it
   if(!(await bibleIsCurrent(p))){toast('“'+baseName(p)+'” was made by a newer version of InText. Update InText to open it.',8000);return}
   var kids=await bibleBinders(p);
   if(!kids.length){toast('“'+baseName(p)+'” has no Binders in it.',5000);return}
@@ -2775,14 +2776,107 @@ $('spRecent').addEventListener('click',function(e){
   if(!spSelecting)spSelect(true,c.dataset.p);else spTogglePick(c.dataset.p);
 },true);
 $('spRecent').addEventListener('contextmenu',function(e){
-  var c=e.target.closest('.rc');if(!c)return;var p=c.dataset.p;
-  if(SCRIPTX.test(p))return;
+  var c=e.target.closest('.rc');if(!c)return;
   e.preventDefault();
-  if(isBiblePath(p)){showCtx(e.clientX,e.clientY,[{header:baseName(p)},{label:'Open',run:function(){openBible(p).catch(failed)}},{label:'Yeet Bible…',run:function(){yeetBible(p).catch(failed)}},{sep:1},{label:'Delete Bible…',run:function(){deleteBible(p).catch(failed)}}]);return}
-  var items=[{header:baseName(p)},{label:'Open',run:function(){openBinder(p).catch(failed)}}];
-  if(canJoinBible(p)){items.push({sep:1},{label:'Make a Bible…',run:function(){openMakeBible([p]).catch(failed)}});intoBibleItems(p).forEach(function(x){items.push(x)});items.push({label:'Select',run:function(){spSelect(true,p)}})}
-  showCtx(e.clientX,e.clientY,items);
+  var r=c.getBoundingClientRect();                         // (the menu key or Shift+F10 on a focused cover gives no position)
+  showCtx(e.clientX||r.left+12,e.clientY||r.top+12,shelfMenu(c.dataset.p));
 });
+/* --- The Shelf's right-click (or long-press) menu ---
+   Every cover: Open, Rename…, Duplicate, Show in Finder (File Explorer, the file manager: the desktop app), then what fits it (a
+   Binder: Make a Bible…, Move or Copy to Bible, Select; a Bible: Yeet Bible…; a loose screenplay: Move or copy to Binder…), then
+   Remove from Shelf (the list only) and Move to Trash… (asked first, never deleted; a Bible: Delete Bible…, which asks what
+   becomes of its Binders). native.js does the file steps (lib.rs, in the app, checks each). Whatever is open on the Writing
+   Desk behind the start page is saved first; renamed or trashed, it's let go, and opens afresh from its cover. */
+function shelfKind(p){return SCRIPTX.test(p)?'script':isBiblePath(p)?'bible':'binder'}
+// A folder chosen on this computer, in a browser: the browser gives InText that one folder, not the folder it sits in, so it
+// can't be renamed, copied beside itself or put in the Trash from here
+function shelfFixed(p){return isWeb()&&/^\/disk\/[^\/]+$/.test(p)}
+function shelfMenu(p){
+  var k=shelfKind(p),fixed=shelfFixed(p),items=[{header:baseName(p)},{label:'Open',run:function(){(k==='script'?openPath(p):k==='bible'?openBible(p):openBinder(p)).catch(failed)}}];
+  if(!fixed)items.push({label:'Rename…',run:function(){renameShelf(p).catch(failed)}},{label:'Duplicate',run:function(){duplicateShelf(p).catch(failed)}});
+  if(canShowInFolder())items.push({label:showInFolderLabel(),run:function(){showInFolder(p).catch(failed)}});
+  if(k==='bible')items.push({label:'Yeet Bible…',run:function(){yeetBible(p).catch(failed)}});
+  if(k==='script'&&/\.fountain$/i.test(p))items.push({label:'Move or copy to Binder…',run:function(){moveLooseFromShelf(p).catch(failed)}});
+  if(k==='binder'&&canJoinBible(p)){items.push({sep:1},{label:'Make a Bible…',run:function(){openMakeBible([p]).catch(failed)}});intoBibleItems(p).forEach(function(x){items.push(x)});items.push({label:'Select',run:function(){spSelect(true,p)}})}
+  items.push({sep:1},{label:'Remove from Shelf',run:function(){removeFromShelf(p)}});
+  if(k==='bible')items.push({label:'Delete Bible…',run:function(){deleteBible(p).catch(failed)}});
+  // (a whole Binder can't go to a phone's Trash: lib.rs refuses it there, so it isn't offered)
+  else if(!fixed&&!(k==='binder'&&isAndroid()))items.push({label:'Move to '+trashName+'…',run:function(){trashShelf(p).catch(failed)}});
+  return items;
+}
+// Whether it's what's open on the Writing Desk (behind the start page): the Binder, a Binder in the Bible, or the loose
+// screenplay (or a Bible note)
+function shelfOpenNow(p){
+  var inP=function(x){return !!x&&(x===p||x.indexOf(p+'/')===0||x.indexOf(p+'\\')===0)};
+  return loose?inP(filePath):inP(binder);
+}
+// Let go of what's open, once it's been renamed or moved to the Trash: nothing can save to its old place (autosave, backups and
+// the outside-change check all need an open file), and it opens afresh, from its cover, at its new place
+async function letGoOfDesk(){
+  await flush();await closeCardPanel().catch(function(){});
+  clearTimeout(saveT);clearTimeout(renameT);dirty=false;clearJournal();      // (saved just now: nothing for the unsaved journal to keep)
+  fileRel=filePath=null;binder=null;bible=null;bibleInfo=null;
+}
+// After a rename: what InText remembers by path follows it (carryPathKeys: the Shelf, what each Binder is, where you were, folded
+// scenes, names, the PDF's place, Bibles), and a loose screenplay's styling and backups in the central .binder take its new name
+async function shelfMoved(from,to,k){
+  carryPathKeys(from,to);forgetBibleOf();
+  navHist.forEach(function(h){if(h.b)h.b=swapPath(h.b,from,to);if(h.path)h.path=swapPath(h.path,from,to)});
+  if(k!=='script')return;
+  var cb=await centralHome();
+  try{var sf=looseStyle(cb,from);if(await exists(sf))await moveStyle(sf,looseStyle(cb,to))}catch(e){}
+  await moveBackups(join(cb,'backups'),[[baseName(from),baseName(to)]]).catch(function(){});
+  keepPerFile(dirPart(from),baseName(from),dirPart(to),baseName(to));
+}
+// A loose screenplay's styling file in the central .binder, named by its full path (styleKey's way)
+async function centralHome(){return centralBinder||join(await appConfigPath(),'.binder')}
+function looseStyle(cb,p){return join(join(cb,'styles'),p.replace(/[\\\/:]+/g,'__').replace(/^_+/,'')+'.json')}
+function swapPath(x,from,to){return x===from?to:(x.indexOf(from+'/')===0||x.indexOf(from+'\\')===0)?to+x.slice(from.length):x}
+function redrawShelf(){if(!$('splash').classList.contains('closed'))$('spRecent').innerHTML=shelfHtml(shelfAll())}
+async function renameShelf(p){
+  var k=shelfKind(p),ext=k==='script'?extOf(baseName(p)):'',base=baseName(p).slice(0,baseName(p).length-ext.length);
+  var name=cleanName(await ask({title:'Rename “'+base+'”',input:true,value:base,ok:'Rename'})||'');if(!name||name===base)return;
+  var open=shelfOpenNow(p);if(open)await letGoOfDesk();
+  var to=await renameShelfItem(p,name);
+  await shelfMoved(p,to,k);
+  redrawShelf();
+  toast('Renamed “'+base+'” to “'+baseName(to).slice(0,baseName(to).length-ext.length)+'”.',4000);
+}
+async function duplicateShelf(p){
+  var k=shelfKind(p);
+  if(shelfOpenNow(p))await flush();                         // the copy has what's on the Writing Desk
+  var to=await duplicateShelfItem(p);
+  // a loose screenplay's styling (sizes, remembered co-authors) is in the central .binder, by its path: the copy gets its own,
+  // as the Binder tab's Duplicate does (a Binder's or Bible's styling is inside it, so it's copied with it)
+  if(k==='script'){try{var cb=await centralHome(),sf=looseStyle(cb,p);if(await exists(sf))await writeJson(looseStyle(cb,to),await readJson(sf,{}))}catch(e){}}
+  if(k==='bible'){rememberBible(to,readBibles()[p]||'mixed');addRecent(to)}
+  else{if(k==='binder'){var kd=binderKinds[p];if(kd)rememberKind(to,kd)}addRecent(to)}
+  redrawShelf();
+  toast('Made “'+baseName(to)+'”.',4000);
+}
+// The list only: nothing on disk changes, and opening it again puts it back
+function removeFromShelf(p){
+  dropRecent(p);hideFromShelf(p);redrawShelf();
+  toast('Took “'+baseName(p)+'” off your Shelf. Nothing was deleted; opening it again puts it back.',5000);
+}
+async function trashShelf(p){
+  var k=shelfKind(p);if(k==='bible')return deleteBible(p);
+  var open=shelfOpenNow(p),name=baseName(p);
+  var ok=await ask({title:'Move “'+name+'” to the '+trashName+'?',message:(k==='binder'?'The Binder and everything in it (its screenplays, notes, backups and settings) go to the '+trashName+'.':'It goes to the '+trashName+'.')+' You can put it back from there.'+(open?' It’s open now, so it’s saved and closed first.':''),ok:'Move to '+trashName,danger:true});
+  if(!ok)return;
+  if(open)await letGoOfDesk();
+  await trashShelfItem(p);
+  dropRecent(p);forgetBibleOf();
+  var f=storeJson(FOUND,[]);if(f.indexOf(p)>-1)store(FOUND,JSON.stringify(f.filter(function(x){return x!==p})));
+  navHist=navHist.filter(function(h){return !(h.b&&swapPath(h.b,p,'\u0000')!==h.b)&&!(h.path&&swapPath(h.path,p,'\u0000')!==h.path)});navAt=Math.min(navAt,navHist.length-1);
+  redrawShelf();
+  toast('Moved “'+name+'” to the '+trashName+'.',5000);
+}
+// Move or copy to Binder… for a loose screenplay on the Shelf: it opens, and the panel the Writing Desk's menu has comes up
+async function moveLooseFromShelf(p){
+  await openPath(p);
+  if(loose&&filePath===p&&fileRel)await moveToBinderAsk(fileRel);
+}
 $('spSelX').onclick=function(){spSelect(false)};
 $('spSelGo').onclick=function(){var l=spPicked.slice();spSelect(false);openMakeBible(l).catch(failed)};
 // (the start page redraws its Shelf now and then: keep the marks)
@@ -3062,15 +3156,17 @@ async function moveBinderTo(from,to){
 // Everything InText keeps under a Binder's path (in this app's storage) moves to its new path: keys that name the path, and the
 // Shelf's lists and labels. Paths inside the Binder keep their place under it.
 function carryPathKeys(from,to){
-  var swap=function(p){return p===from?to:(p.indexOf(from+'/')===0||p.indexOf(from+'\\')===0)?to+p.slice(from.length):p};
+  // (also "<from>:<file>": the PDF's place is kept as fountain:pdfpath:<Binder>:<file>)
+  var swap=function(p){return p===from?to:(p.indexOf(from+'/')===0||p.indexOf(from+'\\')===0||p.indexOf(from+':')===0)?to+p.slice(from.length):p};
   try{
     var keys=[];for(var i=0;i<localStorage.length;i++)keys.push(localStorage.key(i));
     keys.forEach(function(k){
-      var m=k.match(/^(fountain:[^/\\]*?:)(.*)$/);if(!m)return;
+      // fountain:<what>:<path>, and the one without a colon before its path: fountain:aliases<screenplay's path> (AKEY)
+      var m=k.match(/^(fountain:aliases)(.+)$/)||k.match(/^(fountain:[^/\\]*?:)(.*)$/);if(!m)return;
       var np=swap(m[2]);if(np!==m[2]){localStorage.setItem(m[1]+np,localStorage.getItem(k));localStorage.removeItem(k)}
     });
-    [RECENT,FOUND].forEach(function(k){try{var a=JSON.parse(localStorage.getItem(k)||'[]');if(Array.isArray(a))localStorage.setItem(k,JSON.stringify(a.map(swap)))}catch(e){}});
-    try{var o=JSON.parse(localStorage.getItem('fountain:kinds')||'{}'),n={};Object.keys(o).forEach(function(p){n[swap(p)]=o[p]});localStorage.setItem('fountain:kinds',JSON.stringify(n))}catch(e){}
+    [RECENT,FOUND,HIDDEN].forEach(function(k){try{var a=JSON.parse(localStorage.getItem(k)||'[]');if(Array.isArray(a))localStorage.setItem(k,JSON.stringify(a.map(swap)))}catch(e){}});
+    ['fountain:kinds','fountain:bibles'].forEach(function(k){try{var o=JSON.parse(localStorage.getItem(k)||'{}'),n={};Object.keys(o).forEach(function(p){n[swap(p)]=o[p]});localStorage.setItem(k,JSON.stringify(n))}catch(e){}});
   }catch(e){}
   if(binderKinds[from]!==undefined){binderKinds[to]=binderKinds[from];delete binderKinds[from]}
 }
@@ -4125,7 +4221,9 @@ async function movePath(from,to,isDir,later){              // later: the caller 
   await flush();
   var moved=isDir?flatRels(tree).filter(function(r){return r.indexOf(from+'/')===0}):[from];
   moving=true;
-  try{await renameFile(absPath(from),absPath(to))}catch(e){moving=false;throw e}
+  // (a loose screenplay in the desktop app: a file you opened from anywhere, whose folder isn't open to the page, so lib.rs
+  // renames it, checked as the Shelf's Rename is; the ordinary rename has no way to make the new name)
+  try{if(loose&&!isDir&&isDesktopApp())await renameShelfItem(absPath(from),baseName(to));else await renameFile(absPath(from),absPath(to))}catch(e){moving=false;throw e}
   moved.forEach(function(r){keepPerFile(binder,r,binder,to+r.slice(from.length))});   // folded scenes, the PDF's place
   for(var i=0;i<moved.length;i++){
     var nw=to+moved[i].slice(from.length);
@@ -4204,7 +4302,9 @@ async function deleteItem(rel,isDir){
   if(!ok)return;
   var wasOpen=fileRel&&(fileRel===rel||fileRel.indexOf(rel+'/')===0);
   if(wasOpen){clearTimeout(saveT);clearTimeout(renameT);dirty=false;fileRel=filePath=null}    // so autosave can't bring it back
-  await removePath(absPath(rel));
+  // (a loose screenplay is a file you opened from anywhere, not inside a Binder or InText's folders, which is all the ordinary
+  // removePath takes in the app: it goes the Shelf's way, checked by lib.rs as a file you opened)
+  await (loose?trashShelfItem:removePath)(absPath(rel));
   // Its styling file stays in .binder: restored from the Trash, the script gets its fonts back. (Opening the binder later sets
   // styling of scripts that are gone aside in .binder/repaired, so nothing piles up.)
   tree=await scanTree();

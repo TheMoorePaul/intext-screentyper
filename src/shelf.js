@@ -10,8 +10,17 @@ const base=p=>String(p).split(/[\\/]/).pop();
 const join=(d,n)=>{const sep=d.includes('\\')&&!d.includes('/')?'\\':'/';return d.replace(/[\\/]+$/,'')+sep+n};
 
 const read=k=>{try{return JSON.parse(localStorage.getItem(k)||'[]')}catch(e){return []}};
-// Everything on the shelf: what was opened recently (newest first), then the other binders found on this computer (by name)
-export function shelf(){const r=read(RECENT);return r.concat(read(FOUND).filter(p=>!r.includes(p)))}
+// Everything on the shelf: what was opened recently (newest first), then the other binders found on this computer (by name),
+// less anything taken off it (Remove from Shelf)
+export function shelf(){const r=read(RECENT);return notHidden(r.concat(read(FOUND).filter(p=>!r.includes(p))))}
+// Remove from Shelf (main.js): taken off the list, nothing on disk changed. A Binder the launch-time search finds again stays off
+// until it's opened again; a Bible taken off takes its Binders with it.
+export const HIDDEN='fountain:shelfhidden';
+const under=(p,x)=>p===x||p.startsWith(x+'/')||p.startsWith(x+'\\');
+export function notHidden(list){const h=read(HIDDEN);return h.length?list.filter(p=>!h.some(x=>under(p,x))):list}
+export function hideFromShelf(p){const h=read(HIDDEN).filter(x=>!under(x,p));h.push(p);try{localStorage.setItem(HIDDEN,JSON.stringify(h.slice(-200)))}catch(e){}}
+// Opening it again puts it back, with the Bible it's in (and, for a Bible, its Binders)
+export function unhideShelf(p){const h=read(HIDDEN),k=h.filter(x=>!under(p,x)&&!under(x,p));if(k.length!==h.length)try{localStorage.setItem(HIDDEN,JSON.stringify(k))}catch(e){}}
 // What each Binder is for (Feature, Series, Short), remembered here so the Shelf can label its covers before the app has loaded
 // (main.js kindOf keeps it up to date). A Binder with no kind, or one not looked at yet, is labeled "Binder".
 const KINDS_KEY='fountain:kinds';

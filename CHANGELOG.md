@@ -8,6 +8,16 @@ Versions before 0.15.0 were assigned afterwards, by retracing the project's revi
 delivered. Dates are local (Pacific time). Separate from the app version, three file formats carry their own version numbers:
 the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, format 1) and the Bible (`.bible/bible.json`, format 1).
 
+## [Unreleased]
+
+### Added
+- Every cover on the Shelf has a right-click (or long-press) menu: Open, Rename…, Duplicate, Show in Finder / File Explorer (desktop app), Remove from Shelf and Move to Trash…, plus Move or copy to Binder… for a loose screenplay. Loose screenplays had no menu before. A Bible offers Delete Bible… in place of Move to Trash.
+- Remove from Shelf takes a cover off the list without touching the files; opening it again puts it back.
+
+### Fixed
+- In the desktop app, Delete… and renaming a loose screenplay (one outside any Binder) from the Binder tab could be refused; they now go through the same checked steps as the Shelf's menu.
+- When a Binder or Bible is renamed or moved, its character names, where its PDFs go and which of its Binders are Bibles now follow it (they were lost).
+
 ## [0.48.1] - 2026-12-27
 
 ### Fixed

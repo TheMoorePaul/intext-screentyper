@@ -144,7 +144,7 @@ Where things live (each file starts with a comment saying what it's for, and why
 - `src/sw-template.js`  the web app's service worker; `src/opfs-write.js` writing to the browser's storage from a worker
 - `src/style.css`  all the styles, with the corner radius and the motion timings at the top
 - `src-tauri/src/lib.rs`  the native side: moving files to the Trash (and, for Move to Binder, a loose screenplay you opened
-  yourself), emptying a Binder's Trash, finding Binders and Bibles, making a Bible and moving Binders in and out of one, Email PDF, installing an update, and opening InText's own pages
+  yourself), renaming, duplicating, trashing and showing what's on the Shelf, emptying a Binder's Trash, finding Binders and Bibles, making a Bible and moving Binders in and out of one, Email PDF, installing an update, and opening InText's own pages
   (the guide, a problem report, the release page)
 - `src-tauri/tauri.conf.json`  app name/id, window size, which dev server to load, bundle icons, the content security policy.
   It also sets `requireLiteralLeadingDot: false` for the fs plugin; without it, macOS and Linux refuse to touch `.binder`. Ask me
@@ -500,6 +500,23 @@ Binder, it offers:
   from the title and subtitle (see below)
 - **Open Screenplay**: any file, opened right where it is. Fountain, `.md` and `.txt` open as they are; other formats get converted
   into a new `.fountain` in `Documents/InText`. If the file lives inside a Binder that's on your Shelf, it opens in that Binder instead.
+
+Right-click (or long-press) any cover on the Shelf for its menu:
+- **Open**, **Rename…** and **Duplicate** (a copy beside it, called "Name copy", then "Name copy 2"; never over anything). A
+  renamed screenplay keeps its extension, and a name that's already taken is refused. What InText remembers about it (its place
+  on the Shelf, the screenplay you used last, its label, folded scenes, character names, where its PDF goes, a loose
+  screenplay's styling and backups) follows the new name.
+- **Show in Finder** (File Explorer on Windows, the file manager on Linux), in the desktop app.
+- What fits it: for a Binder, **Make a Bible…**, **Move to Bible**, **Copy to Bible** and **Select**; for a Bible, **Yeet
+  Bible…**; for a loose screenplay, **Move or copy to Binder…**.
+- **Remove from Shelf** takes it off the list only. Nothing on disk changes, and opening it again puts it back.
+- **Move to Trash…** asks first, then sends the Binder or screenplay to the Trash (InText's Trash in the browser and on a
+  server, where ⋯ › Restore from Trash… brings it back). It's never deleted. A Bible goes by **Delete Bible…** instead, which asks
+  what becomes of its Binders. On a phone, a whole Binder can't go to the Trash from InText; use a file manager app.
+
+If what you're renaming or trashing is open on the Writing Desk behind the start page, it's saved and closed first, so nothing
+saves to its old place; it opens again from its cover. In the web app, a folder chosen on your computer can only be opened or
+taken off the Shelf: the browser gives InText that one folder, not the folder it sits in.
 
 A screenplay or note that isn't in any Binder keeps its InText extras (backups, styling, pictures, fonts, dictionary) in a **central
 `.binder`** in the app's configuration folder. **Move or copy to Binder…** (main menu, or a file's ⋯ menu in the Binder tab) puts a

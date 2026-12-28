@@ -1254,6 +1254,42 @@ try{
       return [gone,/Sam runs the room/.test(await t(await b.getDirectoryHandle('Characters'),'Sam.md')),/\\]\\(<\\.\\.\\/\\.\\.\\/Characters\\/Sam\\.md>\\)/.test(await t(await (await b.getDirectoryHandle('Gamma')).getDirectoryHandle('Characters'),'Sam.md')),/Glorp/.test(await t(await b.getDirectoryHandle('.bible'),'dictionary.json'))]})()`);
     ok(g.every(Boolean),'Move them up: the Binder is in the Bible, its card is the Bible\'s (with a short card left behind), and its words are the Bible\'s ('+g.join(',')+')');
   }
+  // -- The Shelf's right-click menu in a browser (OPFS): Rename…, Duplicate, Remove from Shelf, Move to Trash…
+  {
+    await js(`(async()=>{const r=await navigator.storage.getDirectory(),d=await r.getDirectoryHandle('Delta',{create:true});const bd=await d.getDirectoryHandle('.binder',{create:true}),bw=await (await bd.getFileHandle('binder.json',{create:true})).createWritable();await bw.write(JSON.stringify({app:'InText',version:1,kind:'feature'}));await bw.close();
+      const w=await (await d.getFileHandle('Draft.fountain',{create:true})).createWritable();await w.write('Title: Delta\\n\\nINT. HALL - DAY\\n\\nQuiet.\\n');await w.close()})()`);
+    await load();
+    if(await js(`document.getElementById('splash').classList.contains('closed')`)){await js(`document.getElementById('bHome').click()`);await sleep(800)}
+    await until(`!!document.querySelector('#spRecent .rc[data-p="/web/Delta"]')`,8000).catch(()=>{});
+    const ctxAt=async sel=>{await js(`(()=>{const c=document.querySelector('${sel}'),r=c.getBoundingClientRect();c.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+20,clientY:r.top+20}))})()`);await sleep(250);return js(`[...document.querySelectorAll('#ctx button')].map(b=>b.textContent)`)};
+    const dir=n=>js(`(async()=>{const r=await navigator.storage.getDirectory();try{await r.getDirectoryHandle(${JSON.stringify(n)});return true}catch(e){return false}})()`);
+    const pick=t=>js(`[...document.querySelectorAll('#ctx button')].find(b=>b.textContent===${JSON.stringify(t)}).click()`);
+    const dm=await ctxAt('#spRecent .rc[data-p="/web/Delta"]');
+    ok(['Open','Rename…','Duplicate','Remove from Shelf','Move to InText Trash…'].every(x=>dm.includes(x))&&!dm.some(x=>/^Show in/.test(x)),'a Binder\'s menu on the Shelf: Open, Rename…, Duplicate, Remove from Shelf, Move to InText Trash… ('+dm.join('|')+')');
+    try{const shot=await send('Page.captureScreenshot',{format:'png'});fs.mkdirSync('/tmp/imgt',{recursive:true});fs.writeFileSync('/tmp/imgt/shelf-menu.png',Buffer.from(shot.data,'base64'))}catch(e){}
+    await pick('Rename…');await answer('Echo');await sleep(800);
+    ok(!(await dir('Delta'))&&await dir('Echo')&&await seen(`!!document.querySelector('#spRecent .rc[data-p="/web/Echo"]')&&!document.querySelector('#spRecent .rc[data-p="/web/Delta"]')`,4000),'Rename… renames the Binder and its cover');
+    await ctxAt('#spRecent .rc[data-p="/web/Echo"]');await pick('Duplicate');await sleep(1200);
+    ok(await dir('Echo copy')&&await seen(`!!document.querySelector('#spRecent .rc[data-p="/web/Echo copy"]')`,4000),'Duplicate makes "Echo copy" beside it, on the Shelf');
+    await ctxAt('#spRecent .rc[data-p="/web/Echo copy"]');await pick('Remove from Shelf');await sleep(400);
+    ok(await dir('Echo copy')&&!(await js(`!!document.querySelector('#spRecent .rc[data-p="/web/Echo copy"]')`)),'Remove from Shelf takes the cover away and leaves the Binder');
+    await load();if(await js(`document.getElementById('splash').classList.contains('closed')`)){await js(`document.getElementById('bHome').click()`);await sleep(800)}
+    ok(!(await js(`!!document.querySelector('#spRecent .rc[data-p="/web/Echo copy"]')`))&&await js(`!!document.querySelector('#spRecent .rc[data-p="/web/Echo"]')`),'…and it stays off after a reload, even though the launch finds it');
+    await ctxAt('#spRecent .rc[data-p="/web/Echo"]');await pick('Move to InText Trash…');
+    ok(await seen(`!document.getElementById('ask').hidden&&document.getElementById('askT').textContent==='Move “Echo” to the InText Trash?'`,4000),'Move to Trash… asks first');
+    await click('#askOk');await sleep(1500);
+    ok(!(await dir('Echo'))&&!(await js(`!!document.querySelector('#spRecent .rc[data-p="/web/Echo"]')`)),'…then the Binder goes to InText\'s Trash and off the Shelf');
+    // what's open behind the start page: saved, let go, renamed
+    await js(`(async()=>{const r=await navigator.storage.getDirectory(),d=await r.getDirectoryHandle('Foxtrot',{create:true});const bd=await d.getDirectoryHandle('.binder',{create:true}),bw=await (await bd.getFileHandle('binder.json',{create:true})).createWritable();await bw.write(JSON.stringify({app:'InText',version:1,kind:'feature'}));await bw.close();const w=await (await d.getFileHandle('F.fountain',{create:true})).createWritable();await w.write('INT. F\\n\\nOne.\\n');await w.close()})()`);
+    await load();if(await js(`document.getElementById('splash').classList.contains('closed')`)){await js(`document.getElementById('bHome').click()`);await sleep(800)}
+    await until(`!!document.querySelector('#spRecent .rc[data-p="/web/Foxtrot"]')`,8000);
+    await js(`document.querySelector('#spRecent .rc[data-p="/web/Foxtrot"]').click()`);await until(`document.getElementById('splash').classList.contains('closed')`);await sleep(1200);
+    await js(`document.getElementById('bHome').click()`);await sleep(600);
+    await ctxAt('#spRecent .rc[data-p="/web/Foxtrot"]');await pick('Rename…');await answer('Golf');await sleep(1200);
+    ok(await dir('Golf')&&!(await dir('Foxtrot'))&&!problems.length,'renaming the Binder that\'s open behind the start page lets it go cleanly');
+    await js(`document.querySelector('#spRecent .rc[data-p="/web/Golf"]').click()`);
+    ok(await seen(`document.getElementById('splash').classList.contains('closed')&&/One\\./.test(document.querySelector('.cm-content').textContent)`,8000),'…and it opens again at its new name');
+  }
   ok(await js(`window.__csp.length===0`),'still nothing blocked after using it (Binders, the Trash, the service worker)'+(await js(`window.__csp.join(', ')`).then(x=>x?': '+x:'')));
   // anything marked hidden really is hidden (a display rule in the stylesheet can override the hidden attribute; modals fade out instead)
   const shown=await js(`[...document.querySelectorAll('[hidden]')].filter(e=>!e.classList.contains('modal')&&!e.closest('.modal[hidden]')&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden').map(e=>e.id||e.className)`);

@@ -175,6 +175,14 @@ const nfs={
   emptyBinderTrash:async b=>{let n=0;trashed.forEach((t,i)=>{const f=path.join(trashDir,i+1+' '+path.basename(t));if(t&&t.startsWith(b+path.sep)&&fs.existsSync(f)){fs.rmSync(f,{recursive:true});n++}});return n},
   renameFile:async(a,b)=>{if(a!==b&&a.toLowerCase()!==b.toLowerCase()&&fs.existsSync(b))throw new Error('“'+path.basename(b)+'” already exists there');fs.renameSync(a,b)},   // like native.js: never over another file
   trashMovedLoose:async(p,c)=>{if(!looseTrashOk)throw new Error('refused');trashed.push(p);fs.unlinkSync(p)},
+  // the Shelf's menu, as lib.rs does it in the desktop app: in the same folder, never over anything (a change of capitals
+  // allowed), a copy named "<name> copy", the Trash only
+  renameShelfItem:async(p,name)=>{const ext=/\.(fountain|md|markdown|txt)$/i.exec(p),full=ext&&!name.toLowerCase().endsWith(ext[0].toLowerCase())?name+ext[0]:name,to=path.join(path.dirname(p),full);
+    if(to!==p&&to.toLowerCase()!==p.toLowerCase()&&fs.existsSync(to))throw new Error('“'+full+'” already exists there.');fs.renameSync(p,to);return to},
+  duplicateShelfItem:async p=>{const ext=(/\.(fountain|md|markdown|txt)$/i.exec(p)||[''])[0],stem=path.basename(p).slice(0,path.basename(p).length-ext.length);let to=path.join(path.dirname(p),stem+' copy'+ext),k=1;
+    while(fs.existsSync(to))to=path.join(path.dirname(p),stem+' copy '+(++k)+ext);fs.cpSync(p,to,{recursive:true,errorOnExist:true,force:false});return to},
+  trashShelfItem:async p=>{trashed.push(p);fs.mkdirSync(trashDir,{recursive:true});fs.renameSync(p,path.join(trashDir,trashed.length+' '+path.basename(p)))},
+  canShowInFolder:()=>false,isDesktopApp:()=>false,showInFolder:async()=>{},showInFolderLabel:()=>'Show in File Manager',
   removePath:async p=>{trashed.push(p);fs.mkdirSync(trashDir,{recursive:true});fs.renameSync(p,path.join(trashDir,trashed.length+' '+path.basename(p)))},trashName:'Trash',copyFile:async(a,b)=>fs.copyFileSync(a,b),
   readJson:async(p,fb)=>{try{return JSON.parse(fs.readFileSync(p,'utf8'))}catch(e){return fb}},writeJson:async(p,o)=>{fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,JSON.stringify(o,null,2))},
   readBytes:async p=>{readCount[p]=(readCount[p]||0)+1;return new Uint8Array(fs.readFileSync(p))},writeBytes:async(p,b)=>{fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,b)},
@@ -222,7 +230,7 @@ const ctx=vm.createContext(Object.assign({
   resetDoc:(v,t,m)=>{docText=t;edMode=m||'fountain'},EditorView:{scrollIntoView:()=>({})},setImageHost(){},refreshImages:{of:()=>({})},jpegInfo:pdf.jpegInfo,URL,Blob,TextDecoder,TextEncoder,
   Image:class{set src(v){setTimeout(()=>this.onload&&this.onload(),0)}get naturalWidth(){return 300}get naturalHeight(){return 200}},getFontMarks:()=>marks.map(m=>({...m})),setFontMarks:(v,m)=>{marks=(m||[]).map(x=>({...x}))},getSizeMarks:()=>sizeMarks.map(m=>({...m})),setSizeMarks:(v,m)=>{sizeMarks=(m||[]).map(x=>({...x}))},getColorMarks:()=>colorMarks.map(m=>({...m})),setColorMarks:(v,m)=>{colorMarks=(m||[]).filter(x=>x&&colorsStub.COLORS.includes(x.color)).map(x=>({...x}))},applyColor:(v,from,to,color)=>{colorMarks=colorMarks.filter(m=>m.to<=from||m.from>=to);if(color)colorMarks.push({from,to,color,text:docText.slice(from,to)})},applySize:(v,from,to,size)=>{sizeMarks=sizeMarks.filter(m=>m.to<=from||m.from>=to);if(size)sizeMarks.push({from,to,size,text:docText.slice(from,to)})},applyFont:(v,from,to,font)=>{marks.push({from,to,font,text:docText.slice(from,to)})},refreshSpell:{of:()=>({})},
   tokens:spell.tokens,isMisspelled:spell.isMisspelled,suggest:spell.suggest,setDict:spell.setDict,getDict:spell.getDict,addWord:spell.addWord,removeWord:spell.removeWord,inDict:spell.inDict,ignoreWord:spell.ignoreWord,ensureEngine:async()=>{},requestIdleCallback:undefined,
-  navigator:{platform:'Linux',userAgent:''},matchMedia:()=>({matches:false}),guessLocation:sun.guessLocation,shelfHtml:shelfM.shelfHtml,isScriptPath:shelfM.isScriptPath,rememberKind:shelfM.rememberKind,rememberBible:shelfM.rememberBible,forgetBible:shelfM.forgetBible,readBibles:shelfM.readBibles,isBiblePath:shelfM.isBiblePath,loadPdf:async()=>pdf,updateStats(){},pageCount:parser.pageCount,
+  navigator:{platform:'Linux',userAgent:''},matchMedia:()=>({matches:false}),guessLocation:sun.guessLocation,shelfHtml:shelfM.shelfHtml,isScriptPath:shelfM.isScriptPath,rememberKind:shelfM.rememberKind,notHidden:shelfM.notHidden,hideFromShelf:shelfM.hideFromShelf,unhideShelf:shelfM.unhideShelf,HIDDEN:shelfM.HIDDEN,rememberBible:shelfM.rememberBible,forgetBible:shelfM.forgetBible,readBibles:shelfM.readBibles,isBiblePath:shelfM.isBiblePath,loadPdf:async()=>pdf,updateStats(){},pageCount:parser.pageCount,
 },nfs,fontStubs));
 Object.assign(ctx,{MAX_TEXT:limitsStub.MAX_TEXT,MAX_PICTURE:limitsStub.MAX_PICTURE,MAX_FONT:limitsStub.MAX_FONT,MAX_IMPORT:limitsStub.MAX_IMPORT,TREE_FILES:limitsStub.TREE_FILES,TREE_DIRS:limitsStub.TREE_DIRS,tooBig:limitsStub.tooBig});
 vm.runInContext('function sync(){items=__parse(view.state.doc.toString().split("\\n"));items.meta=lowerMeta()}',Object.assign(ctx,{__parse:parser.parse}));
@@ -699,7 +707,7 @@ section('Binders found on this computer, and the All binders view');
   const removed=await shelfM.scanShelf(async p=>!p.startsWith('/x/zeta'));
   ok(removed.includes('/x/zeta')&&!shelfM.shelf().includes('/x/zeta'),'a found binder that disappears is dropped at the next launch too');
   const bsrc=fs.readFileSync(path.join(root,'src/boot.js'),'utf8'),rs=fs.readFileSync(path.join(root,'src-tauri/src/lib.rs'),'utf8');
-  ok(/invoke\('find_binders'\)/.test(bsrc)&&/setFound/.test(bsrc)&&/fn find_binders/.test(rs)&&/generate_handler!\[set_dock_icon, find_binders(, make_bible, trash_moved_binder)?(, leave_bible, trash_bible)?(, email_file)?(, move_to_trash)?(, trash_moved_loose)?(, binder_trash, empty_binder_trash)?(, report_problem)?(, open_guide)?(, open_releases)?(, install_version)?\]/.test(rs),'launch runs the binder search in the background and puts what it finds on the shelf');
+  ok(/invoke\('find_binders'\)/.test(bsrc)&&/setFound/.test(bsrc)&&/fn find_binders/.test(rs)&&/generate_handler!\[set_dock_icon, find_binders(, make_bible(, rename_shelf_item, duplicate_shelf_item, trash_shelf_item, show_in_folder)?, trash_moved_binder)?(, leave_bible, trash_bible)?(, email_file)?(, move_to_trash)?(, trash_moved_loose)?(, binder_trash, empty_binder_trash)?(, report_problem)?(, open_guide)?(, open_releases)?(, install_version)?\]/.test(rs),'launch runs the binder search in the background and puts what it finds on the shelf');
   // the app's view of the shelf and the All binders view
   const other=fs.mkdtempSync(path.join(os.tmpdir(),'intext-other-'));fs.mkdirSync(path.join(other,'.binder'));fs.mkdirSync(path.join(other,'Act 1'));
   fs.writeFileSync(path.join(other,'Act 1','Pilot.fountain'),'INT. A - DAY\n');fs.writeFileSync(path.join(other,'Ideas.md'),'# x\n');
@@ -2462,6 +2470,79 @@ console.log('\nFile management');
   ok(E('Lost One.fountain')&&fs.readFileSync(path.join(tmp,'Lost One.fountain'),'utf8')==='INT. NEWEST\n'&&E('Folded (recovered).fountain')&&fs.readFileSync(path.join(tmp,'Folded.fountain'),'utf8').indexOf('INT. B')===0&&!E('.Lost One.fountain.saving'),
     'recovering one puts it back as the file when that\'s gone, or beside it as "(recovered)", never over anything');
   await call("scanTree().then(function(t){tree=t})");
+}
+
+console.log('\nThe Shelf\'s menu');
+{
+  // one storage for the sandbox's store(), carryPathKeys (localStorage) and shelf.js, as in the app
+  const mem=new Map(),LS={getItem:k=>mem.has(k)?mem.get(k):null,setItem:(k,v)=>mem.set(k,String(v)),removeItem:k=>mem.delete(k),key:i=>[...mem.keys()][i]??null,get length(){return mem.size}};
+  globalThis.localStorage=LS;Object.assign(ctx,{localStorage:LS,store:(k,v)=>v===undefined?LS.getItem(k):LS.setItem(k,v),isAndroid:()=>false});
+  const sh=fs.mkdtempSync(path.join(os.tmpdir(),'intext-shelf-')),B=path.join(sh,'Night Owl'),L=path.join(sh,'Loose One.fountain'),BB=path.join(sh,'Saga');
+  fs.mkdirSync(B);fs.writeFileSync(path.join(B,'Pilot.fountain'),'INT. A - DAY\n');fs.writeFileSync(L,'INT. L - DAY\n');fs.mkdirSync(path.join(BB,'.bible'),{recursive:true});
+  shelfM.rememberBible(BB,'series');
+  LS.setItem('fountain:recent',JSON.stringify([B,L,BB]));
+  const labels=p=>C('shelfMenu('+JSON.stringify(p)+')').map(x=>x.header?'#':x.sep?'-':x.label);
+  const lb=labels(B),ll=labels(L),lbb=labels(BB);
+  ok(lb.includes('Rename…')&&lb.includes('Duplicate')&&lb.includes('Remove from Shelf')&&lb.includes('Move to Trash…')&&!lb.includes('Delete Bible…'),'a Binder\'s menu: Rename…, Duplicate, Remove from Shelf, Move to Trash… ('+lb.join(' | ')+')');
+  ok(ll.includes('Move or copy to Binder…')&&ll.includes('Move to Trash…')&&!ll.includes('Make a Bible…'),'a loose screenplay\'s: Move or copy to Binder… and Move to Trash… (it used to have no menu)');
+  ok(lbb.includes('Delete Bible…')&&lbb.includes('Yeet Bible…')&&!lbb.includes('Move to Trash…'),'a Bible\'s: Delete Bible… (which asks what becomes of its Binders), never a plain Move to Trash');
+  ctx.isAndroid=()=>true;
+  ok(!labels(B).includes('Move to Trash…')&&labels(L).includes('Move to Trash…'),'on a phone a whole Binder isn\'t offered for the Trash (the app refuses it there); a loose file is');
+  ctx.isAndroid=()=>false;ctx.isWeb=()=>true;
+  const lw=labels('/disk/Chosen');
+  ok(!lw.includes('Rename…')&&!lw.includes('Duplicate')&&!lw.includes('Move to Trash…')&&lw.includes('Remove from Shelf'),'in a browser, a folder chosen on this computer can only be opened or taken off the Shelf');
+  ctx.isWeb=()=>false;
+  ok(!lb.some(x=>/^Show in/.test(x)),'Show in… is only in the desktop app');
+  // Rename a Binder: on disk, and what InText remembers by its path follows it
+  LS.setItem('fountain:last:'+B,'Pilot.fountain');LS.setItem('fountain:aliases'+path.join(B,'Pilot.fountain'),'{"BOB":"ROBERT"}');LS.setItem('fountain:pdfpath:'+B+':Pilot.fountain','/out/p.pdf');
+  LS.setItem('fountain:kinds',JSON.stringify({[B]:'series'}));shelfM.hideFromShelf(path.join(B,'Old'));
+  answers.length=0;asked.length=0;answers.push('Day Owl');
+  await call('renameShelf('+JSON.stringify(B)+')');const B2=path.join(sh,'Day Owl');
+  ok(!fs.existsSync(B)&&fs.existsSync(path.join(B2,'Pilot.fountain'))&&asked[0]==='Rename “Night Owl”','Rename… asks for the new name and renames the Binder on disk');
+  ok(JSON.parse(LS.getItem('fountain:recent'))[0]===B2&&LS.getItem('fountain:last:'+B2)==='Pilot.fountain'&&JSON.parse(LS.getItem('fountain:kinds'))[B2]==='series','its place on the Shelf, the screenplay used last and what kind of Binder it is follow it');
+  ok(LS.getItem('fountain:aliases'+path.join(B2,'Pilot.fountain'))==='{"BOB":"ROBERT"}'&&LS.getItem('fountain:pdfpath:'+B2+':Pilot.fountain')==='/out/p.pdf'&&JSON.parse(LS.getItem(shelfM.HIDDEN)).includes(path.join(B2,'Old')),'so do its names, where its PDF goes and what\'s hidden from the Shelf inside it (they used to be lost)');
+  // a name that's taken is refused, nothing written over
+  fs.mkdirSync(path.join(sh,'Taken'));answers.push('Taken');let err='';
+  try{await call('renameShelf('+JSON.stringify(B2)+')')}catch(e){err=String(e.message||e)}
+  ok(/already exists/.test(err)&&fs.existsSync(B2),'a name that\'s already taken is refused, and nothing is written over');
+  // a Bible's rename keeps it a Bible, with its label
+  answers.push('Epic');await call('renameShelf('+JSON.stringify(BB)+')');const BB2=path.join(sh,'Epic');
+  ok(fs.existsSync(path.join(BB2,'.bible'))&&shelfM.readBibles()[BB2]==='series'&&!(BB in shelfM.readBibles()),'a renamed Bible stays a Bible, with its label');
+  // a loose screenplay keeps its extension
+  const sk=x=>path.join(cfg,'.binder','styles',x.replace(/[\\/:]+/g,'__').replace(/^_+/,'')+'.json');fs.mkdirSync(path.dirname(sk(L)),{recursive:true});fs.writeFileSync(sk(L),'{"fonts":[],"sizes":[]}');
+  answers.push('Loose Two');await call('renameShelf('+JSON.stringify(L)+')');const L2=path.join(sh,'Loose Two.fountain');
+  ok(fs.existsSync(L2)&&!fs.existsSync(L)&&fs.existsSync(sk(L2))&&!fs.existsSync(sk(L)),'a loose screenplay keeps its .fountain when renamed, and its styling follows it');
+  // Duplicate: "<name> copy", then "copy 2", never over anything
+  await call('duplicateShelf('+JSON.stringify(B2)+')');await call('duplicateShelf('+JSON.stringify(B2)+')');
+  ok(fs.existsSync(path.join(sh,'Day Owl copy','Pilot.fountain'))&&fs.existsSync(path.join(sh,'Day Owl copy 2'))&&JSON.parse(LS.getItem('fountain:recent'))[0]===path.join(sh,'Day Owl copy 2'),'Duplicate makes "<name> copy", then "copy 2", and puts it on the Shelf');
+  await call('duplicateShelf('+JSON.stringify(BB2)+')');
+  ok(shelfM.readBibles()[path.join(sh,'Epic copy')]==='series','a duplicated Bible is a Bible too');
+  {const cb=path.join(cfg,'.binder','styles'),k=x=>x.replace(/[\\/:]+/g,'__').replace(/^_+/,'')+'.json';fs.mkdirSync(cb,{recursive:true});fs.writeFileSync(path.join(cb,k(L2)),JSON.stringify({fonts:[],sizes:[{from:0,to:3,size:14}]}));
+   await call('duplicateShelf('+JSON.stringify(L2)+')');const L3=path.join(sh,'Loose Two copy.fountain');
+   ok(fs.existsSync(L3)&&fs.existsSync(path.join(cb,k(L3)))&&JSON.parse(fs.readFileSync(path.join(cb,k(L3)),'utf8')).sizes[0].size===14,'a duplicated loose screenplay gets its own copy of its styling');}
+  // Remove from Shelf: the list only; opening it again puts it back
+  await call('removeFromShelf('+JSON.stringify(L2)+')');
+  ok(fs.existsSync(L2)&&!C('shelfAll()').includes(L2),'Remove from Shelf takes it off the list and leaves the file alone');
+  await call('addRecent('+JSON.stringify(L2)+')');
+  ok(C('shelfAll()').includes(L2),'opening it again puts it back');
+  // Move to Trash…: asked first; cancelling changes nothing; then the Trash, never deleted
+  const cp=path.join(sh,'Day Owl copy');answers.length=0;asked.length=0;answers.push(null);
+  await call('trashShelf('+JSON.stringify(cp)+')');
+  ok(fs.existsSync(cp)&&asked[0]==='Move “Day Owl copy” to the Trash?','Move to Trash… asks first; saying no changes nothing');
+  const tn=trashed.length;answers.push(true);await call('trashShelf('+JSON.stringify(cp)+')');
+  ok(!fs.existsSync(cp)&&trashed.length===tn+1&&trashed[tn]===cp&&!C('shelfAll()').includes(cp),'saying yes sends it to the Trash (not deleted) and off the Shelf');
+  // a Bible's Move to Trash goes by Delete Bible…
+  ok(/if\(k==='bible'\)return deleteBible\(p\)/.test(src),'a Bible goes to the Trash only by Delete Bible…');
+  // what's open on the Writing Desk is saved and let go before it's renamed or trashed
+  ctx.loose=true;ctx.filePath=L2;
+  ok(C('shelfOpenNow('+JSON.stringify(L2)+')')===true&&C('shelfOpenNow('+JSON.stringify(B2)+')')===false,'it knows what\'s open on the Writing Desk behind the start page');
+  ok(/if\(open\)await letGoOfDesk\(\);\s*await trashShelfItem/.test(src)&&/if\(open\)await letGoOfDesk\(\);\s*var to=await renameShelfItem/.test(src)&&/await flush\(\)/.test(src.slice(src.indexOf('async function letGoOfDesk'))),'what\'s open is saved and closed before it\'s renamed or trashed, so nothing saves to its old place');
+  ctx.loose=false;ctx.filePath=null;
+  // the Binder tab's Delete… and rename of a loose file go through the checked Shelf commands in the desktop app
+  ok(/await \(loose\?trashShelfItem:removePath\)\(absPath\(rel\)\)/.test(src)&&/loose&&!isDir&&isDesktopApp\(\)\)await renameShelfItem/.test(src),'Delete… and renaming a loose screenplay use the Shelf\'s checked commands');
+  const rs=fs.readFileSync(path.join(root,'src-tauri/src/lib.rs'),'utf8');
+  ok(/A Bible goes to the Trash by Delete Bible/.test(rs)&&/fn duplicates_never_write_over/.test(rs)&&/create_new\(true\)/.test(rs),'the app checks each step too: a Bible isn\'t trashed whole, and a copy never writes over anything');
+  fs.rmSync(sh,{recursive:true,force:true});
 }
 
 console.log('\n'+passes+' passed, '+fails+' failed');
