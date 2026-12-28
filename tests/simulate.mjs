@@ -35,10 +35,10 @@ export function zipSync(files){const parts=[],cd=[];let off=0;
     off+=30+nm.length+data.length}
   const cdb=Buffer.concat(cd),end=Buffer.alloc(22);end.writeUInt32LE(0x06054b50,0);end.writeUInt16LE(cd.length/2,8);end.writeUInt16LE(cd.length/2,10);end.writeUInt32LE(cdb.length,12);end.writeUInt32LE(off,16);
   return new Uint8Array(Buffer.concat([...parts,cdb,end]))}
-export function unzipSync(b){const buf=Buffer.from(b),out={};let p=buf.length-22;while(p>=0&&buf.readUInt32LE(p)!==0x06054b50)p--;if(p<0)throw new Error('not a zip');
+export function unzipSync(b,opts){const buf=Buffer.from(b),out={},keep=opts&&opts.filter;let p=buf.length-22;while(p>=0&&buf.readUInt32LE(p)!==0x06054b50)p--;if(p<0)throw new Error('not a zip');
   let q=buf.readUInt32LE(p+16);const n=buf.readUInt16LE(p+10);
   for(let i=0;i<n;i++){const nl=buf.readUInt16LE(q+28),el=buf.readUInt16LE(q+30),cl=buf.readUInt16LE(q+32),lo=buf.readUInt32LE(q+42),sz=buf.readUInt32LE(q+24),name=buf.toString('utf8',q+46,q+46+nl);
-    const lnl=buf.readUInt16LE(lo+26),lel=buf.readUInt16LE(lo+28);out[name]=new Uint8Array(buf.subarray(lo+30+lnl+lel,lo+30+lnl+lel+sz));q+=46+nl+el+cl}return out}
+    const lnl=buf.readUInt16LE(lo+26),lel=buf.readUInt16LE(lo+28);q+=46+nl+el+cl;if(keep&&!keep({name,size:sz,originalSize:sz,compression:0}))continue;out[name]=new Uint8Array(buf.subarray(lo+30+lnl+lel,lo+30+lnl+lel+sz))}return out}   // (filter: as fflate's, shown each file's size first)
 `);
 const M=n=>import(pathToFileURL(path.join(work,'src',n+'.js')).href);
 const [meta,parser,pdf,pack,tools,spell,sun,imp,mdm,em,shelfM,keysM,diffM,epM,bibleM]=await Promise.all(['meta','parser','pdf','pack','tools','spell','sun','import','markdown','emphasis','shelf','keys','diff','episode','bible'].map(M));
@@ -2221,6 +2221,20 @@ console.log('\nBibles: Yeet Bible, Trash, health check, backups');
     'the health check looks at the Bible: a full card both here and there (fixed by moving it up), two seasons with one number, Bible notes\' broken links');
   ok(/function bibleRule/.test(M)&&/r\.mode==='age'&&best\.mode!=='age'/.test(M)&&/bibleNoteHere\(\),dir=bn\?bibleBackupDir\(bible\)/.test(M)&&/c\.bibleSide&&!c\.backedUp&&disk!==null/.test(M),
     'Bible notes and cards are backed up in .bible/backups, thinned on the longest schedule among its Binders');
+  // run for real: a Bible with 12 backups of one note, kept by number (5) in its Binder; the 7 oldest go to the Trash as one folder
+  {
+    const bib=fs.mkdtempSync(path.join(os.tmpdir(),'intext-thin-')),bk=path.join(bib,'.bible','backups'),s1=path.join(bib,'Season 1');
+    fs.mkdirSync(bk,{recursive:true});fs.writeFileSync(path.join(bib,'.bible','bible.json'),'{"app":"InText","version":1,"label":"series"}');
+    fs.mkdirSync(path.join(s1,'.binder'),{recursive:true});fs.writeFileSync(path.join(s1,'.binder','binder.json'),JSON.stringify({app:'InText',version:1,kind:'series',season:1,backups:{mode:'count',keep:5}}));
+    fs.mkdirSync(path.join(bib,'Bible Notes'));fs.writeFileSync(path.join(bib,'Bible Notes','Rules.md'),'# Rules');
+    for(let d=1;d<=12;d++)fs.writeFileSync(path.join(bk,'Bible Notes - Rules 2026-12-'+String(d).padStart(2,'0')+' 10-00-00.md'),'v'+d);
+    // (bible.js reads folders through native.js, which under Node has no disk: its Binders are found here the same way, on the disk)
+    const realKids=ctx.bibleBinders;ctx.bibleBinders=async b=>fs.readdirSync(b,{withFileTypes:true}).filter(e=>e.isDirectory()&&e.name[0]!=='.'&&fs.existsSync(path.join(b,e.name,'.binder'))).map(e=>path.join(b,e.name));
+    const before=trashed.length;await call('bibleThinned={};thinBibleBackups('+JSON.stringify(bib)+')');ctx.bibleBinders=realKids;
+    const added=trashed.slice(before),box=added[0]&&path.join(trashDir,before+1+' '+path.basename(added[0]));
+    ok(added.length===1&&/[\/]\.bible[\/]Older backups /.test(added[0])&&fs.readdirSync(box).length===7&&fs.readdirSync(bk).length===5&&!fs.existsSync(path.join(bib,'.binder')),
+      'a Bible\'s old backups go to the Trash together, as one "Older backups" folder (a Binder\'s way), and the newest are kept ('+added.length+' trashed)');
+  }
   ok(/await copiesOnLeaving\(\[b\],bib\);\s*var to=await leaveBibleFolder\(b\);/.test(M)&&/await copiesOnLeaving\(kids,b\);/.test(M),'Take Out and Delete Bible offer copies before a Binder leaves');
   ok((M.match(/await combineIntoBible\(/g)||[]).length===2,'Make a Bible and Move or copy to Bible both offer to move cards and words up');
 }
@@ -2229,9 +2243,9 @@ console.log('\nBibles: Yeet Bible, Trash, health check, backups');
 console.log('\nBibles: audit fixes');
 {
   const M=fs.readFileSync(path.join(root,'src/main.js'),'utf8'),C=fs.readFileSync(path.join(root,'src/style.css'),'utf8'),te=new TextEncoder();
-  const files={};for(let i=0;i<pack.BIBLE_FILES+1;i++)files['f'+i+'.md']=te.encode('x');files['.bible/bible.json']=te.encode('{}');
+  const files={};for(let i=0;i<pack.ZIP_FILES+1;i++)files['f'+i+'.md']=te.encode('x');files['.bible/bible.json']=te.encode('{}');
   let msg='';try{pack.readBiblePack(pack.buildBiblePack({name:'x',binders:[],files}))}catch(e){msg=e.message}
-  ok(/unpacks to more than InText opens/.test(msg)&&pack.BIBLE_UNPACKED===400*1024*1024&&pack.zipContents(pack.buildBiblePack({name:'x',binders:[],files:{'a.md':te.encode('hello')}})).bytes>5,'a Yeet Bible that unpacks past 400 MB or 20,000 files is refused before it\'s unpacked ('+msg+')');
+  ok(/unpacks to more than InText opens/.test(msg)&&pack.ZIP_UNPACKED===400*1024*1024&&pack.checkZip(pack.buildBiblePack({name:'x',binders:[],files:{'a.md':te.encode('hello')}}))===true&&pack.checkZip(new Uint8Array([1,2,3]))===false,'a Yeet Bible that unpacks past 400 MB or 20,000 files is refused before it\'s unpacked ('+msg+')');
   ok(/async function openCardPanel\(rel,side\)\{\s*if\(!binder\|\|loose\)return;\s*drawerAside\(\);/.test(M)&&/function drawerAside\(\)\{var sh=\$\('sh'\)/.test(M),'a card opens with the Infodrawer stepping aside when its shade would cover the card');
   ok(/\.kinds\[hidden\]\{display:none\}/.test(C),'Binder Settings in a Series or Franchise Bible hides the Binder\'s own label choices');
   ok(/filePath\.indexOf\(b\+'\/'\)===0\|\|filePath\.indexOf\(b\+'\\\\'\)===0/.test(M),'Delete Bible notices an open Bible note on Windows too');
@@ -2240,6 +2254,33 @@ console.log('\nBibles: audit fixes');
   ok(!/'Take Out of Bible'/.test(M)&&/'Take out of Bible'/.test(M),'menus say “Take out of Bible” (sentence case)');
   ok(/@media \(min-width:760px\)\{body:has\(\.modal:not\(\[hidden\]\)\) #toast\{left:auto;right:16px;transform:none\}\}/.test(C)&&/#cardp \.cardph\{flex-wrap:wrap/.test(C),'messages clear a centered dialog\'s title; the card panel\'s title keeps its words');
 }
+console.log('\nSecurity audit fixes');
+{
+  // fonts.js for real (its imports stood in for: a disk in a Map, and the browser's font API): two families whose names come out
+  // the same must never share a file, and a family installed again keeps its own
+  const src=fs.readFileSync(path.join(root,'src/fonts.js'),'utf8').replace(/^import .*$/mg,'').replace(/^export /mg,'');
+  const disk=new Map(),fsx={exists:async p=>disk.has(p),writeBytes:async(p,b)=>{disk.set(p,b)},ensureDir:async()=>{},join:(a,b)=>a+'/'+b,
+    readText:async p=>String(disk.get(p)||''),writeText:async(p,t)=>{disk.set(p,t)},readBytes:async p=>disk.get(p),removePath:async p=>{disk.delete(p)},readFont:()=>null,
+    FontFace:function(){this.load=async()=>{}},document:{fonts:{add(){},delete(){}}}};
+  const F=new Function(...Object.keys(fsx),src+';return {installBytes,fonts};')(...Object.values(fsx));
+  disk.set('/b/.binder/fonts/font-2.otf','left here by something else');
+  await F.installBytes('/b/.binder','明朝',new Uint8Array([1]),'otf');
+  await F.installBytes('/b/.binder','ゴシック',new Uint8Array([2]),'otf');
+  await F.installBytes('/b/.binder','Ж-Шрифт!',new Uint8Array([3]),'woff2');
+  await F.installBytes('/b/.binder','明朝',new Uint8Array([4]),'otf');
+  const files=F.fonts.map(f=>f.family+'='+f.file).sort().join(' ');
+  ok(files==='Ж-Шрифт!=font-2.woff2 ゴシック=font-3.otf 明朝=font.otf'&&disk.get('/b/.binder/fonts/font.otf')[0]===4&&disk.get('/b/.binder/fonts/font-3.otf')[0]===2&&disk.get('/b/.binder/fonts/font-2.otf')==='left here by something else',
+    'fonts whose names come out the same each get a file of their own, a file already there is never written over, and a font installed again keeps its own ('+files+')');
+  // every zip InText opens goes through one check first (Yeet Binder, Yeet Bible, Highland, Fade In, Celtx)
+  const imps=fs.readFileSync(path.join(root,'src/import.js'),'utf8'),pks=fs.readFileSync(path.join(root,'src/pack.js'),'utf8');
+  ok(/if\(!checkZip\(buf\)\)throw bad\(\);[^\n]*\n\s*const pk=readPack\(buf\);/.test(imps)&&/export function readPack\(bytes\)\{\s*if\(!checkZip\(bytes\)\)return null;/.test(pks)&&/export function readBiblePack\(bytes\)\{\s*if\(!checkZip\(bytes\)\)return null;/.test(pks)&&(pks.match(/unzipSync\(/g)||[]).length===3&&(imps.match(/unzipSync\(/g)||[]).length===1,
+    'every zip is checked before it\'s unpacked: Yeet Binders, Yeet Bibles and the zipped formats (no other unzip anywhere)');
+  const te=new TextEncoder(),many={};for(let i=0;i<pack.ZIP_FILES+5;i++)many['n'+i+'.txt']=te.encode('x');
+  let m2='';
+  try{await imp.importFile(new File([(await import(pathToFileURL(path.join(work,'node_modules/fflate/index.js')).href)).zipSync(many)],'Script.highland'))}catch(e){m2=e.message}
+  ok(/unpacks to more than InText opens/.test(m2),'a zipped Highland file with more files than InText opens is refused before it\'s unpacked ('+m2.slice(0,40)+'…)');
+}
+
 console.log('\nUI audit fixes');
 {
   const col=await import(pathToFileURL(path.join(root,'src/colors.js')).href),V=n=>vm.runInContext(n,ctx);

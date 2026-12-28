@@ -11,6 +11,24 @@ import {zipSync,unzipSync,strToU8,strFromU8} from 'fflate';
 
 const PACK_VERSION=1;
 
+// ---- Every zip InText opens is checked first ----
+// A Yeet Binder, a Yeet Bible, a zipped Highland, Fade In or Celtx file: a small file can claim to unpack into far more than
+// memory holds (a "zip bomb"), so before anything is unpacked, what it holds must stay within ZIP_UNPACKED bytes (four times the
+// largest file InText opens) and ZIP_FILES files. The sizes are read through fflate itself: its filter is shown each file's
+// unpacked size, the very amount it would set aside, before unpacking it; turning every file down unpacks nothing. A table of
+// contents of our own reading could be made to disagree with fflate's (a broken entry once made such a check give up while
+// fflate still unpacked everything); this one can't.
+// true: within the limits; false: not a zip fflate can read (the caller goes on as before: tries another format, or says so);
+// a file over the limits throws, with the reason.
+export const ZIP_UNPACKED=400*1024*1024,ZIP_FILES=20000;
+const TOO_BIG={};
+export function checkZip(bytes){
+  let total=0,files=0;
+  try{unzipSync(bytes,{filter:f=>{total+=f.originalSize;files++;if(!(total<=ZIP_UNPACKED)||files>ZIP_FILES)throw TOO_BIG;return false}})}
+  catch(e){if(e===TOO_BIG)throw new Error('This file unpacks to more than InText opens at once ('+Math.round(ZIP_UNPACKED/1048576)+' MB or '+ZIP_FILES.toLocaleString('en-US')+' files), so it wasn’t opened.');return false}
+  return true;
+}
+
 // fonts: [{family,source,file,bytes?}]  styles: [{from,to,font,text}]  sizes: [{from,to,size,text}]  colors: [{from,to,color,text}]
 // dictionary: [word]
 // images: [{name,bytes,width,px}] pictures the script uses; they always travel with it (a script with holes where pictures were is useless)
@@ -32,6 +50,7 @@ export function buildPack({name,text,fonts=[],styles=[],sizes=[],colors=[],dicti
 
 // bytes -> {manifest,name,text,fontFiles}, or null when this zip is not a pack (so the caller can try other formats).
 export function readPack(bytes){
+  if(!checkZip(bytes))return null;
   let z;try{z=unzipSync(bytes)}catch(e){return null}
   if(!z['intext.json'])return null;
   let manifest;try{manifest=JSON.parse(strFromU8(z['intext.json']))}catch(e){return null}
@@ -65,28 +84,8 @@ export function safePackPath(p){
   return p.split('/').every(s=>s&&s!=='.'&&s!=='..'&&!/[<>:"|?*\u0000-\u001f]/.test(s));
 }
 // bytes -> {manifest, name, files: {relativePath: bytes}}, or null when it isn't a Yeet Bible (so other formats can be tried)
-// Unpacked, a Yeet Bible may hold at most this much (a small file can claim to unpack into far more than memory holds): four
-// times the largest file InText opens, and 20,000 files
-export const BIBLE_UNPACKED=400*1024*1024,BIBLE_FILES=20000;
-// What a zip says it holds, from its own table of contents (the central directory at its end), before anything is unpacked:
-// {files, bytes} (bytes: unpacked), or null if that table can't be found. A size too big to say in 32 bits (Zip64) counts as
-// too big.
-export function zipContents(b){
-  if(!(b instanceof Uint8Array)||b.length<22)return null;
-  const u16=i=>b[i]|(b[i+1]<<8),u32=i=>(b[i]|(b[i+1]<<8)|(b[i+2]<<16)|(b[i+3]<<24))>>>0;
-  let e=-1;for(let i=b.length-22;i>=Math.max(0,b.length-65557);i--)if(u32(i)===0x06054b50){e=i;break}
-  if(e<0)return null;
-  let n=u16(e+10),at=u32(e+16),bytes=0,files=0;
-  for(let k=0;k<n;k++){
-    if(at+46>b.length||u32(at)!==0x02014b50)return null;
-    const size=u32(at+24);if(size===0xffffffff)return {files:files+1,bytes:Infinity};
-    bytes+=size;files++;at+=46+u16(at+28)+u16(at+30)+u16(at+32);
-  }
-  return {files,bytes};
-}
 export function readBiblePack(bytes){
-  const c=zipContents(bytes);
-  if(c&&(c.bytes>BIBLE_UNPACKED||c.files>BIBLE_FILES))throw new Error('This file unpacks to more than InText opens at once ('+Math.round(BIBLE_UNPACKED/1048576)+' MB or '+BIBLE_FILES.toLocaleString('en-US')+' files), so it wasn’t opened.');
+  if(!checkZip(bytes))return null;
   let z;try{z=unzipSync(bytes)}catch(e){return null}
   if(!z['intext-bible.json'])return null;
   let m;try{m=JSON.parse(strFromU8(z['intext-bible.json']))}catch(e){return null}

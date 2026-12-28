@@ -641,7 +641,9 @@ async fn trash_bible(_path: String) -> Result<(), String> {
     Err("On a phone, delete a Bible in a file manager app. Nothing was deleted.".into())
 }
 
-// Every file under a is in b at the same place with the same size (b may have more). Symlinks aren't followed.
+// Every file under a is in b at the same place, byte for byte (b may have more). Sizes are compared first, so most differences
+// cost nothing; then the contents, so a copy damaged on the way but the same size isn't taken for a good one, and the original
+// isn't sent to the Trash on its word. Symlinks aren't followed.
 #[cfg(desktop)]
 fn same_files(a: &std::path::Path, b: &std::path::Path) -> bool {
     let mut stack = vec![std::path::PathBuf::new()];
@@ -656,13 +658,43 @@ fn same_files(a: &std::path::Path, b: &std::path::Path) -> bool {
                 stack.push(r);
             } else {
                 let (Ok(ma), Ok(mb)) = (e.metadata(), std::fs::metadata(b.join(&r))) else { return false };
-                if !mb.is_file() || ma.len() != mb.len() {
+                if !mb.is_file() || ma.len() != mb.len() || !same_bytes(&a.join(&r), &b.join(&r)) {
                     return false;
                 }
             }
         }
     }
     true
+}
+
+// Two files with the same contents: read side by side in 64 KB pieces, so a large file never has to fit in memory at once
+#[cfg(desktop)]
+fn same_bytes(a: &std::path::Path, b: &std::path::Path) -> bool {
+    let (Ok(mut fa), Ok(mut fb)) = (std::fs::File::open(a), std::fs::File::open(b)) else { return false };
+    let (mut ba, mut bb) = (vec![0u8; 65536], vec![0u8; 65536]);
+    loop {
+        let Ok(na) = read_full(&mut fa, &mut ba) else { return false };
+        let Ok(nb) = read_full(&mut fb, &mut bb) else { return false };
+        if na != nb || ba[..na] != bb[..nb] {
+            return false;
+        }
+        if na == 0 {
+            return true;
+        }
+    }
+}
+// Fills buf as far as the file goes (a read may return less than asked before the end), answering how much was read
+#[cfg(desktop)]
+fn read_full(f: &mut std::fs::File, buf: &mut [u8]) -> std::io::Result<usize> {
+    use std::io::Read;
+    let mut n = 0;
+    while n < buf.len() {
+        match f.read(&mut buf[n..])? {
+            0 => break,
+            k => n += k,
+        }
+    }
+    Ok(n)
 }
 
 // After an update on macOS, make Finder and the Dock show the new icon. The updater swaps the whole InText.app, icon included,
@@ -814,4 +846,31 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![set_dock_icon, find_binders, make_bible, trash_moved_binder, leave_bible, trash_bible, email_file, move_to_trash, trash_moved_loose, binder_trash, empty_binder_trash, report_problem, open_guide, open_releases, install_version])
         .run(tauri::generate_context!())
         .expect("error while running InText");
+}
+
+// same_files decides whether the original of a Binder moved across drives may go to the Trash, so it's checked on real folders
+#[cfg(all(test, desktop))]
+mod tests {
+    use super::same_files;
+    #[test]
+    fn copies_must_match_byte_for_byte() {
+        let root = std::env::temp_dir().join(format!("intext-same-{}", std::process::id()));
+        let (a, b) = (root.join("a"), root.join("b"));
+        for d in [&a, &b] {
+            std::fs::create_dir_all(d.join(".binder/backups")).unwrap();
+            std::fs::write(d.join("Pilot.fountain"), "INT. DINER - NIGHT\n\nRain.\n").unwrap();
+            std::fs::write(d.join(".binder/backups/Pilot 1.fountain"), vec![7u8; 200_000]).unwrap();
+        }
+        assert!(same_files(&a, &b), "an exact copy matches");
+        std::fs::write(b.join("Extra.md"), "more").unwrap();
+        assert!(same_files(&a, &b), "the copy may hold more");
+        let mut damaged = vec![7u8; 200_000];
+        damaged[150_000] = 8;
+        std::fs::write(b.join(".binder/backups/Pilot 1.fountain"), damaged).unwrap();
+        assert!(!same_files(&a, &b), "a file the same size but one byte different doesn't match");
+        std::fs::write(b.join(".binder/backups/Pilot 1.fountain"), vec![7u8; 200_000]).unwrap();
+        std::fs::remove_file(b.join("Pilot.fountain")).unwrap();
+        assert!(!same_files(&a, &b), "a missing file doesn't match");
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

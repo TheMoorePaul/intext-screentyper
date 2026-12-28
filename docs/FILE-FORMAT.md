@@ -231,6 +231,7 @@ InText saves about a second after you stop typing. Things that can still go wron
 ## Sizes InText won't open
 
 To keep a mistake from freezing the app, InText refuses, before reading any of it: a screenplay or note over 20 MB (about 19,000
-pages), a picture or a font over 50 MB, and any other file opened or imported over 100 MB. A folder with more than 20,000
+pages), a picture or a font over 50 MB, any other file opened or imported over 100 MB, and a zipped file (Yeet Binder, Yeet
+Bible, Highland, Fade In, Celtx) that would unpack to more than 400 MB or 20,000 files. A folder with more than 20,000
 screenplays and notes, or more than 5,000 folders, isn't listed in full: InText asks whether it's really the folder you meant.
 None of this changes any file.

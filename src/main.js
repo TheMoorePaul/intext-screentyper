@@ -2923,7 +2923,7 @@ async function copiesOnLeaving(binders,bib){
 }
 /* Backups of what a Bible shares: its notes (each save, as for screenplays) and its character cards (before the first change each
    time one is open), in .bible/backups. They're thinned on the longest schedule among the Bible's Binders (by age if any Binder
-   keeps backups by age, then the most days; else the most backups kept), one file at a time to the Trash, never deleted. */
+   keeps backups by age, then the most days; else the most backups kept), together into one folder in the Trash, never deleted. */
 function bibleBackupDir(bib){return join(join(bib,'.bible'),'backups')}
 function bibleNoteHere(){return !!(loose&&bible&&filePath&&parentOf(filePath)===join(bible,BIBLE_NOTES))}
 async function bibleRule(bib){
@@ -2944,7 +2944,9 @@ async function thinBibleBackups(bib){
   (await listDir(join(bib,BIBLE_NOTES)).catch(function(){return []})).forEach(function(e){if(!e.dir)wanted.add(backupBaseOf(BIBLE_NOTES+'/'+e.name)+extOf(e.name))});
   (await listDir(join(bib,CARD_FOLDERS.characters)).catch(function(){return []})).forEach(function(e){if(!e.dir)wanted.add(backupBaseOf(CARD_FOLDERS.characters+'/'+e.name)+extOf(e.name))});
   var thin=backupsToThin(names,wanted,new Date(),rule);
-  for(var n of thin){try{await removePath(join(dir,n))}catch(e){break}}
+  // together, as a Binder's are: one "Older backups …" folder in the Trash, put back in one step (it's gathered in .bible, so no
+  // .binder folder is ever made inside the Bible, where it would look like a Binder)
+  await trashTogether(dir,thin,'Older backups',null,join(bib,'.bible')).catch(function(e){console.warn('Bible backups',e)});
 }
 /* Take out of Bible, and Delete Bible */
 // A Binder moves back beside its Bible (native.js leaveBibleFolder), and is a Binder on its own again; what InText remembers by
@@ -3206,10 +3208,10 @@ $('bkGo').onclick=function(){
 // folder sent to the Trash, so restoring them is one step, not hundreds, and the Trash isn't flooded. If the Trash refuses the
 // folder, the files go back where they were.
 // (Every caller trashes backups, so their styling files and the copies no other backup uses go along: see backupExtras.)
-async function trashTogether(dir,names,label,b){
+async function trashTogether(dir,names,label,b,home){
   if(!names.length)return;
   names=names.concat(await backupExtras(dir,names));
-  var box=join(b?join(b,'.binder'):bpath(),label+' '+stamp()),moved=[],at=function(d,r){return r.split('/').reduce(join,d)};
+  var box=join(home||(b?join(b,'.binder'):bpath()),label+' '+stamp()),moved=[],at=function(d,r){return r.split('/').reduce(join,d)};
   await ensureDir(box);
   try{for(var n of names){if(n.indexOf('/')>0)await ensureDir(join(box,n.split('/')[0]));await renameFile(at(dir,n),at(box,n));moved.push(n)}await removePath(box)}
   catch(e){for(var m of moved)await renameFile(at(box,m),at(dir,m)).catch(function(){});await removePath(box).catch(function(){});throw e}

@@ -20,6 +20,10 @@ the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, fo
 - On a touch screen, a dialog opens without putting the caret in a text box (which brought up the keyboard) unless typing is what it's for: a one-line answer, a new screenplay, a new Bible.
 - The right-click menu shows no keyboard shortcuts on a phone. Help says "or long-press" wherever it says right-click.
 - The font source list in Fonts, and the Infodrawer's button, have names screen readers can say.
+- A zipped file (a Yeet Binder, a Yeet Bible, or a Highland, Fade In or Celtx file) is checked before anything in it is unpacked: one that would unpack to more than 400 MB or 20,000 files is refused, even with a damaged table of contents. A small file could otherwise make InText set aside gigabytes of memory.
+- Two fonts whose names come out the same as file names (any two named only in another script, for instance) each get a file of their own: installing the second no longer writes over the first one's file.
+- A Binder moved into a Bible from another drive: before the original goes to the Trash, every file of the copy is now compared byte for byte, not only by size.
+- A Bible's old backups go to the Trash together, in one "Older backups" folder that's put back in one step, as a Binder's do.
 
 ### Changed
 - The gray color is spelled "Gray", as elsewhere in InText's US English (files still say grey, and a hand-typed `[[color: gray]]` is the same color).

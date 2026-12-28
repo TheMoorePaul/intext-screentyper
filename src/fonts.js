@@ -30,13 +30,29 @@ export async function installBytes(dir,family,bytes,ext='woff2',source={type:'fi
   // The extension can come from a shared pack or a download address, so it may only be a font type: anything else (like
   // "ttf/../../somewhere") could otherwise write outside the fonts folder.
   ext=String(ext||'').toLowerCase();if(!/^(woff2?|ttf|otf)$/.test(ext))ext='ttf';
-  const file=(family.replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-')||'font')+'.'+ext;
   await ensureDir(join(dir,'fonts'));
+  const file=await fontFileFor(dir,family,ext);
   await writeBytes(join(join(dir,'fonts'),file),bytes);
   await register(family,bytes);
   const i=fonts.findIndex(f=>f.family===family);if(i>-1)fonts.splice(i,1);
   fonts.push({family,file,source});
   await saveIndex(dir);
+}
+// The file a font is kept in: named after its family ("Special-Elite.woff2"), but never a name another family uses for its file
+// or its PDF copy (".ttf", keepPdfCopy), nor a file already in the folder. Families named only in symbols or in another script
+// all come out as "font", and the second one installed used to write over the first one's file. A family being installed again
+// keeps its own name (its own file, replaced by the new copy of the same font).
+async function fontFileFor(dir,family,ext){
+  const stem=f=>String(f||'').replace(/\.[^.]+$/,''),own=fonts.find(f=>f.family===family);
+  if(own)return stem(own.file)+'.'+ext;
+  const base=family.replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-').replace(/^-+|-+$/g,'')||'font',taken=new Set();   // (nothing but hyphens left: "font" too)
+  fonts.forEach(f=>{taken.add(stem(f.file).toLowerCase());if(f.pdfFile)taken.add(stem(f.pdfFile).toLowerCase())});   // (any capitals: Mac and Windows disks)
+  for(let k=1;;k++){
+    const b=k===1?base:base+'-'+k;
+    if(taken.has(b.toLowerCase()))continue;
+    if(await exists(join(join(dir,'fonts'),b+'.'+ext))||await exists(join(join(dir,'fonts'),b+'.ttf')))continue;
+    return b+'.'+ext;
+  }
 }
 // Removes a font from the Binder (its file to the Trash, never deleted); text that used it falls back to the page's font
 export async function removeFont(dir,family){

@@ -1,6 +1,6 @@
 import {unzipSync,strFromU8} from 'fflate';
 import {fdxToFountain,osfToFountain,celtxHtmlToFountain} from './convert.js';
-import {readPack} from './pack.js';
+import {readPack,checkZip} from './pack.js';
 
 // One friendly message for everything we can't read, instead of a raw parser error.
 const bad=()=>new Error('Unsupported file. Try Fountain, Final Draft (.fdx), Fade In, Highland, Celtx or plain text.');
@@ -18,6 +18,7 @@ export async function importFile(file){
   // 'PK' is the zip signature. Highland, Fade In and Celtx are all zips containing the actual script.
   if(head.startsWith('PK')){
     // A Yeet Binder (.yeetbin, or .intextpack, its older name) carries more than text, so it is recognized first and handed back whole
+    if(!checkZip(buf))throw bad();                          // not a zip InText can read; one that unpacks too big throws its own reason
     const pk=readPack(buf);
     if(pk){const r=out(pk.text);r.pack=pk;return r}
     const z=unzipSync(buf),names=Object.keys(z).filter(n=>!/(^|\/)(__MACOSX|\.)/.test(n)),pick=re=>names.find(n=>re.test(n));

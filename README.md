@@ -528,7 +528,9 @@ stay where you are).
   added to the app's file access, which is remembered.
 - **Safety limits** (`src/limits.js`): sizes no real writing comes near, so reaching one means a mistake, caught before
   anything is read into memory. A screenplay or note over 20 MB (about 19,000 pages; a two-hour feature is about 125 KB), a
-  picture or font over 50 MB, or any other file opened over 100 MB is refused with a plain message. A folder with more than
+  picture or font over 50 MB, or any other file opened over 100 MB is refused with a plain message, and so is a zipped file (a
+  Yeet Binder or Yeet Bible, or a Highland, Fade In or Celtx file) that would unpack to more than 400 MB or 20,000 files,
+  checked before anything in it is unpacked. A folder with more than
   20,000 screenplays and notes or 5,000 folders (a home folder or a whole drive) stops and asks whether it's the folder you
   meant; "Open what was found" opens it anyway. Folders such as `node_modules`, full of text files that are never writing,
   aren't looked into.
