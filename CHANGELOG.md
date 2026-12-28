@@ -8,7 +8,7 @@ Versions before 0.15.0 were assigned afterwards, by retracing the project's revi
 delivered. Dates are local (Pacific time). Separate from the app version, three file formats carry their own version numbers:
 the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, format 1) and the Bible (`.bible/bible.json`, format 1).
 
-## [Unreleased]
+## [0.48.2] - 2026-12-28
 
 ### Added
 - Every cover on the Shelf has a right-click (or long-press) menu: Open, Rename…, Duplicate, Show in Finder / File Explorer (desktop app), Remove from Shelf and Move to Trash…, plus Move or copy to Binder… for a loose screenplay. Loose screenplays had no menu before. A Bible offers Delete Bible… in place of Move to Trash.
