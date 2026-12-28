@@ -73,6 +73,7 @@ import android.provider.Settings
 import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import org.json.JSONArray
 import org.json.JSONObject
 import androidx.activity.OnBackPressedCallback
 import androidx.core.view.ViewCompat
@@ -182,7 +183,7 @@ class MainActivity : TauriActivity() {
   // install). When it's on the phone, InText can hand its updates over to it (main.js, "Obtainium"). This bridge does only
   // three things, and builds every link itself, so the page can't send Obtainium anything else:
   //   installed(): whether anything on the phone opens obtainium: links (Obtainium from GitHub or F-Droid, or a fork of it)
-  //   add():       opens Obtainium's import for InText, set up already (below); Obtainium asks before it adds it
+  //   add(tag, file): opens Obtainium's import for InText, set up already (below); Obtainium asks before it adds it
   //   check():     asks Obtainium to look for a new version of InText now (obtainium://refresh; older Obtainiums say they don't know it)
   // Each returns false if Obtainium couldn't be opened.
   inner class Obtainium {
@@ -198,9 +199,14 @@ class MainActivity : TauriActivity() {
     // - id is this app's package name, so Obtainium sees which version is installed and installs over it (same signing key)
     // - only the phone's file of each release: the same test on its name as main.js (APK), written without backslashes
     // - no pre-releases (drafts are never public anyway)
+    // - the newest version and its phone file, as Obtainium's first look would find them (main.js useObtainium: the newest
+    //   release with one). An import doesn't look: without these, Obtainium recorded the newest version as "Unknown" until its
+    //   next scheduled check, and since "Unknown" isn't the installed version, showed an update to an unknown version with no
+    //   file behind it. Only a release tag and a file name of InText's own shape are taken, of one version, and the address is
+    //   built here from them, so the page still can't point Obtainium anywhere else; anything else is left out, as before.
     // Everything else is left to Obtainium's defaults, which it fills in on import.
     @JavascriptInterface
-    fun add(): Boolean {
+    fun add(tag: String?, file: String?): Boolean {
       val settings = JSONObject()
         .put("includePrereleases", false)
         .put("apkFilterRegEx", "_droid_[A-Za-z0-9_.-]*[.]apk$")
@@ -212,6 +218,14 @@ class MainActivity : TauriActivity() {
         .put("name", "InText")
         .put("preferredApkIndex", 0)
         .put("additionalSettings", settings.toString())   // Obtainium expects this one as a JSON string inside the JSON
+      val t = tag ?: ""
+      val f = file ?: ""
+      if (Regex("^v[0-9]+[.][0-9]+[.][0-9]+$").matches(t) && Regex("^InText_[0-9]+[.][0-9]+[.][0-9]+_droid_[A-Za-z0-9_.-]*[.]apk$").matches(f) &&
+          f.startsWith("InText_" + t.substring(1) + "_droid_")) {
+        app.put("latestVersion", t)
+        // [[name, address]] pairs, also as a JSON string inside the JSON
+        app.put("apkUrls", JSONArray().put(JSONArray().put(f).put(REPO + "/releases/download/" + t + "/" + f)).toString())
+      }
       return go("obtainium://app/" + Uri.encode(app.toString()))
     }
     @JavascriptInterface

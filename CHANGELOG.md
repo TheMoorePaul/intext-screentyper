@@ -24,6 +24,7 @@ the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, fo
 - Two fonts whose names come out the same as file names (any two named only in another script, for instance) each get a file of their own: installing the second no longer writes over the first one's file.
 - A Binder moved into a Bible from another drive: before the original goes to the Trash, every file of the copy is now compared byte for byte, not only by size.
 - A Bible's old backups go to the Trash together, in one "Older backups" folder that's put back in one step, as a Binder's do.
+- Android: handing updates to Obtainium (Update with Obtainium, Add It Again) tells Obtainium the newest version and its file. Obtainium's import doesn't look these up, so it showed InText's newest version as "Unknown", and an update to it with nothing to install, until its next scheduled check.
 
 ### Changed
 - The gray color is spelled "Gray", as elsewhere in InText's US English (files still say grey, and a hand-typed `[[color: gray]]` is the same color).

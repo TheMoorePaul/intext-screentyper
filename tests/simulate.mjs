@@ -2120,7 +2120,7 @@ console.log('\nAndroid update offer');
     'after Download, the quiet check doesn\'t offer the same version again (it did, seconds later, from the start page); checking by hand says it\'s downloaded '+JSON.stringify([offered,quiet,asks]));
 
   // Obtainium on the phone: the offer can hand InText's updates to it; after that Obtainium does the looking
-  const obt={here:true,adds:0,checks:0,checkOk:true,installed(){return this.here},add(){this.adds++;return this.here},check(){this.checks++;return this.checkOk}};
+  const obt={here:true,adds:0,checks:0,checkOk:true,gave:[],installed(){return this.here},add(t,f){this.adds++;this.gave.push([t,f]);return this.here},check(){this.checks++;return this.checkOk}};
   sb.window.InTextObtainium=obt;st.clear();asks.length=0;let lastAsk=null,fetches=0;
   sb.ask=async o=>{asks.push(o.title);lastAsk=o;return answers2.length?answers2.shift():null};
   const realFetch=sb.fetch;sb.fetch=async(...a)=>{fetches++;return realFetch(...a)};
@@ -2128,6 +2128,7 @@ console.log('\nAndroid update offer');
   const labels=(lastAsk&&lastAsk.choices||[]).map(c=>c.label);
   ok(labels.join('|')==='Download|Update with Obtainium'&&obt.adds===1&&st.get('fountain:obtainium')==='1'&&!st.get('fountain:apkgot'),
     'with Obtainium on the phone, the offer has Download and Update with Obtainium (both visible: the dialog shows no OK beside choices); choosing Obtainium opens its import and downloads nothing '+JSON.stringify(labels));
+  ok(JSON.stringify(obt.gave[0])==='["v0.46.5","InText_0.46.5_droid_aarch64.apk"]','the import tells Obtainium the version just offered and its phone file, so it doesn\'t show the newest version as "Unknown" (an update with no file) until it looks');
   asks.length=0;fetches=0;await vm.runInContext('checkAndroid(false)',sb);
   ok(asks.length===0&&fetches===0,'handed to Obtainium: the quiet check stays silent and doesn\'t even ask GitHub');
   await vm.runInContext('checkAndroid(true)',sb);
@@ -2146,11 +2147,18 @@ console.log('\nAndroid update offer');
   ok(/Once it’s on this phone/.test(els.updObt.textContent),'without Obtainium: Settings says InText can add itself once Obtainium is installed');
   obt.here=true;asks.length=0;answers2.push(false);await vm.runInContext('useObtainium(false)',sb);
   ok(asks.length===1&&!st.get('fountain:obtainium')&&obt.adds===1,'Update With Obtainium… explains first; cancelling hands nothing over');
+  answers2.push(true);await vm.runInContext('useObtainium(false)',sb);
+  sb.fetch=async()=>{throw new Error('offline')};await vm.runInContext('useObtainium(true)',sb);sb.fetch=realFetch;
+  ok(JSON.stringify(obt.gave.slice(1))==='[["v0.46.5","InText_0.46.5_droid_aarch64.apk"],["v0.46.4","InText_0.46.4_droid_aarch64.apk"]]',
+    'from Settings, InText asks GitHub for the newest release to hand over with the import; offline, it hands over its own version '+JSON.stringify(obt.gave));
+  st.delete('fountain:obtainium');
   answers2.push('dl');await vm.runInContext('checkAndroid(true)',sb);
   ok(st.get('fountain:apkgot')==='0.46.5'&&!st.get('fountain:obtainium'),'Download on the offer still downloads when Obtainium is on the phone');
   const pm=fs.readFileSync(path.join(root,'scripts/android-patch.mjs'),'utf8');
   ok(/apkFilterRegEx", "_droid_\[A-Za-z0-9_\.-\]\*\[\.\]apk\$"/.test(pm)&&new RegExp('_droid_[A-Za-z0-9_.-]*[.]apk$').test('InText_0.46.5_droid_aarch64.apk')&&!new RegExp('_droid_[A-Za-z0-9_.-]*[.]apk$').test('InText_0.46.5_x64-setup.exe'),
     'Obtainium\'s setup picks only the phone\'s file of each release');
+  ok(/fun add\(tag: String\?, file: String\?\): Boolean/.test(pm)&&/Regex\("\^v\[0-9\]\+\[\.\]\[0-9\]\+\[\.\]\[0-9\]\+\$"\)\.matches\(t\)/.test(pm)&&/f\.startsWith\("InText_" \+ t\.substring\(1\) \+ "_droid_"\)/.test(pm)&&/app\.put\("latestVersion", t\)/.test(pm)&&/JSONArray\(\)\.put\(JSONArray\(\)\.put\(f\)\.put\(REPO \+ "\/releases\/download\/" \+ t \+ "\/" \+ f\)\)\.toString\(\)/.test(pm)&&/import org\.json\.JSONArray/.test(pm),
+    'the bridge takes only a release tag and a phone file of InText\'s own shape, of one version, and builds the address itself (on InText\'s repository)');
   ok(/\.put\("id", packageName\)/.test(pm)&&/android:scheme="obtainium"/.test(pm)&&/"obtainium:\/\/refresh\?id=" \+ Uri\.encode\(packageName\)/.test(pm),
     'Obtainium tracks InText by its package name (so it sees the installed version), and InText may see it (manifest queries)');
   ok(/if\(updMode\(\)!=='auto'\|\|obtainiumOn\(\)\)\{apkPending=null;return\}/.test(src),'Automatic updates don\'t download a version once Obtainium has the updates');
