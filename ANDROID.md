@@ -54,6 +54,19 @@ that run only, and deleted afterwards; the release checks the APK's signature be
 keystore and its password.** If the key is lost, no update can ever be installed over the existing app again. For the Play
 Store later, the same key works as the "upload key".
 
+## Google's scan before a release
+
+Google Play Protect stops an install with "App scan recommended" when it hasn't seen the file before, and every release is a new
+file. The **Android scan** workflow (GitHub › Actions) starts after each successful Release run, while the release is still a draft:
+an emulated phone installs the APK and taps **Scan app**, then a new phone installs it again to see whether Google still asks.
+
+- **Green:** the new phone wasn't asked. Publish.
+- **Red, "BLOCKED":** Google refuses the app. Find out why before publishing.
+- **Red, anything else:** people may still be asked to scan it. You can publish; running it again may clear it.
+
+Pictures of every screen are in the run's **android-scan-screens** download. To scan another version, use Run workflow and type it.
+Google documents none of this, so a change on its side can break the workflow; `node tests/android-scan.mjs` checks InText's half.
+
 ## What works so far
 
 The same app as on the desktop, in the phone's screen: the Writing Desk, the Infodrawer, the title page, PDF export and backups.

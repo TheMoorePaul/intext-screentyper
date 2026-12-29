@@ -1,0 +1,67 @@
+# Android scan: has Google Play Protect scan a release's APK while the release is still a draft, so people who install it are less
+# likely to be stopped by "App scan recommended".
+#
+# Play Protect asks for a scan when it hasn't seen a file before, and every release is a new file. Here an emulated phone (with the
+# Play Store, not signed in to Google) installs the draft's APK as a person would, through Chrome, and taps "Scan app". Then a new
+# phone installs the same file, to see whether Google still asks. All of it is in scripts/android-scan.mjs.
+#
+# When: by itself after a Release run that succeeded, or by hand (Actions > Android scan > Run workflow).
+# Green: a new phone got the file without the question. Publish.
+# Red:   read the summary. "BLOCKED" means don't publish yet. Anything else means only that people may still be asked.
+# It's a workflow of its own, so nothing that goes wrong here can stop or change a release. It never uses the signing keys.
+#
+# Rebuilding the APK makes a new file, which needs a new scan. So does a second draft of the same version.
+name: Android scan
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to scan, such as 0.48.2 (empty = the one in package.json)
+        type: string
+        required: false
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write          # GitHub shows draft releases only to tokens that could edit them; this only reads
+
+concurrency:
+  group: android-scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120     # up to four phones, one after the other; usually two
+    steps:
+      # A plain git clone (see release.yml: actions/checkout can't fetch this repository's SHA-256 history yet)
+      - name: Check out
+        shell: bash
+        run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY.git" .
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce   # v7.2.0
+        with: { node-version: 22 }
+      - run: node tests/android-scan.mjs
+      # The only step that gets the token. The phones download the file from this computer, not from GitHub.
+      - name: Get the APK from the draft
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        shell: bash
+        run: node scripts/android-scan.mjs fetch "$RUNNER_TEMP/apk" "$VERSION"
+      - name: Install it on new phones, and let Google scan it
+        shell: bash
+        run: node scripts/android-scan.mjs scan "$RUNNER_TEMP/apk" "$RUNNER_TEMP/screens"
+      - name: Keep pictures of the phones' screens
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: android-scan-screens
+          path: |
+            ${{ runner.temp }}/screens
+            ${{ runner.temp }}/emulator.log
+          if-no-files-found: ignore
+          retention-days: 14
