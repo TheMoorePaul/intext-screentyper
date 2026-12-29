@@ -121,7 +121,7 @@ Where things live (each file starts with a comment saying what it's for, and why
 - `src/main.js`  the app itself: Binders and files, autosave and backups, the Infodrawer, menus, Settings and the other panels
 - `src/editor.js`  CodeMirror setup: per-line styling, hidden force flags and Markdown symbols, history; `src/parser.js` the
   Fountain line parser; `src/tools.js` force flags and Tab / Shift+Tab element cycling
-- `src/import.js`, `src/convert.js`  opens Fountain, FDX, Fade In, Highland, Celtx and plain text, because your old screenplays deserve to come with you
+- `src/import.js`, `src/convert.js`  opens Fountain, FDX, Fade In, Highland, Celtx, Trelby, Word and plain text, because your old screenplays deserve to come with you
 - `src/pdf.js`, `src/pdffont.js`  screenplay PDF export, no library, just math and stubbornness (and embedded fonts); `src/fdx.js` Final Draft export
 - `src/audit.js`  the structure audit's rules, and backup thinning; `src/cards.js` Character and Scene Cards; `src/titlepage.js` title pages
 - `src/colors.js`  the eight colors offered everywhere (cards, scenes, comment signers), and how scene and comment colors are kept
@@ -182,6 +182,16 @@ red until you change one. Redo is Ctrl+Shift+Z (⇧⌘Z on a Mac), not Ctrl+Y.
 You don't have to. Everything is saved about a second after you stop typing (next section). Save (Ctrl/Cmd+S) just does it right
 now. In a plain browser with no storage of its own, Save downloads a copy instead. A file in another format (FDX, Fade In,
 Highland…) is opened as a new `.fountain` next to it, so the original is never written over.
+
+InText opens Fountain, Final Draft (`.fdx`), Fade In, Highland, Celtx (the desktop app's `.celtx`), Trelby (`.trelby`) and
+Word (`.docx`). It goes by what's inside a file, not its name. For a Word file:
+- made from a screenwriting template, the paragraph styles ("Scene Heading", "Character", "Dialogue" …) say what each line is;
+- typed with indents, how far in each line sits does (character names furthest, then parentheticals, then dialogue);
+- typed flat, what each line looks like does: `INT.`/`EXT.` starts a scene, a short line in capitals followed by a line of
+  text is a character, and so on.
+
+A short first page ending in a page break becomes the title page. Bold, italic and underline come along. An old Word `.doc`
+isn't read: save it as `.docx` first. From the current online Celtx, export Fountain or Final Draft and open that.
 
 ## Binders, autosave and backups
 
@@ -911,7 +921,7 @@ lists them and what each one asks for. `npm run build` writes the full license t
 the AndroidX and Kotlin libraries) compiled into them. You can read it all in the app: Help › Licenses and notices…. The screenplay
 the tests run against isn't in the repository and isn't covered.
 
-Final Draft, Fade In, Highland, WriterDuet, Fontsource, Google Fonts and the other product names mentioned here are trademarks of
+Final Draft, Fade In, Highland, Celtx, Trelby, Microsoft Word, WriterDuet, Fontsource, Google Fonts and the other product names mentioned here are trademarks of
 their owners, named only to say what InText works with. InText isn't affiliated with or endorsed by any of them.
 
 

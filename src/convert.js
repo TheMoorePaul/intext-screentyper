@@ -10,11 +10,14 @@ const kids=n=>Array.from(n.children);
 function parasToFountain(paras,meta={}){
   // Fountain needs a blank line between elements, but never two in a row.
   const out=[],gap=()=>{if(out.length&&out[out.length-1]!=='')out.push('')};
-  Object.keys(meta).forEach(k=>{if(meta[k])out.push(k+': '+meta[k])});
+  // a value of several lines goes under its key, each line indented, as Fountain's title page writes them
+  Object.keys(meta).forEach(k=>{const v=(meta[k]||'').trim();if(!v)return;if(v.includes('\n')){out.push(k+':');v.split('\n').forEach(l=>out.push('    '+l.trim()))}else out.push(k+': '+v)});
   if(out.length)out.push('');
   paras.forEach(p=>{
     let t=(p.text||'').replace(/\r/g,'').trim();
     if(p.type==='pb'){gap();out.push('===');return}
+    if(p.type==='section'&&t){gap();out.push('# '+t);return}
+    if(p.type==='note'&&t){gap();out.push('[['+t.replace(/\]\]/g,'] ]')+']]');return}
     if(!t)return;
     if(p.type==='scene'){gap();out.push(SCENE.test(t)?t:'.'+t)}
     else if(p.type==='char'){gap();out.push((t!==t.toUpperCase()||/^[^A-Za-z0-9]/.test(t)?'@':'')+t+(p.dual===2?'^':''))}
@@ -82,3 +85,163 @@ export function celtxHtmlToFountain(doc){
   doc.querySelectorAll('p').forEach(p=>{const t=CLS[(p.className||'').toLowerCase().trim().split(/\s+/)[0]];if(t)paras.push({type:t,dual:0,text:p.textContent})});
   return parasToFountain(paras);
 }
+
+// Word (.docx)
+// A Word file is a zip of XML; word/document.xml holds the paragraphs (w:p) and word/styles.xml the styles they name. Screenplays
+// come in three kinds: from a screenwriting app or template, with styles named for the elements ("Scene Heading", "Character" ...);
+// typed with indents (character names far in, dialogue less, as on the page); and typed flat, one paragraph after another.
+// The style names decide when there are any; otherwise where the text sits, and what it looks like, does.
+const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const STYLE=[[/scene|slug/,'scene'],[/char/,'char'],[/paren/,'par'],[/dialog/,'dia'],[/trans/,'tr'],[/act|general|action|shot|descr/,'action']];
+const TWIP=1440;                                                      // Word measures in twentieths of a point: 1440 to the inch
+const on=el=>!!el&&!/^(0|false|off|none)$/i.test(el.getAttributeNS(W,'val')||'');
+const wkid=(n,name)=>n&&Array.from(n.childNodes).find(c=>c.namespaceURI===W&&c.localName===name);
+const wnum=(n,...names)=>{for(const k of names){const v=n&&n.getAttributeNS(W,k);if(v!=null&&v!=='')return parseInt(v,10)||0}return 0};
+// what a paragraph style carries: its element (by name), its indent and alignment, whether it shows in capitals; followed
+// through basedOn, since "Dialogue 2" may only change one thing of "Dialogue"
+function wordStyles(doc){
+  const by={},out={};
+  if(doc)Array.from(doc.getElementsByTagNameNS(W,'style')).forEach(st=>{if(st.getAttributeNS(W,'type')==='paragraph')by[st.getAttributeNS(W,'styleId')]=st});
+  const get=(id,seen=0)=>{
+    if(out[id]||!by[id]||seen>10)return out[id]||{};
+    const st=by[id],nm=lc((wkid(st,'name')||st).getAttributeNS(W,'val')||id),base=get((wkid(st,'basedOn')||st).getAttributeNS(W,'val'),seen+1);
+    const pPr=wkid(st,'pPr'),rPr=wkid(st,'rPr'),ind=wkid(pPr,'ind'),jc=wkid(pPr,'jc'),caps=wkid(rPr,'caps');
+    const hit=STYLE.find(([re])=>re.test(nm));
+    return out[id]={type:hit?hit[1]:base.type,left:ind?wnum(ind,'left','start'):(base.left||0),jc:jc?jc.getAttributeNS(W,'val'):base.jc,caps:caps?on(caps):!!base.caps};
+  };
+  Object.keys(by).forEach(id=>get(id));
+  return out;
+}
+export function docxToFountain(doc,stylesDoc){
+  const styles=wordStyles(stylesDoc),body=doc.getElementsByTagNameNS(W,'body')[0];
+  if(!body)throw new Error('no body');
+  const ps=[];let after=false;                                          // a page break typed at the end of the paragraph before
+  Array.from(body.getElementsByTagNameNS(W,'p')).forEach(p=>{
+    // a text box's paragraphs (and the copy Word keeps for older readers) aren't part of the flow
+    for(let a=p.parentNode;a&&a!==body;a=a.parentNode)if(a.localName==='txbxContent'||a.localName==='Fallback')return;
+    const pPr=wkid(p,'pPr'),sid=(wkid(pPr,'pStyle')||{getAttributeNS:()=>''}).getAttributeNS(W,'val'),st=styles[sid]||{};
+    const ind=wkid(pPr,'ind'),jc=wkid(pPr,'jc');
+    let text='',plain='',brk=on(wkid(pPr,'pageBreakBefore'))||after;after=false;
+    Array.from(p.getElementsByTagNameNS(W,'r')).forEach(r=>{
+      if(r.parentNode&&r.parentNode.localName==='del')return;                  // tracked deletions aren't the text
+      const rPr=wkid(r,'rPr'),caps=st.caps||on(wkid(rPr,'caps')),style=[on(wkid(rPr,'b'))&&'bold',on(wkid(rPr,'i'))&&'italic',on(wkid(rPr,'u'))&&'underline'].filter(Boolean).join(' ');
+      let run='';
+      Array.from(r.childNodes).forEach(c=>{
+        if(c.namespaceURI!==W)return;
+        if(c.localName==='t')run+=c.textContent;
+        else if(c.localName==='tab')run+='\t';
+        // a page break before any text breaks before this paragraph; after some, before the next
+        else if(c.localName==='br'||c.localName==='cr'){if(c.getAttributeNS(W,'type')==='page'){if((plain+run).trim())after=true;else brk=true}else run+='\n'}
+        else if(c.localName==='noBreakHyphen')run+='-';
+      });
+      if(caps)run=run.toUpperCase();
+      plain+=run;text+=style?emph(run,style):run;
+    });
+    // indent: the paragraph's own (or its style's), plus any tabs and spaces typed in front (half an inch a tab, Courier 12's
+    // tenth of an inch a space)
+    const lead=(plain.match(/^[\t ]*/)||[''])[0];
+    const left=(ind?wnum(ind,'left','start'):(st.left||0))+(ind?wnum(ind,'firstLine'):0)+[...lead].reduce((n,c)=>n+(c==='\t'?TWIP/2:TWIP/10),0);
+    ps.push({text:text.replace(/^[\t ]+/,'').replace(/[\t ]+$/,'').replace(/\t/g,' '),plain:plain.trim(),left,jc:(jc&&jc.getAttributeNS(W,'val'))||st.jc||'',type:st.type,brk});
+  });
+  if(!ps.some(p=>p.plain))throw new Error('empty');
+  const meta=wordTitle(ps);                                            // (takes the title page's paragraphs out of ps)
+  return parasToFountain(wordParas(ps),meta);
+}
+// A title page is what comes before the first page break, if that's before the first scene and short: the first line is the
+// title, "by" or "written by" the credit, the line after it the author, and whatever is left (address, phone) the contact.
+function wordTitle(ps){
+  const at=ps.findIndex(p=>p.brk),scene=ps.findIndex(p=>p.type==='scene'||SCENE.test(p.plain));
+  if(at<=0||(scene>=0&&scene<at))return {};
+  const l=ps.slice(0,at).map(p=>p.plain).filter(Boolean);
+  if(!l.length||l.length>15)return {};
+  ps.splice(0,at);ps[0].brk=false;
+  const i=l.findIndex(x=>/^(written\s+)?by$/i.test(x)),meta={Title:l[0]};
+  if(i>0){meta.Credit=l[i];meta.Author=l[i+1]||'';meta.Contact=l.slice(i+2).join('\n')}
+  else{
+    // "Written by Jane Doe" on one line
+    const b=l.findIndex(x=>/^(written\s+)?by\s+\S/i.test(x));
+    if(b>0){meta.Credit=/^written/i.test(l[b])?'Written by':'by';meta.Author=l[b].replace(/^(written\s+)?by\s+/i,'');meta.Contact=l.slice(b+1).join('\n')}
+    else meta.Contact=l.slice(1).join('\n');
+  }
+  return meta;
+}
+function wordParas(ps){
+  const styled=ps.filter(p=>p.type&&p.type!=='action').length>=3;            // enough element styles to trust them
+  const indented=ps.filter(p=>p.plain&&p.left>=TWIP*0.7).length>=Math.max(2,ps.filter(p=>p.plain).length*0.1);
+  const blanks=ps.some(p=>!p.plain);                                          // blank paragraphs between elements, as on a typewriter
+  const caps=t=>t===t.toUpperCase()&&/\p{L}/u.test(t);
+  // a character cue: in capitals, short, not a sentence, possibly with (V.O.) or (CONT'D)
+  const cue=t=>caps(t.replace(/\s*\([^)]*\)\s*$/,''))&&t.length<=45&&!/[.!?:,;]$/.test(t.replace(/\s*\([^)]*\)$/,''))&&!SCENE.test(t);
+  const out=[];let inDia=false;
+  ps.forEach((p,i)=>{
+    if(p.brk&&out.length)out.push({type:'pb'});
+    if(!p.plain){inDia=false;return}
+    const t=p.plain,next=ps.slice(i+1).find(x=>x.plain),nextNear=ps[i+1]&&ps[i+1].plain;
+    let type;
+    if(styled&&p.type)type=p.type;
+    else if(SCENE.test(t))type='scene';
+    else if(/^(right|end)$/.test(p.jc)||(caps(t)&&/(TO:|FADE OUT\.?|FADE TO BLACK\.?)$/.test(t)))type='tr';
+    else if(inDia&&/^\(.*\)$/.test(t)&&(!indented||p.left>=TWIP*0.7))type='par';
+    else if(inDia&&(indented?p.left>=TWIP*0.7&&p.left<TWIP*1.9:true))type='dia';
+    else if(cue(t)&&next&&!cue(next.plain)&&!SCENE.test(next.plain)&&(!blanks||nextNear)&&(indented?p.left>=TWIP*1.9:true))type='char';
+    else type=p.jc==='center'?'center':'action';
+    // dialogue runs on to the next blank paragraph, or, without them, to where the indent goes back (or one paragraph, flat)
+    if(type==='char'||type==='par')inDia=true;
+    else if(type==='dia')inDia=blanks||indented?true:!!(next&&/^\(.*\)$/.test(next.plain));
+    else inDia=false;
+    out.push({type,dual:0,text:type==='scene'||type==='char'||type==='tr'?t:p.text});
+  });
+  return out;
+}
+
+// Trelby (.trelby)
+// Trelby's file is text: after its settings (lines starting #), each line of the screenplay begins with two characters, how
+// the line ends and what element it's part of. An element runs to the line marked as its last. From Trelby's own description
+// of its format (fileformat.txt); unknown marks are read as Trelby says to: a space, and action.
+const TR_TYPE={'\\':'scene','.':'action','_':'char',':':'dia','(':'par','/':'tr','=':'shot','%':'note','@':'section'};
+const TR_NAME={Scene:'scene',Action:'action',Character:'char',Dialogue:'dia',Parenthetical:'par',Transition:'tr',Shot:'shot',Note:'note','Act break':'section'};
+const TR_JOIN={'>':' ','+':'  ','&':'','|':'\n','.':'\n'};
+export function trelbyToFountain(src){
+  const lines=src.replace(/^\uFEFF/,'').split('\n'),paras=[],meta={},titles=[];
+  let cur=null,started=false,section=false;
+  // Trelby keeps the text as typed and shows some elements in capitals; these are its defaults, and the file's settings say otherwise
+  const caps={scene:true,char:true,tr:true,shot:true,section:true};
+  for(const l of lines){
+    // settings: "#Name value" lines, and (format 2 on) "#Begin-X" ... "#End-X" blocks of key:value lines
+    if(!started&&section){
+      const m=l.match(/^Element\/([^/]+)\/Export\/AllCaps:(True|False)/);if(m&&TR_NAME[m[1]])caps[TR_NAME[m[1]]]=m[2]==='True';
+      if(l.startsWith('#End-'))section=false;continue;
+    }
+    if(!started&&l.startsWith('#Begin-')){section=true;continue}
+    if(!started&&l.startsWith('#')){
+      if(l.startsWith('#Start-Script')){started=true;continue}
+      const m=l.match(/^#Title-String (.*)$/);
+      if(m){const f=m[1].split(','),y=parseFloat(f[1])||0,size=parseFloat(f[2])||12;titles.push({y,size,text:f.slice(6).join(',').replace(/\\\\|\\n/g,x=>x==='\\n'?'\n':'\\')})}
+      continue;
+    }
+    started=true;
+    if(l.length<2)continue;
+    const lb=l[0],tp=l[1],text=l.slice(2);
+    if(!cur)cur={type:TR_TYPE[tp]||'action',dual:0,text:''};
+    cur.text+=text+(TR_JOIN[lb]===undefined?' ':TR_JOIN[lb]);
+    if(lb==='.'){paras.push(cur);cur=null}
+  }
+  if(cur)paras.push(cur);
+  // the title page: Trelby places each string by hand, so the biggest is the title, "by" starts the credit, the rest is contact
+  if(titles.length){
+    titles.sort((a,b)=>a.y-b.y);
+    const big=titles.reduce((a,b)=>b.size>a.size?b:a);
+    meta.Title=big.text.split('\n').map(s=>s.trim()).filter(Boolean).join(' ');
+    const rest=[];
+    titles.filter(t=>t!==big).forEach(t=>{
+      const l=t.text.split('\n').map(s=>s.trim()).filter(Boolean);
+      if(!meta.Credit&&l.length&&/^(written\s+)?by$/i.test(l[0])){meta.Credit=l[0];meta.Author=l.slice(1).join(', ')}
+      else rest.push(...l);
+    });
+    meta.Contact=rest.join('\n');
+  }
+  if(!paras.length&&!titles.length)throw new Error('empty');
+  // a shot is action in Fountain (in capitals, it's kept as action with !)
+  return parasToFountain(paras.map(p=>({...p,type:p.type==='shot'?'action':p.type,text:caps[p.type]?p.text.replace(/\n$/,'').toUpperCase():p.text.replace(/\n$/,'')})),meta);
+}
+

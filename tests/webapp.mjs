@@ -1290,6 +1290,52 @@ try{
     await js(`document.querySelector('#spRecent .rc[data-p="/web/Golf"]').click()`);
     ok(await seen(`document.getElementById('splash').classList.contains('closed')&&/One\\./.test(document.querySelector('.cm-content').textContent)`,8000),'…and it opens again at its new name');
   }
+  // -- Importing other screenplay formats through Open Screenplay: Word (.docx) by styles and by layout, Trelby, an old .doc
+  {
+    // a stored (uncompressed) zip, enough for a .docx
+    const zlib=await import('node:zlib');
+    const zip=files=>{const parts=[],dir=[];let off=0;
+      for(const [name,text] of Object.entries(files)){const n=Buffer.from(name),d=Buffer.from(text),crc=zlib.crc32(d);
+        const h=Buffer.alloc(30);h.writeUInt32LE(0x04034b50,0);h.writeUInt16LE(20,4);h.writeUInt32LE(crc,14);h.writeUInt32LE(d.length,18);h.writeUInt32LE(d.length,22);h.writeUInt16LE(n.length,26);
+        const c=Buffer.alloc(46);c.writeUInt32LE(0x02014b50,0);c.writeUInt16LE(20,4);c.writeUInt16LE(20,6);c.writeUInt32LE(crc,16);c.writeUInt32LE(d.length,20);c.writeUInt32LE(d.length,24);c.writeUInt16LE(n.length,28);c.writeUInt32LE(off,42);
+        parts.push(h,n,d);dir.push(c,n);off+=30+n.length+d.length}
+      const cd=Buffer.concat(dir),e=Buffer.alloc(22);e.writeUInt32LE(0x06054b50,0);e.writeUInt16LE(dir.length/2,8);e.writeUInt16LE(dir.length/2,10);e.writeUInt32LE(cd.length,12);e.writeUInt32LE(off,16);
+      return Buffer.concat([...parts,cd,e])};
+    const W='xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"',esc=t=>t.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+    const para=(t,o={})=>`<w:p><w:pPr>${o.style?`<w:pStyle w:val="${o.style}"/>`:''}${o.ind?`<w:ind w:left="${o.ind}"/>`:''}${o.jc?`<w:jc w:val="${o.jc}"/>`:''}</w:pPr><w:r>${o.b?'<w:rPr><w:b/></w:rPr>':''}<w:t xml:space="preserve">${esc(t)}</w:t>${o.page?'<w:br w:type="page"/>':''}</w:r></w:p>`;
+    const docx=(ps,styles='')=>zip({'[Content_Types].xml':'<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+      'word/document.xml':`<?xml version="1.0"?><w:document ${W}><w:body>${ps.join('')}</w:body></w:document>`,
+      ...(styles?{'word/styles.xml':`<?xml version="1.0"?><w:styles ${W}>${styles}</w:styles>`}:{})});
+    const sty=(id,name,ind,caps)=>`<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/><w:pPr>${ind?`<w:ind w:left="${ind}"/>`:''}</w:pPr>${caps?'<w:rPr><w:caps/></w:rPr>':''}</w:style>`;
+    const styled=docx([para('Night Owl',{jc:'center'}),para('Written by'),para('Paul Moore',{page:1}),
+      para('int. kitchen - night',{style:'SH'}),para('Mara pours coffee.',{style:'AC'}),para('mara',{style:'CH'}),para('(to herself)',{style:'PA'}),para('I never sleep.',{style:'DI'}),para('cut to:',{style:'TR'})],
+      sty('SH','Scene Heading',0,1)+sty('AC','Action',0,0)+sty('CH','Character',3168,1)+sty('PA','Parenthetical',2304,0)+sty('DI','Dialogue',1440,0)+sty('TR','Transition',5760,1));
+    const indented=docx([para('INT. OFFICE - DAY'),para(''),para('Lena types.'),para(''),para('LENA',{ind:3168}),para('Who took my stapler?',{ind:1440}),para(''),para('A beat.',{b:1}),para(''),para('FADE OUT.',{jc:'right'})]);
+    const flat=docx([para('EXT. BEACH - DAY'),para('Waves.'),para('SAM'),para('Where did everyone go?'),para('TESS (V.O.)'),para('(far off)'),para('Home.'),para('The tide comes in.')]);
+    const trelby='\uFEFF#Version 3\n#Begin-Config \nElement/Character/Export/AllCaps:True\n#End-Config \n#Title-String 0.0,80.0,32,cb,Times,,DARK WATER\n#Title-String 0.0,100.0,12,c,Courier,,Written by\\n\\nAnn Lee\n#Start-Script \n.@ACT ONE\n.\\int. kitchen - night\n>.Ann fills a glass. The tap\n..sputters.\n.%Too much?\n._ann\n.(quietly)\n&:I asked them to fix the tap-\n>:less sink\n|:again.\n.:Twice.\n./SMASH CUT TO:\n';
+    const oldDoc=Buffer.concat([Buffer.from([0xD0,0xCF,0x11,0xE0,0xA1,0xB1,0x1A,0xE1]),Buffer.alloc(504)]);
+    // Open Screenplay with a file chosen for it: the file chooser is answered by the page itself
+    const open=async(name,bytes)=>{
+      await load();if(await js(`document.getElementById('splash').classList.contains('closed')`)){await js(`document.getElementById('bHome').click()`);await sleep(600)}
+      await js(`(()=>{const b=Uint8Array.from(atob(${JSON.stringify(Buffer.from(bytes).toString('base64'))}),c=>c.charCodeAt(0)),f=new File([b],${JSON.stringify(name)});
+        HTMLInputElement.prototype.click=function(){if(this.type!=='file')return;const d=new DataTransfer();d.items.add(f);this.files=d.files;this.dispatchEvent(new Event('change'))};
+        document.getElementById('spOpenS').click()})()`);
+      await sleep(1800);
+    };
+    // what the import wrote: the newest .fountain of that name, read back from the browser's storage
+    const written=stem=>js(`(async()=>{const walk=async(d,out)=>{for await(const [n,h] of d.entries()){if(h.kind==='directory'&&n[0]!=='.')await walk(h,out);else if(h.kind==='file'&&n.startsWith(${JSON.stringify(stem)})&&n.endsWith('.fountain'))out.push(await (await h.getFile()).text())}return out};return (await walk(await navigator.storage.getDirectory(),[])).pop()||''})()`);
+    await open('Styled.docx',styled);let f=await written('Styled');
+    ok(/^Title: Night Owl\nCredit: Written by\nAuthor: Paul Moore/.test(f)&&/INT\. KITCHEN - NIGHT\n\nMara pours coffee\.\n\nMARA\n\(to herself\)\nI never sleep\.\n\nCUT TO:/.test(f)&&!/Night Owl\n\n.*Night Owl/s.test(f.slice(20)),'a Word screenplay made with element styles opens with its title page, scene, character, parenthetical, dialogue and transition');
+    await open('Indented.docx',indented);f=await written('Indented');
+    ok(/INT\. OFFICE - DAY\n\nLena types\.\n\nLENA\nWho took my stapler\?\n\n\*\*A beat\.\*\*\n\n> FADE OUT\./.test(f),'one typed with indents reads the indents (and keeps bold)');
+    await open('Flat.docx',flat);f=await written('Flat');
+    ok(/EXT\. BEACH - DAY\n\nWaves\.\n\nSAM\nWhere did everyone go\?\n\nTESS \(V\.O\.\)\n\(far off\)\nHome\.\n\nThe tide comes in\./.test(f),'one typed flat, with no blank lines or indents, is read from what each line looks like');
+    ok(!/Unsupported/.test(await js(`document.getElementById('toast').textContent`)),'a Word file is no longer read as Fade In (it used to open blank)');
+    await open('Dark Water.trelby',Buffer.from(trelby));f=await written('Dark Water');
+    ok(/^Title: DARK WATER\nCredit: Written by\nAuthor: Ann Lee/.test(f)&&/# ACT ONE\n\nINT\. KITCHEN - NIGHT\n\nAnn fills a glass\. The tap sputters\.\n\n\[\[Too much\?\]\]\n\nANN\n\(quietly\)\nI asked them to fix the tap-less sink again\.\n  \nTwice\.|# ACT ONE\n\nINT\. KITCHEN - NIGHT\n\nAnn fills a glass\. The tap sputters\.\n\n\[\[Too much\?\]\]\n\nANN\n\(quietly\)\nI asked them to fix the tap-less sink again\.\nTwice\./.test(f)&&/SMASH CUT TO:/.test(f),'a Trelby screenplay opens with its title page, act, note, capitals and joined lines ('+JSON.stringify(f.slice(60,200))+')');
+    await open('Old.doc',oldDoc);
+    ok(/older kind of file/.test(await js(`document.getElementById('toast').textContent`)),'an old binary .doc says what to do instead of opening its bytes');
+  }
   ok(await js(`window.__csp.length===0`),'still nothing blocked after using it (Binders, the Trash, the service worker)'+(await js(`window.__csp.join(', ')`).then(x=>x?': '+x:'')));
   // anything marked hidden really is hidden (a display rule in the stylesheet can override the hidden attribute; modals fade out instead)
   const shown=await js(`[...document.querySelectorAll('[hidden]')].filter(e=>!e.classList.contains('modal')&&!e.closest('.modal[hidden]')&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden').map(e=>e.id||e.className)`);

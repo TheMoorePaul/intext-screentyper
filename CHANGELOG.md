@@ -8,6 +8,15 @@ Versions before 0.15.0 were assigned afterwards, by retracing the project's revi
 delivered. Dates are local (Pacific time). Separate from the app version, three file formats carry their own version numbers:
 the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, format 1) and the Bible (`.bible/bible.json`, format 1).
 
+## [Unreleased]
+
+### Added
+- Open Screenplay reads Word (.docx) screenplays: by their element styles when they have them, otherwise by indents, otherwise by what each line looks like. A short first page becomes the title page.
+- Open Screenplay reads Trelby (.trelby) screenplays, with their title page, act breaks and notes.
+
+### Fixed
+- A Word file was read as a Fade In file and opened as a blank screenplay. An old binary file (such as a Word .doc) now says what to do instead of opening as garbled text.
+
 ## [0.48.2] - 2026-12-28
 
 ### Added
