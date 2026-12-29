@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version to scan, such as 0.48.2 (empty = the one in package.json)
+        description: Version to scan, such as 0.48.3 (empty = the one in package.json)
         type: string
         required: false
   workflow_run:
