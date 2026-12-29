@@ -36,7 +36,8 @@ const SPECIAL={'’':0x92,'‘':0x91,'“':0x93,'”':0x94,'–':0x96,'—':0x97
 // escaped because they are PDF string syntax.
 function enc(s){
   let o='';
-  for(const ch of s){
+  // composed first: an accent typed as its own mark after the letter (a + ◌́) is one letter here (á), not a letter and a '?'
+  for(const ch of s.normalize('NFC')){
     let c=SPECIAL[ch]??ch.codePointAt(0);
     if(c<32)c=32;else if(c>255||(c>126&&c<160&&!SP.has(c)))c=63;
     const x=String.fromCharCode(c);o+=(x==='('||x===')'||x==='\\')?'\\'+x:x;
@@ -379,7 +380,7 @@ function text(o,cf){
   const rgb=o.rgb&&o.rgb.length===3?o.rgb.map(v=>Math.max(0,Math.min(1,+v||0)).toFixed(3)).join(' '):null;
   let s;
   if(c){
-    let w=0;for(const ch of o.t){const k=codeOf(ch);w+=k>=32?c.font.widths[k-32]:0}
+    let w=0;for(const ch of o.t.normalize('NFC')){const k=codeOf(ch);w+=k>=32?c.font.widths[k-32]:0}
     const want=[...o.t].length*CW*z*1000/(12*z),tz=w?Math.max(50,Math.min(200,want/w*100)):100;
     s='BT /'+c.res+' '+pt+' Tf '+tz.toFixed(1)+' Tz '+x.toFixed(2)+' '+y.toFixed(2)+' Td ('+enc(o.t)+') Tj 100 Tz ET\n';
   }

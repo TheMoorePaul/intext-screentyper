@@ -13,8 +13,12 @@ the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, fo
 ### Added
 - Open Screenplay reads Word (.docx) screenplays: by their element styles when they have them, otherwise by indents, otherwise by what each line looks like. A short first page becomes the title page.
 - Open Screenplay reads Trelby (.trelby) screenplays, with their title page, act breaks and notes.
+- Open Screenplay reads PDFs: the screenplay is worked out from where the text sits on the page (title page, scene numbers, bold and italic, dual dialogue, speeches split across pages joined again). InText reads them itself, offline.
+- Settings › Saving › Open PDFs With PDF.js (off by default): for PDFs InText's own reader can't open, such as ones with a password, InText downloads Mozilla's PDF.js once, checks it against its pinned checksum and keeps it. Your PDF never leaves the device.
+- A .txt screenplay laid out with spaces (Celtx's Export to Text, and other apps' text exports) opens as a screenplay instead of a note.
 
 ### Fixed
+- A letter with its accent typed as a separate mark (a + ◌́) printed in PDFs as the letter and a question mark.
 - A Word file was read as a Fade In file and opened as a blank screenplay. An old binary file (such as a Word .doc) now says what to do instead of opening as garbled text.
 
 ## [0.48.2] - 2026-12-28

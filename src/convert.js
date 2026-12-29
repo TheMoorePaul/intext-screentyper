@@ -1,13 +1,13 @@
 // Converts other screenplay formats to Fountain text.
 // parasToFountain is pure; the *ToFountain functions take an already-parsed XML/HTML document.
-const SCENE=/^(INT|EXT|EST|INT\.?\/EXT|I\/E)[. ]/i;
+export const SCENE=/^(INT|EXT|EST|INT\.?\/EXT|I\/E)[. ]/i;
 const KIND={'scene heading':'scene',action:'action',general:'action',shot:'action',character:'char',parenthetical:'par',dialogue:'dia',transition:'tr'};
 const lc=s=>(s||'').trim().toLowerCase();
 const kids=n=>Array.from(n.children);
 
 // paras: [{type:'scene'|'action'|'char'|'par'|'dia'|'tr'|'center', text, dual:0|1|2}]
 // Every format is first reduced to a list of typed paragraphs, then written as Fountain here. That keeps all the Fountain quirks in one place.
-function parasToFountain(paras,meta={}){
+export function parasToFountain(paras,meta={}){
   // Fountain needs a blank line between elements, but never two in a row.
   const out=[],gap=()=>{if(out.length&&out[out.length-1]!=='')out.push('')};
   // a value of several lines goes under its key, each line indented, as Fountain's title page writes them
@@ -31,7 +31,7 @@ function parasToFountain(paras,meta={}){
 }
 
 // Final Draft stores bold/italic/underline as run styles; Fountain uses * ** _. Surrounding spaces stay outside the markers because Fountain emphasis can't start or end with a space.
-function emph(s,st){
+export function emph(s,st){
   st=lc(st);if(!s.trim())return s;
   const w=(st.includes('bold')?'**':'')+(st.includes('italic')?'*':''),u=st.includes('underline')?'_':'',m=s.match(/^(\s*)([\s\S]*?)(\s*)$/);
   return m[1]+u+w+m[2]+w+u+m[3];
@@ -181,9 +181,12 @@ function wordParas(ps){
     if(styled&&p.type)type=p.type;
     else if(SCENE.test(t))type='scene';
     else if(/^(right|end)$/.test(p.jc)||(caps(t)&&/(TO:|FADE OUT\.?|FADE TO BLACK\.?)$/.test(t)))type='tr';
-    else if(inDia&&/^\(.*\)$/.test(t)&&(!indented||p.left>=TWIP*0.7))type='par';
-    else if(inDia&&(indented?p.left>=TWIP*0.7&&p.left<TWIP*1.9:true))type='dia';
-    else if(cue(t)&&next&&!cue(next.plain)&&!SCENE.test(next.plain)&&(!blanks||nextNear)&&(indented?p.left>=TWIP*1.9:true))type='char';
+    // a speech: with blank lines between paragraphs, it runs to the next blank line, however it's indented (Celtx's text
+    // export indents only the names); without them, it runs while the lines stay indented as dialogue
+    else if(inDia&&/^\(.*\)$/.test(t)&&(blanks||!indented||p.left>=TWIP*0.7))type='par';
+    else if(inDia&&(blanks||!indented||(p.left>=TWIP*0.7&&p.left<TWIP*1.9)))type='dia';
+    // (in capitals at the names' indent, a name even if it ends with a period: "CHIEF GLOVER.")
+    else if((cue(t)||(indented&&p.left>=TWIP*1.9&&caps(t)&&t.length<=45))&&next&&!cue(next.plain)&&!SCENE.test(next.plain)&&(!blanks||nextNear)&&(indented?p.left>=TWIP*1.9:true))type='char';
     else type=p.jc==='center'?'center':'action';
     // dialogue runs on to the next blank paragraph, or, without them, to where the indent goes back (or one paragraph, flat)
     if(type==='char'||type==='par')inDia=true;
@@ -243,5 +246,67 @@ export function trelbyToFountain(src){
   if(!paras.length&&!titles.length)throw new Error('empty');
   // a shot is action in Fountain (in capitals, it's kept as action with !)
   return parasToFountain(paras.map(p=>({...p,type:p.type==='shot'?'action':p.type,text:caps[p.type]?p.text.replace(/\n$/,'').toUpperCase():p.text.replace(/\n$/,'')})),meta);
+}
+
+// Screenplay text laid out with spaces (Celtx's "Export to Text", and the plain-text exports of other apps): character names
+// pushed in with spaces, dialogue too in most, transitions far right, page numbers and (MORE) on lines of their own. Read like
+// a Word file typed with indents (wordParas), once the page furniture is gone and each wrapped paragraph is one again.
+const SPACE=TWIP/10;                                                    // a space in 12-point Courier: a tenth of an inch
+export function isIndentedScript(s){
+  const ls=s.replace(/\r\n?/g,'\n').split('\n'),body=ls.filter(l=>l.trim());
+  if(body.length<8)return false;
+  const lead=l=>(l.match(/^[ \t]*/)[0]).replace(/\t/g,'        ').length;
+  const cues=body.filter(l=>lead(l)>=15&&lead(l)<=40&&/^[^a-z]*[A-Z][^a-z]*$/.test(l.trim())&&l.trim().length<=40).length;
+  const scenes=body.filter(l=>lead(l)<8&&/^(INT|EXT|EST|INT\.?\/EXT|I\/E)[. ]/i.test(l.trim())).length;
+  return cues>=3&&(scenes>=1||cues>=8)&&body.filter(l=>lead(l)>=8).length>=body.length*.15;
+}
+export function indentedTextToFountain(src){
+  // Pages (a form feed between them) are only the export's pagination: their breaks aren't kept, and the blank lines at the
+  // head and foot of a page (around the page number) don't count. Where one page meets the next, the paragraph goes on if
+  // the page ended with (MORE) (the name repeated with (CONT'D) at the top goes) or its last line was full; otherwise the
+  // break is a blank line, as between paragraphs.
+  const cue=r=>r&&r.lead>=15&&/^[^a-z]*[A-Z][^a-z]*$/.test(r.tx)&&r.tx.length<=40;
+  const pages=src.replace(/\r\n?/g,'\n').split('\f').map(pg=>{
+    const mine=[];let more=false;
+    pg.split('\n').forEach(l=>{
+      const t=l.replace(/\t/g,'        '),tx=t.trim(),lead=t.length-t.trimStart().length;
+      if(/^\d+\.?$/.test(tx)&&lead>=30)return;                            // a page number on its own
+      if(/^\((MORE|CONTINUED)\)$/i.test(tx)){if(/MORE/i.test(tx))more=true;return}
+      if(/^(\(?CONTINUED\)?:?)(\s*\(\d+\))?$/i.test(tx))return;
+      mine.push({tx,lead});
+    });
+    while(mine.length&&!mine[0].tx)mine.shift();
+    while(mine.length&&!mine[mine.length-1].tx)mine.pop();
+    return {rows:mine,more};
+  });
+  // how wide each indent's lines run: a line that would have taken the next word didn't wrap, it ended. Taken from the bulk
+  // of the lines (the 95th percentile), so one overlong line (a long hyphenated name no wrap could break) doesn't stretch it.
+  const lens={},widest={};pages.forEach(p=>p.rows.forEach(r=>{if(r.tx)(lens[r.lead]=lens[r.lead]||[]).push(r.tx.length)}));
+  Object.keys(lens).forEach(k=>{const a=lens[k].sort((x,y)=>x-y);widest[k]=a[Math.min(a.length-1,Math.floor(a.length*.95))]});
+  const full=(a,b)=>!!(a&&b&&a.tx&&Math.abs(a.lead-b.lead)<=1&&a.tx.length+1+b.tx.split(/\s/)[0].length>(widest[a.lead]||0));
+  const rows=[];let lastCue='';
+  pages.forEach((p,k)=>{
+    let mine=p.rows;
+    if(k&&rows.length&&mine.length){
+      if(pages[k-1].more){if(cue(mine[0])&&mine[0].tx.replace(/\s*\(CONT['’]?D\)$/i,'')===lastCue)mine=mine.slice(1)}
+      // (a name or a parenthetical left at the foot of a page has its speech at the top of the next)
+      else if(!full(rows[rows.length-1],mine[0])&&!cue(rows[rows.length-1])&&!/^\(/.test(rows[rows.length-1].tx))rows.push({tx:'',lead:0});
+    }
+    mine.forEach(r=>{if(cue(r))lastCue=r.tx.replace(/\s*\(CONT['’]?D\)$/i,'');rows.push(r)});
+  });
+  const ps=[];
+  for(let i=0;i<rows.length;i++){
+    const r=rows[i];
+    if(!r.tx){ps.push({text:'',plain:'',left:0,jc:''});continue}
+    let tx=r.tx;
+    // in a speech (a name above, no blank line since), a line starting "(" starts a parenthetical, not a wrapped line
+    let speech=false;for(let k=i-1;k>=0&&rows[k].tx;k--)if(cue(rows[k])){speech=true;break}
+    // a wrapped paragraph: the next line at the same indent, whose first word wouldn't have fitted on this one
+    // (joined with a space, or none after a hyphen: "RE-" / "ELECTION")
+    const wraps=(t,n)=>!!(n&&n.tx&&full({tx:t,lead:r.lead},n)&&!(speech&&/^\(/.test(n.tx)));
+    while(wraps(tx,rows[i+1])){tx+=(/\p{L}-$/u.test(tx)&&/^\p{L}/u.test(rows[i+1].tx)?'':' ')+rows[i+1].tx;i++}
+    ps.push({text:tx,plain:tx,left:r.lead*SPACE,jc:r.lead>=45&&/:$|\.$/.test(tx)&&tx===tx.toUpperCase()?'right':''});
+  }
+  return parasToFountain(wordParas(ps));
 }
 

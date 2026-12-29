@@ -26,7 +26,7 @@ else fs.writeFileSync(path.join(fl,'index.js'),`
 const T=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
 const crc=b=>{let c=~0;for(const x of b)c=T[(c^x)&255]^(c>>>8);return ~c>>>0};
 export const strToU8=s=>new TextEncoder().encode(s),strFromU8=b=>new TextDecoder().decode(b);
-import zlib from 'node:zlib';export const unzlibSync=b=>new Uint8Array(zlib.inflateSync(b));
+import zlib from 'node:zlib';export const unzlibSync=b=>new Uint8Array(zlib.inflateSync(b)),inflateSync=b=>new Uint8Array(zlib.inflateRawSync(b));
 export function zipSync(files){const parts=[],cd=[];let off=0;
   for(const [name,data0] of Object.entries(files)){const data=Array.isArray(data0)?data0[0]:data0,nm=strToU8(name),c=crc(data);
     const lh=Buffer.alloc(30);lh.writeUInt32LE(0x04034b50,0);lh.writeUInt16LE(20,4);lh.writeUInt32LE(c,14);lh.writeUInt32LE(data.length,18);lh.writeUInt32LE(data.length,22);lh.writeUInt16LE(nm.length,26);
@@ -1383,7 +1383,7 @@ section('The web app (PWA): files, Trash, offline, self-hosting');
   writeServiceWorker(d,'9.9.9');const sw=fs.readFileSync(path.join(d,'sw.js'),'utf8');
   ok(/const VERSION="9\.9\.9",FILES=\["\.\/","\.\/assets\/a-1x2\.js","\.\/early\.js","\.\/index\.html"\]/.test(sw),'sw.js lists every file of the build (not source maps, not itself), under this version\'s name');
   const hdr=rd('deploy/security-headers.conf'),csp=hdr.match(/Content-Security-Policy "([^"]+)"/)[1];
-  ok(rd('deploy/Caddyfile').includes(csp)&&/script-src 'self';/.test(csp)&&/frame-ancestors 'none'/.test(csp),'nginx and Caddy send the same strict Content-Security-Policy');
+  ok(rd('deploy/Caddyfile').includes(csp)&&/script-src 'self' blob:;/.test(csp)&&/worker-src 'self' blob:;/.test(csp)&&/frame-ancestors 'none'/.test(csp),'nginx and Caddy send the same strict Content-Security-Policy (scripts only from the app, or from a blob: InText made after checking it: PDF.js)');
   const dk=rd('Dockerfile'),cp=rd('compose.yaml'),srv=rd('server/server.mjs');
   ok(/FROM nginx[^\n]* AS web/.test(dk)&&/AS server\n[\s\S]*USER node[\s\S]*CMD \["node", "server\/server\.mjs"\]\s*$/.test(dk),'the container: the server version by default (last stage, unprivileged user), the plain web app with --target web');
   ok(/intext-data:\/data/.test(cp)&&/127\.0\.0\.1:8080:8080/.test(cp)&&/INTEXT_PASSWORD: \$\{INTEXT_PASSWORD:\?/.test(cp),'compose.yaml keeps Binders in a volume, publishes to this machine only, and won\'t start without a password');
@@ -2543,6 +2543,35 @@ console.log('\nThe Shelf\'s menu');
   const rs=fs.readFileSync(path.join(root,'src-tauri/src/lib.rs'),'utf8');
   ok(/A Bible goes to the Trash by Delete Bible/.test(rs)&&/fn duplicates_never_write_over/.test(rs)&&/create_new\(true\)/.test(rs),'the app checks each step too: a Bible isn\'t trashed whole, and a copy never writes over anything');
   fs.rmSync(sh,{recursive:true,force:true});
+}
+
+section('Opening a PDF or laid-out text: this screenplay, exported and read back');
+{
+  const pr=await M('pdfread'),pl=await M('pdflayout'),cv=await M('convert');
+  // the screenplay as a list of elements (kind and text, in capitals: InText prints the title in capitals), to compare
+  const els=(t,up=true)=>{const x=meta.splitMeta(t);return parser.parse(x.body.split('\n')).filter(i=>i.type&&!['blank','note','boneyard','section','synopsis','pagebreak','empty'].includes(i.type))
+    .map(i=>{const v=i.type+'\t'+(i.text||'').replace(/[*_]/g,'').replace(/[ \t]+/g,' ').replace(/ ?\n ?/g,'|').replace(/\s*\^$/,'').replace(/^[!@.>~]/,'').replace(/ #[^#]+#$/,'').trim().normalize('NFC');return up?v.toUpperCase().replace(/^[A-Z]+\t/,m=>m.toLowerCase()):v}).filter(e=>!/\t$/.test(e))};
+  const orig=els(fixture),differ=back=>{const st=diffM.stats(diffM.diffLines(orig,els(back)));return Math.max(st.add,st.del)};
+  for(const o of [{},{sceneNums:true},{contd:true,sceneNums:true},{split:false}]){
+    const back=pl.pdfToFountain(pr.readPdf(pdf.buildPdf(itemsM,o))),d=differ(back);
+    // what a PDF can't say: two headings with no INT./EXT. ("MONTAGE - VARIOUS"), and an action paragraph InText split at a sentence
+    ok(d<=6,'exported as a PDF ('+(Object.keys(o).join(', ')||'default options')+') and opened again: '+d+' of '+orig.length+' elements differ');
+  }
+  const back=pl.pdfToFountain(pr.readPdf(pdf.buildPdf(itemsM,{contd:true,sceneNums:true})));
+  ok(/^Title: \*?\*?SUNSET NIGHTS|^Title: SUNSET NIGHTS/m.test(back)&&!/\(MORE\)/.test(back)&&/#1#/.test(back),'the title page comes back as a title page, scene numbers as #n#, and no (MORE)');
+  ok(!/ZASRA\?/.test(back)&&/ZASR(Á|Á)NTSY/i.test(back),'an accent typed as its own mark prints, and reads back, as the letter');
+  // the same screenplay as a text export, everything pushed in with spaces, wrapped, paged; and as Celtx lays it out (names only)
+  const W={action:[0,60],scene:[0,60],dia:[10,35],par:[16,25],char:[22,38],tr:[55,15],center:[20,40]},C2={action:[0,60],scene:[0,60],dia:[0,60],par:[0,60],char:[20,40],tr:[0,60],center:[0,60]};
+  const wrap=(t,w)=>{const o=[];let l='';for(const word of t.split(' ')){if(l&&(l+' '+word).length>w){o.push(l);l=word}else l=l?l+' '+word:word}if(l||!o.length)o.push(l);return o};
+  const layOut=lay=>{const lines=[];let prev=null;
+    for(const e of els(fixture,false).map(x=>x.split('\t'))){const k=lay[e[0]]?e[0]:'action';if(!(['dia','par'].includes(k)&&['char','par','dia'].includes(prev))&&prev)lines.push('');
+      for(const para of e[1].split('|'))for(const l of wrap(para,lay[k][1]))lines.push(' '.repeat(lay[k][0])+l);prev=k}
+    let out='';for(let i=0;i<lines.length;i+=55)out+=(i?'\f'+' '.repeat(70)+(i/55+1)+'.\n\n':'')+lines.slice(i,i+55).join('\n')+'\n';return out};
+  for(const [name,lay] of [['every element at its indent',W],['only the names pushed in (Celtx)',C2]]){
+    const txt=layOut(lay),d=differ(cv.indentedTextToFountain(txt));
+    ok(cv.isIndentedScript(txt)&&d<=12,'laid out as text, '+name+', and opened again: '+d+' of '+orig.length+' elements differ');
+  }
+  ok(!cv.isIndentedScript('Shopping\n\neggs\nmilk\n    bread\n'),'an ordinary text file isn\'t taken for a screenplay');
 }
 
 console.log('\n'+passes+' passed, '+fails+' failed');

@@ -24,7 +24,8 @@
     "security": {
       "csp": {
         "default-src": "'self'",
-        "script-src": "'self'",
+        "script-src": "'self' blob:",
+        "worker-src": "'self' blob:",
         "style-src": "'self' 'unsafe-inline'",
         "img-src": "'self' blob: data: asset: http://asset.localhost https://api.openverse.org",
         "font-src": "'self' data: blob:",

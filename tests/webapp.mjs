@@ -52,9 +52,16 @@ ws.onmessage=e=>{
 // Openverse (Settings › Theme › Background) can't be reached from here: the browser's requests to it are answered by the test,
 // with a search result and the fixture picture, and every request is remembered so the test can see what InText asked for.
 const openverseAsked=[];
+const pdfjsAsked=[];let pdfjsServe=()=>null;
 const PIC=fs.readFileSync(new URL('./fixtures/pixel.jpg',import.meta.url)).toString('base64');
 async function fakeNet(p){
-  const u=p.request.url;openverseAsked.push(u);
+  const u=p.request.url;
+  // PDF.js from the CDN: answered from the npm package the test fetched (or, to test the check, a changed copy)
+  const pj=u.match(/^https:\/\/cdn\.jsdelivr\.net\/npm\/pdfjs-dist@[^/]+\/(.+)$/);
+  if(pj){pdfjsAsked.push(pj[1]);const b=pdfjsServe(pj[1]);
+    return b?send('Fetch.fulfillRequest',{requestId:p.requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'text/javascript'},{name:'Access-Control-Allow-Origin',value:'*'}],body:b.toString('base64')})
+      :send('Fetch.fulfillRequest',{requestId:p.requestId,responseCode:404,responseHeaders:[{name:'Access-Control-Allow-Origin',value:'*'}],body:''})}
+  openverseAsked.push(u);
   if(/\/v1\/images\/\?/.test(u)){
     const results=[{id:'aaaa-1',title:'Misty forest',creator:'Jo Example',license:'cc0',foreign_landing_url:'https://example.org/1'},
       {id:'bbbb-2',title:'Pine road',creator:'Sam Example',license:'cc0',foreign_landing_url:'https://example.org/2'},
@@ -367,7 +374,7 @@ try{
   ok(await js(`JSON.parse(localStorage.getItem('fountain:pdf')).sceneNums===true`),'Export: a default is kept as soon as it changes');
   // Theme › Background: a CC0 picture from Openverse behind the page, blurred; No Picture goes back
   {
-    await send('Fetch.enable',{patterns:[{urlPattern:'https://api.openverse.org/*'}]});
+    await send('Fetch.enable',{patterns:[{urlPattern:'https://api.openverse.org/*'},{urlPattern:'https://cdn.jsdelivr.net/npm/pdfjs-dist@*'}]});
     await js(`document.querySelector('#lookd [data-pt="theme"]').click()`);await sleep(200);
     ok(await js(`document.getElementById('bgS').textContent==='None'&&document.getElementById('bgBlurRow').hidden&&document.getElementById('bgOff').disabled`),'Theme › Background starts as Gray (no blur slider yet)');
     await click('#bgFind');await until(`!document.getElementById('bgd').hidden`);
@@ -1335,6 +1342,62 @@ try{
     ok(/^Title: DARK WATER\nCredit: Written by\nAuthor: Ann Lee/.test(f)&&/# ACT ONE\n\nINT\. KITCHEN - NIGHT\n\nAnn fills a glass\. The tap sputters\.\n\n\[\[Too much\?\]\]\n\nANN\n\(quietly\)\nI asked them to fix the tap-less sink again\.\n  \nTwice\.|# ACT ONE\n\nINT\. KITCHEN - NIGHT\n\nAnn fills a glass\. The tap sputters\.\n\n\[\[Too much\?\]\]\n\nANN\n\(quietly\)\nI asked them to fix the tap-less sink again\.\nTwice\./.test(f)&&/SMASH CUT TO:/.test(f),'a Trelby screenplay opens with its title page, act, note, capitals and joined lines ('+JSON.stringify(f.slice(60,200))+')');
     await open('Old.doc',oldDoc);
     ok(/older kind of file/.test(await js(`document.getElementById('toast').textContent`)),'an old binary .doc says what to do instead of opening its bytes');
+  // -- PDFs: InText's own reader, then PDF.js (Settings › Saving › Open PDFs With PDF.js) for what it can't open
+  {
+    const fx=n=>fs.readFileSync(new URL('./fixtures/'+n,import.meta.url));
+    const toast=()=>js(`document.getElementById('toast').textContent`);
+    await js(`localStorage.removeItem('fountain:pdfjs')`);
+    await open('The Long Night.pdf',fx('intext-export.pdf'));let f=await written('The Long Night');
+    ok(/^Title: THE LONG NIGHT\nCredit: Written by\nAuthor: Paul Moore\nContact:\n    paul@example\.com\n    555 0100\nDraft date: December 2026/.test(f)&&/INT\. DINER - NIGHT #1#\n\nMaya wipes the \*\*counter\*\* slowly\. The neon sign outside \*buzzes\* and flickers, casting a pink glow across the empty booths and the chrome stools by the window\.\n\nMAYA\n\(without looking up\)\nWe're closed\./.test(f),'a PDF InText exported opens again: title page, scene numbers, bold and italic, paragraphs joined, parenthetical');
+    ok(/BRAD\nLeft\.\n\nCARL\^\nRight\./.test(f)&&/> FADE OUT\./.test(f)&&/> THE END </.test(f)&&/\nCUT TO:\n/.test(f)&&!/\(MORE\)|CONT'D/.test(f),'…with dual dialogue, transitions and centered text, and no (MORE) or (CONT\'D) left from the page breaks');
+    await open('Garage.pdf',fx('chrome-print.pdf'));f=await written('Garage');
+    ok(/^INT\. GARAGE - NIGHT\n\nRay tinkers with an engine that refuses to start no matter what he tries, and he's tried everything\.\n\nRAY\n\(muttering\)\nCome on, come on\. Just once, for me\. I'm begging you here\.\n\nCUT TO:\n\nEXT\. DRIVEWAY - DAY\n\nThe car \*\*roars\*\* to life\./.test(f),'one printed by a browser (fonts with a ToUnicode map) opens with its layout read');
+    await open('Night Owl.pdf',fx('libreoffice.pdf'));f=await written('Night Owl');
+    ok(/^Title: Night Owl\nCredit: Written by\nAuthor: Paul Moore\nContact: paul@example\.com/.test(f)&&/INT\. KITCHEN - NIGHT\n\nMara pours coffee\. The pot is \*\*empty\*\*\n\nMARA\n\(to herself\)\nI never sleep\.\n\nJOE \(O\.S\.\)\nNobody does\.\n\nCUT TO:/.test(f),'one from a word processor (words in kerned pieces) too');
+    await open('Cut short.pdf',fx('intext-export.pdf').subarray(0,300));
+    ok(/damaged/.test(await toast()),'a PDF cut short says so plainly ('+(await toast()).slice(0,60)+'…)');
+    await open('Locked.pdf',fx('locked-empty.pdf'));
+    ok(/locked with a password[\s\S]*Open PDFs With PDF\.js/.test(await toast()),'a locked PDF says InText’s own reader can’t open it, and which setting can');
+    // PDF.js: the official package from npm (its integrity checked against the registry's), served for the CDN's address
+    let tgz=null;
+    try{
+      if(process.env.PDFJS_TGZ)tgz=fs.readFileSync(process.env.PDFJS_TGZ);
+      else{const meta=await (await fetch('https://registry.npmjs.org/pdfjs-dist/6.5.438')).json(),b=Buffer.from(await (await fetch(meta.dist.tarball)).arrayBuffer());
+        const c=await import('node:crypto');if('sha512-'+c.createHash('sha512').update(b).digest('base64')===meta.dist.integrity)tgz=b}
+    }catch(e){}
+    if(!tgz)console.log('  skip PDF.js: the pdfjs-dist package couldn’t be fetched from npm here (set PDFJS_TGZ to a copy of pdfjs-dist-6.5.438.tgz)');
+    else{
+      const zl=await import('node:zlib'),tar=zl.gunzipSync(tgz),files={};
+      for(let o=0;o+512<=tar.length;){const name=tar.toString('utf8',o,o+100).replace(/\0.*$/s,''),size=parseInt(tar.toString('utf8',o+124,o+136).replace(/\0.*$/s,'').trim()||'0',8);if(!name)break;files[name.replace(/^package\//,'')]=tar.subarray(o+512,o+512+size);o+=512+Math.ceil(size/512)*512}
+      const real=n=>files[n]||null;
+      await send('Fetch.enable',{patterns:[{urlPattern:'https://api.openverse.org/*'},{urlPattern:'https://cdn.jsdelivr.net/npm/pdfjs-dist@*'}]});
+      await js(`localStorage.setItem('fountain:pdfjs','on')`);
+      // a changed copy is refused: nothing kept, and InText's own reader opens what it can
+      pdfjsServe=n=>{const b=real(n);if(!b)return null;if(/worker/.test(n)){const c=Buffer.from(b);c[100]^=1;return c}return b};
+      await open('Tampered.pdf',fx('intext-export.pdf'));f=await written('Tampered');
+      ok(/INT\. DINER - NIGHT #1#/.test(f)&&!(await js(`caches.open('pdfjs-6.5.438').then(c=>c.keys()).then(k=>k.some(r=>/worker/.test(r.url)))`)),'a PDF.js download that isn’t the pinned file is thrown away, never kept, and InText’s own reader opens the PDF');
+      await open('Locked again.pdf',fx('locked-empty.pdf'));
+      ok(/wasn’t the expected file/.test(await toast()),'…and what only PDF.js could open says the download wasn’t the expected file');
+      pdfjsServe=real;pdfjsAsked.length=0;
+      await open('Unlocked.pdf',fx('locked-empty.pdf'));await sleep(1500);f=await written('Unlocked');
+      ok(/INT\. DINER - NIGHT #1#\n\nMaya wipes the \*\*counter\*\* slowly/.test(f)&&/BRAD\nLeft\.\n\nCARL\^\nRight\./.test(f)&&pdfjsAsked.includes('legacy/build/pdf.worker.min.mjs'),'the real PDF.js is downloaded, checked and used: a PDF locked with an empty password opens, bold and dual dialogue included');
+      ok(await js(`caches.open('pdfjs-6.5.438').then(c=>c.keys()).then(k=>k.length===2)`),'…and it’s kept for next time');
+      pdfjsAsked.length=0;
+      await open('Password.pdf',fx('locked-night.pdf'));
+      ok(await seen(`!document.getElementById('ask').hidden&&document.getElementById('askI').type==='password'`,6000),'a PDF with a real password asks for it, typed as dots');
+      await answer('wrong');
+      ok(await seen(`!document.getElementById('ask').hidden&&/didn’t open it/.test(document.getElementById('askM').textContent)`,6000),'a wrong password asks again');
+      await answer('night');await sleep(1500);f=await written('Password');
+      ok(/INT\. DINER - NIGHT #1#/.test(f)&&pdfjsAsked.length===0&&await js(`document.getElementById('askI').type==='text'&&document.getElementById('askI').value===''`),'the right one opens it, with the kept PDF.js (nothing downloaded again), and the box forgets it');
+    }
+    await js(`localStorage.removeItem('fountain:pdfjs')`);
+    // a screenplay laid out with spaces, as Celtx's text export does (only the names pushed in), is converted, not a note
+    const celtx=['INT. LOBBY - DAY','','Rain drums on the glass doors. A clerk waits behind the desk, watching the','clock.','','                    CLERK','(without looking up)','We close at six.','','                    DANA','Then I have four minutes.','','EXT. STREET - NIGHT','','Empty.','','                    CLERK','Goodnight.'].join('\n');
+    await open('Lobby.txt',Buffer.from(celtx));f=await written('Lobby');
+    ok(/^INT\. LOBBY - DAY\n\nRain drums on the glass doors\. A clerk waits behind the desk, watching the clock\.\n\nCLERK\n\(without looking up\)\nWe close at six\.\n\nDANA\nThen I have four minutes\.\n\nEXT\. STREET - NIGHT\n\nEmpty\.\n\nCLERK\nGoodnight\./.test(f),'a .txt screenplay laid out with spaces (Celtx’s text export) opens as a screenplay, wrapped lines joined ('+JSON.stringify(f.slice(0,80))+')');
+    await open('Shopping.txt',Buffer.from('eggs\nmilk\n   bread\n'));
+    ok(await js(`!document.getElementById('splash').classList.contains('closed')||!!document.querySelector('.cm-content')`),'an ordinary .txt still opens as it is');
+  }
   }
   ok(await js(`window.__csp.length===0`),'still nothing blocked after using it (Binders, the Trash, the service worker)'+(await js(`window.__csp.join(', ')`).then(x=>x?': '+x:'')));
   // anything marked hidden really is hidden (a display rule in the stylesheet can override the hidden attribute; modals fade out instead)

@@ -46,7 +46,9 @@ import '@fontsource/courier-prime/700-italic.css';           // bold italic too,
 // so they are loaded on first use instead of at start-up. Vite turns each into its own small file.
 var pdfMod=null;
 function loadPdf(){return pdfMod?Promise.resolve(pdfMod):import('./pdf.js').then(function(m){return pdfMod=m})}
-function importFile(f){return import('./import.js').then(function(m){return m.importFile(f)})}
+// (with Settings › Saving › Open PDFs With PDF.js, and a password asked for when a PDF has one)
+function importFile(f){return import('./import.js').then(function(m){return m.importFile(f,{pdfjs:pdfjsOn(),askPassword:askPdfPassword})})}
+function askPdfPassword(again){return ask({title:'This PDF has a password',message:again?'That password didn’t open it. Try again?':'Type its password to open it. It’s used only to read the file, and isn’t kept.',input:true,secret:true,ok:'Open'})}
 function buildPack(o){return import('./pack.js').then(function(m){return m.buildPack(o)})}
 function toFdx(t){return import('./fdx.js').then(function(m){return m.fountainToFdx(t)})}
 
@@ -351,7 +353,8 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!recording&
    The writing itself is saved about a second after typing stops (flush); this is the timed, timecoded copy in .binder/backups
    (backup), made only if the text changed since the last one. 30 minutes unless chosen; kept on this device. */
 $('imgOptB').addEventListener('click',function(){store(IMG_OPT,imgOptOn()?'off':'on');fillSaving()});
-function fillSaving(){$('imgOptS').textContent=imgOptOn()?'On':'Off';syncSwitches();pickSeg($('bkEvery'),'min',backupMinutes())}
+$('pdfjsB').addEventListener('click',function(){store(PDFJS,pdfjsOn()?'off':'on');fillSaving()});
+function fillSaving(){$('imgOptS').textContent=imgOptOn()?'On':'Off';$('pdfjsS').textContent=pdfjsOn()?'On':'Off';syncSwitches();pickSeg($('bkEvery'),'min',backupMinutes())}
 $('bkEvery').addEventListener('click',function(e){var x=e.target.closest('[data-min]');if(!x)return;store(BK_EVERY,x.dataset.min);scheduleBackups();fillSaving()});
 
 /* --- Settings › Spelling: checking on or off, and the words in the two dictionaries --- */
@@ -3609,10 +3612,13 @@ async function looseWhere(){return (await looseHome()).split(/[\\/]/).filter(Boo
 // into a new .fountain file in Documents/InText, so the original is never touched.
 async function openScreenplayDialog(){
   var r=await pickFile(null,{max:MAX_IMPORT,what:'file'});if(!r)return;
-  if(r.path&&SCRIPTX.test(r.path))return openPath(r.path);
+  // a .txt that's a screenplay laid out with spaces (Celtx's text export) is converted, like another app's file; any other
+  // text opens as it is
+  var laidOut=/\.txt$/i.test(r.file.name)&&await isLaidOutText(r.file);
+  if(r.path&&SCRIPTX.test(r.path)&&!laidOut)return openPath(r.path);
   var dir=await looseHome();
   // The web app only gets the file, not where it lives: a screenplay or note is copied in as it is (the original is untouched)
-  if(!r.path&&SCRIPTX.test(r.file.name)){
+  if(!r.path&&SCRIPTX.test(r.file.name)&&!laidOut){
     var nm=await uniqueIn(dir,cleanName(r.file.name.replace(/\.[^.]+$/,''))||'Imported',extOf(r.file.name).toLowerCase());
     await writeText(join(dir,nm),new TextDecoder().decode(new Uint8Array(await r.file.arrayBuffer())).replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n'));
     return openPath(join(dir,nm));
@@ -4382,6 +4388,11 @@ $('list').addEventListener('drop',function(e){
 });
 
 /* --- opening and copying --- */
+// A .txt holding a screenplay laid out with spaces (convert.js isIndentedScript), rather than a note
+// (no line pushed far in: an ordinary note, known without loading the importer)
+async function isLaidOutText(f){
+  try{var t=new TextDecoder().decode(new Uint8Array(await f.arrayBuffer()));if(!/^[ \t]{10,}\S/m.test(t))return false;return (await import('./import.js')).isIndentedScript(t)}catch(e){return false}
+}
 // Open... imports a file (Fountain, Final Draft, Fade In...). In the native app the result becomes a NEW script in the binder,
 // so the original file is never touched; in a browser it replaces the text (one Undo step restores it).
 async function loadFile(f){
@@ -4392,7 +4403,7 @@ async function loadFile(f){
     if(f.size>lim)throw tooBig(f.name,f.size,lim,lim===MAX_TEXT?'screenplay or note':'file');
     // .md / .markdown / .txt open as notes in the Markdown editor. A .txt that is really Final Draft or Open Screenplay XML still goes through the importer.
     var head=new TextDecoder().decode(new Uint8Array(await f.slice(0,400).arrayBuffer()));
-    var asNote=isNoteName(f.name)&&!/<FinalDraft|<document[\s>]/i.test(head);
+    var asNote=isNoteName(f.name)&&!/<FinalDraft|<document[\s>]/i.test(head)&&!(/\.txt$/i.test(f.name)&&await isLaidOutText(f));
     var r=asNote?{text:new TextDecoder().decode(new Uint8Array(await f.arrayBuffer())).replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n')}:await importFile(f);
     if(native&&binder&&loose){                                     // no binder open: the import becomes a new loose file in Documents/InText
       await flush();
@@ -5145,6 +5156,9 @@ async function freeImageName(dir,name,bytes){
 }
 // Optimize pictures as they're added (imgopt.js): on unless turned off; kept on this device, like the backup interval
 var IMG_OPT='fountain:imgopt';
+// Settings › Saving › Open PDFs With PDF.js: off by default (it downloads code); pdfjs.js says how that's kept safe
+var PDFJS='fountain:pdfjs';
+function pdfjsOn(){return store(PDFJS)==='on'}
 function imgOptOn(){return store(IMG_OPT)!=='off'}
 function kb(n){return n<1e6?Math.max(1,Math.round(n/1024))+' KB':(n/1048576).toFixed(1)+' MB'}
 // Pick a picture file and copy it into .binder/images under a name that is not taken. The original file is never touched.
