@@ -2572,6 +2572,28 @@ section('Opening a PDF or laid-out text: this screenplay, exported and read back
     ok(cv.isIndentedScript(txt)&&d<=12,'laid out as text, '+name+', and opened again: '+d+' of '+orig.length+' elements differ');
   }
   ok(!cv.isIndentedScript('Shopping\n\neggs\nmilk\n    bread\n'),'an ordinary text file isn\'t taken for a screenplay');
+  // Export as Text: the PDF's layout in spaces, read back by the text import
+  const tx=await M('textexport'),dx=await M('docx');
+  for(const o of [{},{sceneNums:true},{contd:true,sceneNums:true}]){
+    const t=tx.buildText(itemsM,o),d=differ(cv.indentedTextToFountain(t));
+    ok(cv.isIndentedScript(t)&&d<=10,'exported as text ('+(Object.keys(o).join(', ')||'default options')+') and opened again: '+d+' of '+orig.length+' elements differ');
+  }
+  const t0=tx.buildText(itemsM,{});
+  ok(/^\n{16} +SUNSET NIGHTS\n/.test(t0)&&t0.split('\f').length===pdf.renderPages(itemsM,{}).length,'the text has the title page, and one page for every page of the PDF');
+  // Export to Word: the parts a Word file needs, a style for every element, page numbers in the header from the second page
+  const fflateM=await import(pathToFileURL(path.join(work,'node_modules/fflate/index.js')).href);
+  const zx=fflateM.unzipSync(dx.buildDocx(itemsM,{sceneNums:true})),dtx=k=>new TextDecoder().decode(zx[k]);
+  ok(['[Content_Types].xml','_rels/.rels','word/document.xml','word/styles.xml','word/settings.xml','word/header1.xml','word/_rels/document.xml.rels','docProps/core.xml'].every(k=>zx[k]),'the Word file has all its parts');
+  const docXml=dtx('word/document.xml'),styXml=dtx('word/styles.xml');
+  ok(['Scene Heading','Action','Character','Parenthetical','Dialogue','Transition','Centered','Lyrics'].every(n=>styXml.includes('<w:name w:val="'+n+'"/>')),'every element has a style of its own, named for it');
+  const nScenes=orig.filter(e=>/^scene\t/.test(e)).length,nChars=orig.filter(e=>/^char\t/.test(e)).length;
+  ok((docXml.match(/<w:pStyle w:val="SceneHeading"\/>/g)||[]).length===nScenes&&(docXml.match(/<w:pStyle w:val="Character"\/>/g)||[]).length===nChars,'one Scene Heading paragraph for each of the '+nScenes+' scenes, one Character for each of the '+nChars+' speeches');
+  ok(/<w:titlePg\/>/.test(docXml)&&/<w:pgNumType w:start="1"\/>/.test(docXml)&&/ PAGE /.test(dtx('word/header1.xml')),'page numbers in the header, from the second page of the screenplay (as the PDF)');
+  // the order Word insists on in a paragraph's properties
+  const order=['pStyle','keepNext','pageBreakBefore','framePr','tabs','spacing','ind','jc','sectPr'];
+  const bad=[...docXml.matchAll(/<w:pPr>(.*?)<\/w:pPr>/g)].map(m=>[...m[1].matchAll(/<w:(\w+)/g)].map(x=>x[1]).filter(n=>order.includes(n))).find(l=>l.some((n,k)=>k&&order.indexOf(n)<order.indexOf(l[k-1])));
+  ok(!bad,'every paragraph\'s properties are in the order Word requires'+(bad?' ('+bad.join(',')+')':''));
+
 }
 
 console.log('\n'+passes+' passed, '+fails+' failed');

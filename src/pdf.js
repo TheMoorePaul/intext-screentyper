@@ -116,8 +116,10 @@ function segsOf(line,col,extra=0){
   return out.length?out:[{col,t:'',st:extra}];
 }
 
-const CONTD=/\(CONT'D\)\s*$/;
-const contCue=c=>CONTD.test(c)?c:c+" (CONT'D)";   // never double up if the writer already typed it
+export const CONTD=/\(CONT'D\)\s*$/;
+export const contCue=c=>CONTD.test(c)?c:c+" (CONT'D)";   // never double up if the writer already typed it
+// (the Word and text exports, docx.js and textexport.js, use these too, so a screenplay reads the same in every format)
+export {rcleanC,upR,CB,IND,WID,COLS};
 
 // Parsed lines -> rows. A row is one printed line: {segs:[{col,t,it}]} (segments allow two dual-dialogue columns on one line),
 // or a spacer {blank:true}, or a forced page break {brk:true}.

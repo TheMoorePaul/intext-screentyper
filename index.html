@@ -462,7 +462,7 @@
       <div class="lbl hl-files">Backups</div>
       <p class="hl-files">⋯ › <b>Compare with a backup…</b> shows what changed since any backup, and can restore it. <b>Backups</b>, at the bottom of the Binder tab, lists every backup in the Binder; how many are kept is set in Binder Settings (the gear beside it). Restoring a screenplay’s backup brings back its fonts, text sizes and pictures as they were.</p>
       <div class="lbl">Exporting</div>
-      <p>⋯ › <b>Export…</b>: a PDF (with a watermark if you like), emailing the PDF, Final Draft (FDX), a Carbon Copy, or the Fountain text. <b>Yeet Binder</b> packs a screenplay with its fonts, pictures and styling for another InText user.</p>
+      <p>⋯ › <b>Export…</b>: a PDF (with a watermark if you like), emailing the PDF, Final Draft (FDX), Word (.docx), text laid out like the pages, <b>Sides</b> (a PDF of the scenes you choose, with their scene numbers), a Carbon Copy, or the Fountain text. <b>Yeet Binder</b> packs a screenplay with its fonts, pictures and styling for another InText user.</p>
     </section>
     <section id="ht-help" role="tabpanel" aria-labelledby="htb-help" hidden>
       <button class="row" data-m="keys"><span>Keyboard shortcuts…<small>Settings › Shortcuts: every shortcut, and changing any of them. Two actions on the same keys are marked.</small></span></button>
@@ -536,6 +536,9 @@
     <button class="row" data-m="pdf"><span>Export to PDF…<small>A printable screenplay, with its title page, fonts and pictures.</small></span></button>
     <button class="row" data-m="mailpdf"><span>Email PDF…<small>Makes the PDF and opens a new email with it attached.</small></span></button>
     <button class="row" data-m="fdx"><span>Export to Final Draft (FDX)…<small>For Final Draft, Fade In, Highland, WriterDuet and others.</small></span></button>
+    <button class="row" data-m="docx"><span>Export to Word (.docx)…<small>For readers and collaborators who work in Word: each element has its own style, on the standard screenplay page.</small></span></button>
+    <button class="row" data-m="txt"><span>Export as Text…<small>Plain text laid out like the pages, for an email or a text editor.</small></span></button>
+    <button class="row" data-m="sides"><span>Sides…<small>A PDF of only the scenes you choose, with the script’s scene numbers, for an audition, a table read or a day’s shoot.</small></span></button>
     <button class="row" data-m="pack"><span>Yeet Binder…<small>This screenplay with its fonts, pictures and styling, in one .yeetbin file to send to another InText writer.</small></span></button>
     <button class="row" data-m="carbon"><span>Carbon Copy…<small>A dated copy of this file, saved wherever you like.</small></span></button>
     <button class="row" data-m="copy"><span>Copy Fountain Text<small>The whole script as plain text, ready to paste anywhere.</small></span></button>
@@ -625,8 +628,15 @@
     <h2 id="pdfH">Export to PDF</h2>
     <div class="pdfbody">
     <div class="pside">
+    <!-- Sides: which scenes, picked from the screenplay's own list (scene numbers as the full script has them) -->
+    <div id="sidesBox" hidden>
+      <div class="lbl sidesh"><span>Scenes</span><span class="grow"></span><button type="button" id="sidesAll">All</button><button type="button" id="sidesNone">None</button></div>
+      <div id="sidesList" class="sideslist" role="group" aria-label="Scenes to include"></div>
+    </div>
     <div class="lbl">Options</div>
     <div class="opts">
+      <label id="oSidesPageL" hidden><input type="checkbox" id="oSidesPage"><span>Each scene on a new page<small>Off runs the scenes on, one after another.</small></span></label>
+      <label id="oSidesTitleL" hidden><input type="checkbox" id="oSidesTitle"><span>Title page<small>The screenplay’s title page, before the scenes.</small></span></label>
       <label><input type="checkbox" id="oContd"><span>(CONT’D)<small>Marks a character who speaks again after action, and a speech that continues on the next page.</small></span></label>
       <label><input type="checkbox" id="oNums"><span>Include scene numbers<small>Printed in both margins. A number typed as #12A# at the end of a scene heading is used as written.</small></span></label>
       <label><input type="checkbox" id="oSplit"><span>Break lines across pages<small>Off keeps each paragraph and speech whole, moving it to the next page instead.</small></span></label>
@@ -641,6 +651,7 @@
     <!-- Where the PDF goes: next to the script in its binder, unless the writer picks somewhere else (remembered per script) -->
     <div class="saveto" id="pdfTo" hidden><span>Save to</span><code id="pdfWhere"></code><button id="pdfWhereBtn" type="button">Change…</button></div>
     <p id="pdfFontNote" class="askm" hidden></p>
+    <p id="pdfFmtNote" class="askm" hidden></p>
     </div>
     <div id="pdfPrev" class="prev" aria-label="Preview of the pages"></div>
     </div>

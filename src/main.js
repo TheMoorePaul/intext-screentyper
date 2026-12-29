@@ -279,6 +279,9 @@ function runAction(a){
   else if(a==='compare')openCompare().catch(failed);                       // also Ctrl/Cmd+F, from the editor's own keymap
   else if(a==='carbon')carbonCopy().catch(failed);
   else if(a==='fdx')exportFdx().catch(failed);
+  else if(a==='docx')openPdfDialog('docx').catch(failed);
+  else if(a==='txt')openPdfDialog('txt').catch(failed);
+  else if(a==='sides')openPdfDialog('sides').catch(failed);
   else if(a==='report')reportProblem().catch(failed);
   else if(a==='trash')restoreTrash().catch(failed);
   else if(a==='signout')signOut().catch(failed);
@@ -5557,7 +5560,7 @@ function renderPrev(){
   var cs=getComputedStyle(box),padW=parseFloat(cs.paddingLeft)+parseFloat(cs.paddingRight)+4,padH=parseFloat(cs.paddingTop)+parseFloat(cs.paddingBottom)+4;
   var byW=(box.clientWidth-padW)/pdfMod.PAGE.W,byH=(box.clientHeight-padH)/pdfMod.PAGE.H;
   box.style.setProperty('--s',Math.max(.2,Math.min(.9,byW,byH>=.45?byH:byW)));
-  box.innerHTML=pdfMod.renderPages(pdfItems(),runOpts()).map(function(ops){
+  box.innerHTML=pdfMod.renderPages(exportItems(),runOpts()).map(function(ops){
     return '<div class="pgw"><div class="pg">'+ops.map(function(o){
       var q=pdfMod.opPos(o);
       if(o.img){var inf=pdfImgInfo[o.img.name];return '<img src="'+esc(inf&&inf.url||'')+'" style="left:'+o.x.toFixed(1)+'px;top:'+q.top+'px;width:'+o.w.toFixed(1)+'px;height:'+o.h.toFixed(1)+'px">'}
@@ -5641,15 +5644,33 @@ async function writePdf(bytes,forEmail){
   }
 }
 
-// mode: 'save' (Export to PDF) or 'email' (Email PDF: the same dialog and options, then a new email with the PDF attached)
+// mode: 'save' (Export to PDF), 'email' (Email PDF: the same dialog and options, then a new email with the PDF attached),
+// 'sides' (a PDF of chosen scenes), 'docx' (Export to Word) or 'txt' (Export as Text). Word and text show the same preview:
+// text is the PDF's layout itself, and Word's pages come close (Word sets its own page breaks).
 var pdfMode='save';
+var PDF_MODES={save:['Export to PDF','Export'],email:['Email PDF','Email'],sides:['Sides','Export'],docx:['Export to Word','Export'],txt:['Export as Text','Export']};
 async function openPdfDialog(mode){
-  if(mdMode){toast('PDF export is for screenplays. Use Carbon Copy to save a note.',3500);return}
-  pdfMode=mode==='email'?'email':'save';
-  $('pdfH').textContent=pdfMode==='email'?'Email PDF':'Export to PDF';$('pdfGo').textContent=pdfMode==='email'?'Email':'Export';
-  showPdfTarget();
+  pdfMode=PDF_MODES[mode]?mode:'save';
+  if(mdMode){toast((pdfMode==='docx'?'Word':pdfMode==='txt'?'Text':'PDF')+' export is for screenplays. Use Carbon Copy to save a note.',3500);return}
+  $('pdfH').textContent=PDF_MODES[pdfMode][0];$('pdfGo').textContent=PDF_MODES[pdfMode][1];
+  showPdfTarget();if(pdfMode!=='save'&&pdfMode!=='email')$('pdfTo').hidden=true;   // (only a PDF has a remembered place)
   await loadPdf();await pdfBaseFont();pdfImgInfo=await pdfImages();pdfFontInfo=await pdfFonts();fontNote();
   pdfOpts=pdfDefaults();                                    // each PDF starts from Settings › Export
+  // what each format can carry: Word lays out its own pages (no breaking choice, no watermark); text has no colors, no watermark
+  var fmt=pdfMode==='docx'||pdfMode==='txt';
+  $('oWm').closest('label').hidden=fmt;if(fmt)pdfOpts.wm=false;
+  $('oSplit').closest('label').hidden=pdfMode==='docx';
+  $('oColors').closest('label').hidden=pdfMode==='txt';if(pdfMode==='txt')pdfOpts.textColors=false;
+  $('pdfFmtNote').hidden=!fmt;
+  // (Word breaks its own pages, so its (CONT'D) is only the one for a character who speaks again after action)
+  var cs=$('oContd').closest('label').querySelector('small');cs.dataset.all=cs.dataset.all||cs.textContent;
+  cs.textContent=pdfMode==='docx'?'Marks a character who speaks again after action.':cs.dataset.all;
+  $('pdfFmtNote').textContent=pdfMode==='docx'?'Word sets its own page breaks, so its pages may break a little differently from these, with no (MORE) at the foot of a page. Fonts print in Courier New.':
+    pdfMode==='txt'?'Plain text has no bold, italic or colors, and a picture becomes a line naming it. Pages are separated the way printers expect (a form feed).':'';
+  if(fmt)$('pdfFontNote').hidden=true;
+  // Sides: the scene list (the scene the cursor is in, ticked to start), scene numbers on, a title page off
+  $('sidesBox').hidden=$('oSidesPageL').hidden=$('oSidesTitleL').hidden=pdfMode!=='sides';
+  if(pdfMode==='sides'){pdfOpts.sceneNums=true;pdfOpts.sidesPage=false;pdfOpts.sidesTitle=false;$('oSidesPage').checked=false;$('oSidesTitle').checked=false;fillSides()}
   $('oContd').checked=pdfOpts.contd;$('oNums').checked=pdfOpts.sceneNums;$('oSplit').checked=pdfOpts.split;$('oColors').checked=!!pdfOpts.textColors;
   $('oWm').checked=!!pdfOpts.wm;$('oWmText').value=pdfOpts.wmText||'';$('oWmOp').value=pdfOpts.wmOp;$('oWmOpV').textContent=pdfOpts.wmOp+'%';$('wmOpts').hidden=!pdfOpts.wm;
   $('pdfd').hidden=false;renderPrev();
@@ -5660,7 +5681,7 @@ function fontNote(){
   n.textContent=pdfFontInfo.missing.length?'Printed in Courier: '+pdfFontInfo.missing.join('; ')+'.':'';n.hidden=!pdfFontInfo.missing.length;
 }
 function closePdfDialog(){$('pdfd').hidden=true;$('pdfPrev').innerHTML=''}
-[['oContd','contd'],['oNums','sceneNums'],['oSplit','split'],['oColors','textColors']].forEach(function(p){
+[['oContd','contd'],['oNums','sceneNums'],['oSplit','split'],['oColors','textColors'],['oSidesPage','sidesPage'],['oSidesTitle','sidesTitle']].forEach(function(p){
   $(p[0]).addEventListener('change',function(){pdfOpts[p[1]]=this.checked;renderPrev()});   // this PDF only
 });
 // The watermark: ticking it shows its text and opacity (and puts the caret in the text); the preview follows as they change
@@ -5680,6 +5701,13 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('pdfd').
 // PDFs are exports: they never become the open script. Resolves false if the save dialog was canceled (the dialog stays open).
 async function exportPdf(){
   await pdfBaseFont();pdfImgInfo=await pdfImages();pdfFontInfo=await pdfFonts();
+  if(pdfMode==='docx')return exportDocx();
+  if(pdfMode==='txt')return exportTxt();
+  if(pdfMode==='sides'){
+    if(!sidesPick.size){toast('Tick the scenes to include.',3000);return false}
+    var sb=(await loadPdf()).buildPdf(exportItems(),runOpts());
+    return saveExport((cleanName(scriptBase())||'Screenplay')+' - Sides.pdf','pdf','PDF',sb,'application/pdf');
+  }
   var bytes=(await loadPdf()).buildPdf(pdfItems(),runOpts()),name=scriptBase()+'.pdf';
   if(!tauri){save(name,bytes,'application/pdf');return true}
   // no binder open (shouldn't happen in the desktop app): ask where
@@ -5688,6 +5716,70 @@ async function exportPdf(){
   return !!p;
 }
 $('pdfGo').onclick=function(){(pdfMode==='email'?emailPdf():exportPdf()).then(function(ok){if(ok)closePdfDialog()}).catch(failed)};
+
+// What the preview and the export print: the screenplay, or for Sides only the scenes chosen
+function exportItems(){return pdfMode==='sides'?sidesItems(pdfItems()):pdfItems()}
+
+// ---- Sides ----
+// The scenes a Sides PDF prints, by the line their heading is on. Scenes not chosen are kept as lines that don't print (as notes
+// are), so every line keeps its place, and what's tracked by line (text colors, sizes, fonts) stays with its text. Each scene
+// keeps the number it has in the whole script (as #12# on its heading, which the PDF prints as written).
+var sidesPick=new Set();
+function sideScenes(its){
+  var out=[],n=0;
+  its.forEach(function(it,i){if(it.type!=='scene')return;n++;var t=String(it.text||''),m=t.match(/\s+#([^#\s]+)#\s*$/);out.push({i:i,num:m?m[1]:String(n),text:m?t.slice(0,t.length-m[0].length):t})});
+  return out;
+}
+function sidesItems(its){
+  var sc=sideScenes(its),keep=new Array(its.length).fill(false),out=its.slice();
+  sc.forEach(function(s,k){if(!sidesPick.has(s.i))return;var end=k+1<sc.length?sc[k+1].i:its.length;for(var j=s.i;j<end;j++)keep[j]=true});
+  out=out.map(function(it,j){return keep[j]||it.type==='blank'?it:Object.assign({},it,{type:'note'})});
+  var first=true;
+  sc.forEach(function(s){
+    if(!sidesPick.has(s.i))return;
+    if(!/\s+#[^#\s]+#\s*$/.test(String(its[s.i].text||'')))out[s.i]=Object.assign({},out[s.i],{text:its[s.i].text+' #'+s.num+'#'});
+    // each scene on a new page: the blank line before its heading (Fountain always has one) becomes a page break
+    if(pdfOpts.sidesPage&&!first&&s.i>0&&(out[s.i-1].type==='blank'||!keep[s.i-1]))out[s.i-1]=Object.assign({},out[s.i-1],{type:'pb',text:''});
+    first=false;
+  });
+  out.meta=pdfOpts.sidesTitle?its.meta:{};
+  return out;
+}
+// The scene list in the dialog; to start, the scene the cursor is in
+function fillSides(){
+  var its=pdfItems(),sc=sideScenes(its),line=view.state.doc.lineAt(view.state.selection.main.head).number-1,at=null;
+  sc.forEach(function(s){if(s.i<=line)at=s.i});
+  sidesPick=new Set(at!=null?[at]:[]);
+  $('sidesList').innerHTML=sc.length?sc.map(function(s){return '<label><input type="checkbox" data-i="'+s.i+'"'+(sidesPick.has(s.i)?' checked':'')+'><b>'+esc(s.num)+'</b><span>'+esc(sideLabel(s.text))+'</span></label>'}).join(''):'<p class="askm">This screenplay has no scene headings yet.</p>';
+}
+function sideLabel(t){return String(t).replace(/\*+|_+/g,'').replace(/\[\[.*?\]\]/g,'').trim()}
+$('sidesList').addEventListener('change',function(e){var c=e.target.closest('input[data-i]');if(!c)return;if(c.checked)sidesPick.add(+c.dataset.i);else sidesPick.delete(+c.dataset.i);renderPrev()});
+$('sidesAll').onclick=function(){sideScenes(pdfItems()).forEach(function(s){sidesPick.add(s.i)});$('sidesList').querySelectorAll('input').forEach(function(c){c.checked=true});renderPrev()};
+$('sidesNone').onclick=function(){sidesPick.clear();$('sidesList').querySelectorAll('input').forEach(function(c){c.checked=false});renderPrev()};
+
+// ---- Word and text ----
+// Saved like Final Draft export: a browser downloads it; a phone puts it next to the screenplay ("Name.docx", "Name 2.docx" ...,
+// never over another file); the desktop asks where. Resolves false if the save was canceled (the dialog stays open).
+async function saveExport(name,ext,label,data,mime){
+  if(!tauri){save(name,data,mime);return true}
+  if(root.classList.contains('mobile')){
+    var dir=binder?absPath(dirOf(fileRel||'')):await looseHome(),nm=await uniqueIn(dir,name.slice(0,-ext.length-1),'.'+ext);
+    if(typeof data==='string')await writeText(join(dir,nm),data);else await writeBytes(join(dir,nm),data);
+    toast('Saved '+nm+' next to the screenplay',4000);return true;
+  }
+  var p=await saveAs({name:name,label:label,ext:ext},data);
+  if(p)toast('Saved '+baseName(p),4000);
+  return !!p;
+}
+async function exportDocx(){
+  var m=await import('./docx.js'),o={contd:pdfOpts.contd,sceneNums:pdfOpts.sceneNums,images:pdfImgInfo};
+  if(pdfOpts.textColors){o.colors=lineColors();o.colorRGB=printColors()}
+  return saveExport((cleanName(scriptBase())||'Screenplay')+'.docx','docx','Word',m.buildDocx(pdfItems(),o),'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+}
+async function exportTxt(){
+  var m=await import('./textexport.js');
+  return saveExport((cleanName(scriptBase())||'Screenplay')+'.txt','txt','Text',m.buildText(pdfItems(),runOpts()),'text/plain');
+}
 
 // Email PDF: build the PDF exactly as Export would, then open a new message in the default email app with it attached.
 // Email links (mailto:) can't carry attachments, so the desktop app asks the system to do it (email_file in src-tauri/src/lib.rs);

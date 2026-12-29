@@ -1395,6 +1395,49 @@ try{
     const celtx=['INT. LOBBY - DAY','','Rain drums on the glass doors. A clerk waits behind the desk, watching the','clock.','','                    CLERK','(without looking up)','We close at six.','','                    DANA','Then I have four minutes.','','EXT. STREET - NIGHT','','Empty.','','                    CLERK','Goodnight.'].join('\n');
     await open('Lobby.txt',Buffer.from(celtx));f=await written('Lobby');
     ok(/^INT\. LOBBY - DAY\n\nRain drums on the glass doors\. A clerk waits behind the desk, watching the clock\.\n\nCLERK\n\(without looking up\)\nWe close at six\.\n\nDANA\nThen I have four minutes\.\n\nEXT\. STREET - NIGHT\n\nEmpty\.\n\nCLERK\nGoodnight\./.test(f),'a .txt screenplay laid out with spaces (Celtx’s text export) opens as a screenplay, wrapped lines joined ('+JSON.stringify(f.slice(0,80))+')');
+    // -- Export to Word, Export as Text and Sides, from the Export panel; each read back by Open Screenplay
+    {
+      const src=fx('the-long-night.fountain').toString('utf8');
+      await open('The Long Night Script.fountain',Buffer.from(src));
+      await until(`document.getElementById('splash').classList.contains('closed')`,8000);await sleep(800);
+      // downloads caught as they're made (a browser downloads exports)
+      const catchDownloads=()=>js(`window.__dls=[];URL.__c2=URL.__c2||URL.createObjectURL;URL.createObjectURL=function(b){window.__lastBlob=b;return URL.__c2(b)};HTMLAnchorElement.prototype.__c2=HTMLAnchorElement.prototype.__c2||HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(/\.(docx|txt|pdf)$/.test(this.download||'')){window.__dls.push({name:this.download,blob:window.__lastBlob});return}return HTMLAnchorElement.prototype.__c2.call(this)}`);
+      await catchDownloads();
+      const exportAs=async(m,before)=>{await catchDownloads();await js(`window.__dls=[]`);await js(`document.querySelector('#expd [data-m="${m}"]').click()`);await until(`!document.getElementById('pdfd').hidden`,6000);await sleep(400);if(before)await before();await js(`document.getElementById('pdfGo').click()`);await until(`window.__dls.length>0`,8000);
+        return js(`window.__dls[0].blob.arrayBuffer().then(b=>{let s='';const u=new Uint8Array(b);for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return {name:window.__dls[0].name,b64:btoa(s)}})`)};
+      const opened=()=>js(`!document.getElementById('pdfd').hidden`);
+      ok(await js(`['docx','txt','sides'].every(m=>!!document.querySelector('#expd [data-m="'+m+'"]'))`),'the Export panel offers Word, Text and Sides');
+      // Word
+      let r=await exportAs('docx',async()=>{
+        ok(await js(`document.getElementById('pdfH').textContent==='Export to Word'&&document.getElementById('oWm').closest('label').hidden&&document.getElementById('oSplit').closest('label').hidden&&!document.getElementById('oNums').closest('label').hidden&&/Word sets its own page breaks/.test(document.getElementById('pdfFmtNote').textContent)`),'Export to Word shows the options Word can carry, and says Word sets its own page breaks');
+      });
+      const docx=Buffer.from(r.b64,'base64');
+      ok(/^The Long Night Script( \d+)?\.docx$/.test(r.name)&&docx[0]===0x50&&docx[1]===0x4b,'it saves “The Long Night Script.docx”, a zip as Word files are');
+      await open('Word Copy.docx',docx);let f=await written('Word Copy');
+      ok(/^Title: THE LONG NIGHT\nCredit: Written by\nAuthor: Paul Moore\nContact:\n    paul@example\.com\n    555 0100\nDraft date: \w+ \d+, \d{4}/.test(f)&&/INT\. DINER - NIGHT\n\nMaya wipes the \*\*counter\*\* slowly\. The neon sign outside \*buzzes\* and flickers/.test(f)&&/MAYA\n\(without looking up\)\nWe're closed\./.test(f)&&/BRAD\nLeft\.\n\nCARL\^\nRight\./.test(f)&&/> THE END </.test(f)&&/> FADE OUT\./.test(f),'the Word file opens back as the same screenplay: title page, styles, emphasis, dual dialogue, centered text, transitions');
+      // Text
+      await open('The Long Night Script.fountain',Buffer.from(src));await until(`document.getElementById('splash').classList.contains('closed')`,8000);await sleep(600);
+      
+      r=await exportAs('txt',async()=>{ok(await js(`document.getElementById('pdfH').textContent==='Export as Text'&&document.getElementById('oColors').closest('label').hidden&&document.getElementById('oWm').closest('label').hidden`),'Export as Text hides what plain text can’t carry (colors, a watermark)')});
+      const txt=Buffer.from(r.b64,'base64').toString('utf8');
+      ok(/^The Long Night Script( \d+)?\.txt$/.test(r.name)&&/\n {23}THE LONG NIGHT\n/.test(txt)&&/\fINT\. DINER - NIGHT\n\nMaya wipes the counter slowly\./.test(txt)&&/\n {22}MAYA\n {16}\(without looking up\)\n {10}We're closed\./.test(txt)&&/\n {51}FADE OUT\./.test(txt),'the text is laid out like the PDF: names 22 spaces in, parentheticals 16, dialogue 10, transitions flush right, pages split by form feeds');
+      await open('Text Copy.txt',Buffer.from(txt));f=await written('Text Copy');
+      ok(/^Title: THE LONG NIGHT/.test(f)&&/MAYA\n\(without looking up\)\nWe're closed\./.test(f)&&/BRAD\nLeft\.\n\nCARL\^\nRight\./.test(f)&&/> THE END </.test(f),'…and opens back as a screenplay, title page and dual dialogue included');
+      // Sides
+      await open('The Long Night Script.fountain',Buffer.from(src));await until(`document.getElementById('splash').classList.contains('closed')`,8000);await sleep(600);
+      await catchDownloads();await js(`document.querySelector('#expd [data-m="sides"]').click()`);await until(`!document.getElementById('pdfd').hidden`,6000);await sleep(400);
+      ok(await js(`document.getElementById('pdfH').textContent==='Sides'&&!document.getElementById('sidesBox').hidden&&document.getElementById('oNums').checked&&document.querySelectorAll('#sidesList input').length===3&&[...document.querySelectorAll('#sidesList label')].map(l=>l.querySelector('b').textContent+' '+l.querySelector('span').textContent).join('|')==='1 INT. DINER - NIGHT|2 EXT. PARKING LOT - CONTINUOUS|3 INT. CAR - LATER'`),'Sides lists the scenes with their numbers, scene numbers on');
+      await js(`document.getElementById('sidesNone').click()`);
+      await js(`(()=>{const c=document.querySelector('#sidesList input[data-i]:not([data-i="'+document.querySelector('#sidesList input').dataset.i+'"])');[...document.querySelectorAll('#sidesList input')].slice(1).forEach(x=>{x.checked=true;x.dispatchEvent(new Event('change',{bubbles:true}))})})()`);await sleep(300);
+      const prevText=await js(`document.getElementById('pdfPrev').innerText`);
+      ok(!/DINER|Maya wipes/.test(prevText)&&/PARKING LOT/.test(prevText)&&/INT\. CAR - LATER/.test(prevText)&&!/THE LONG NIGHT/.test(prevText),'the preview shows only the scenes ticked (2 and 3), with no title page');
+      await js(`window.__dls=[];document.getElementById('pdfGo').click()`);await until(`window.__dls.length>0`,8000);
+      r=await js(`window.__dls[0].blob.arrayBuffer().then(b=>{let s='';const u=new Uint8Array(b);for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return {name:window.__dls[0].name,b64:btoa(s)}})`);
+      ok(/^The Long Night Script( \d+)? - Sides\.pdf$/.test(r.name),'Sides saves “The Long Night Script - Sides.pdf”');
+      await open('Sides Copy.pdf',Buffer.from(r.b64,'base64'));f=await written('Sides Copy');
+      ok(/^EXT\. PARKING LOT - CONTINUOUS #2#/.test(f)&&/INT\. CAR - LATER #3#\n\nSilence\./.test(f)&&!/DINER|Maya/.test(f),'…and holds just those scenes, numbered 2 and 3 as in the full script');
+      void opened;
+    }
     await open('Shopping.txt',Buffer.from('eggs\nmilk\n   bread\n'));
     ok(await js(`!document.getElementById('splash').classList.contains('closed')||!!document.querySelector('.cm-content')`),'an ordinary .txt still opens as it is');
   }

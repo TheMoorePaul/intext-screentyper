@@ -123,6 +123,7 @@ Where things live (each file starts with a comment saying what it's for, and why
   Fountain line parser; `src/tools.js` force flags and Tab / Shift+Tab element cycling
 - `src/import.js`, `src/convert.js`  opens Fountain, FDX, Fade In, Highland, Celtx, Trelby, Word and plain text, because your old screenplays deserve to come with you
 - `src/pdfread.js`, `src/pdflayout.js`, `src/pdfjs.js`  PDFs: InText's own reader, the screenplay from the page layout, and PDF.js when it's turned on
+- `src/docx.js`, `src/textexport.js`  Export to Word (a styled .docx) and Export as Text (the PDF's layout in spaces)
 - `src/pdf.js`, `src/pdffont.js`  screenplay PDF export, no library, just math and stubbornness (and embedded fonts); `src/fdx.js` Final Draft export
 - `src/audit.js`  the structure audit's rules, and backup thinning; `src/cards.js` Character and Scene Cards; `src/titlepage.js` title pages
 - `src/colors.js`  the eight colors offered everywhere (cards, scenes, comment signers), and how scene and comment colors are kept
@@ -461,6 +462,24 @@ what InText promises about it from 1.0 on, and how to get work back after a cras
 the other apps that read it: every screenplay element, scene numbers, dual dialogue, page breaks, bold / italic / underline and the
 title page. Sections, synopses, comments, boneyard text, pictures, custom fonts and text sizes stay behind, since Final Draft has
 nowhere to put them. On a phone or tablet the file is saved next to the screenplay (`Name.fdx`, or `Name 2.fdx` if that exists).
+
+⋯ › Export… › **Export to Word (.docx)** writes a Word document for the people who read and mark up scripts in Word. Every
+element has a paragraph style named for it (Scene Heading, Action, Character, Parenthetical, Dialogue, Transition, Centered,
+Lyrics), on the standard page: US Letter, Courier New 12, the PDF's margins and indents, the title page on a page of its own and
+page numbers from the second page. Bold, italic, underline, dual dialogue (side by side, in a borderless table), pictures,
+(CONT'D) and scene numbers (in both margins) come along, and text colors with Print text colors. Because the styles are named,
+the file opens back into InText as the same screenplay. Word lays out its own pages, so they may break a little differently from
+the PDF's, and there's no (MORE) at the foot of a page; character names and parentheticals are kept with the dialogue under them.
+
+⋯ › Export… › **Export as Text** writes plain text laid out like the pages, for an email or a text editor: the PDF's own
+layout, with character names 22 spaces in, parentheticals 16, dialogue 10 and transitions flush right, the title page, page
+numbers, (MORE), scene numbers and dual dialogue where the PDF has them. Pages are separated by form feeds, the character printers
+start a new page at. Bold, italic, colors and pictures can't be written as plain text. It opens back into InText as a screenplay.
+
+⋯ › Export… › **Sides** makes a PDF of only the scenes you tick, for an audition, a table read or a day's shoot. Each scene keeps
+the number it has in the whole script (Include scene numbers is on to start), the scene the cursor is in is ticked to start, and
+everything else the PDF offers (a watermark with an actor's name, say) is there too. Each scene can start a new page, and the
+title page can go in front. It's saved as `Name - Sides.pdf`.
 
 ⋯ › Export… › Carbon Copy saves a one-off copy anywhere you like, named `Name date time`. The web app keeps Binders in the
 browser's own storage (or on an InText server); in a browser without that storage, there are no Binders: one screenplay lives

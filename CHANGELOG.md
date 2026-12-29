@@ -16,8 +16,12 @@ the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, fo
 - Open Screenplay reads PDFs: the screenplay is worked out from where the text sits on the page (title page, scene numbers, bold and italic, dual dialogue, speeches split across pages joined again). InText reads them itself, offline.
 - Settings › Saving › Open PDFs With PDF.js (off by default): for PDFs InText's own reader can't open, such as ones with a password, InText downloads Mozilla's PDF.js once, checks it against its pinned checksum and keeps it. Your PDF never leaves the device.
 - A .txt screenplay laid out with spaces (Celtx's Export to Text, and other apps' text exports) opens as a screenplay instead of a note.
+- Export › Export to Word (.docx): a styled Word document on the standard screenplay page (a style for each element, title page, page numbers, dual dialogue, pictures, scene numbers, emphasis and colors). It opens back into InText as the same screenplay.
+- Export › Export as Text: plain text laid out like the PDF's pages, which opens back into InText as a screenplay.
+- Export › Sides: a PDF of only the scenes you tick, each keeping its number from the whole script, with the PDF's options, each scene on a new page if you like, and the title page if you want it.
 
 ### Fixed
+- Opening a Final Draft file kept only the title, credit and author of its title page; the contact, draft date, a source line and the title's bold now come along too.
 - A letter with its accent typed as a separate mark (a + ◌́) printed in PDFs as the letter and a question mark.
 - A Word file was read as a Fade In file and opened as a blank screenplay. An old binary file (such as a Word .doc) now says what to do instead of opening as garbled text.
 
