@@ -207,7 +207,7 @@ when you export. What a PDF can't say:
 - a scan (a picture of the pages) has no text to read.
 
 InText reads PDFs from screenwriting apps, word processors and browsers itself, offline, with nothing downloaded. For the rest,
-such as a PDF locked with a password (even an empty one), turn on **Settings › Saving › Open PDFs With PDF.js**. The first time
+such as a PDF locked with a password (even an empty one), turn on **Settings › Saving › Open PDFs with PDF.js**. The first time
 you then open a PDF, InText downloads Mozilla's PDF.js (about 2 MB) from jsDelivr and keeps it for next time. Your PDF never
 leaves the device. PDF.js runs only if it's exactly the version InText was built for: each file's SHA-256 checksum is built into
 InText, and a download that doesn't match is thrown away, never run. If PDF.js can't be downloaded, InText's own reader opens what
@@ -245,9 +245,9 @@ what InText promises about it from 1.0 on, and how to get work back after a cras
 - **Settings** (⋯ › Settings…, or Settings… on the start page, under the Shelf) is one panel with nine tabs: **Theme** (theme, accent color, the Colors switches below, background picture, location for Daylight), **Page**
   (fonts, title page, scene numbers), **View** (Show Force Flags, full screen, collapse/expand), **Shortcuts** (every shortcut,
   each one changeable), **Saving** (how often a backup copy is kept: every 5, 10, 15, 30, 45 minutes or an hour; 30 unless
-  you choose; your writing itself is always saved a second after you stop typing; and Optimize Pictures as They’re Added, on
-  unless you turn it off), **Spelling** (checking on or off, and three
-  tabs: **Your Dictionary**, which counts in every Binder; **This Binder’s Dictionary**; and the **Global Dictionary**, for other languages), **Export** (what every PDF starts with: CONT'D, scene numbers, breaking lines across pages,
+  you choose; your writing itself is always saved a second after you stop typing; Optimize Pictures as They’re Added, on
+  unless you turn it off; and Open PDFs with PDF.js, off unless you turn it on), **Spelling** (checking on or off, and three
+  tabs: **Your Dictionary**, which counts in every Binder; **This Binder’s Dictionary**; and the **Global Dictionary**, for other languages), **Export** (what every PDF, and Word, text and Sides export, starts with: CONT'D, scene numbers, breaking lines across pages,
   printing text colors, a watermark; Export to PDF can change them for one PDF), **Profile** (who's writing: your name and initials, pen names, comment
   colors, and the profiles on this device; see Profiles below) and **Updates** (the installed app: the update schedule, Update Manually,
   Scan for Updates or Automatic Updates; a skipped version or one you went back to; Check for Updates…; on Android, handing
@@ -472,7 +472,8 @@ the file opens back into InText as the same screenplay. Word lays out its own pa
 the PDF's, and there's no (MORE) at the foot of a page; character names and parentheticals are kept with the dialogue under them.
 
 ⋯ › Export… › **Export as Text** writes plain text laid out like the pages, for an email or a text editor: the PDF's own
-layout, with character names 22 spaces in, parentheticals 16, dialogue 10 and transitions flush right, the title page, page
+layout, with character names 22 spaces in, parentheticals 16, dialogue 10 (6 more of each with scene numbers, which sit in
+the margin) and transitions flush right, the title page, page
 numbers, (MORE), scene numbers and dual dialogue where the PDF has them. Pages are separated by form feeds, the character printers
 start a new page at. Bold, italic, colors and pictures can't be written as plain text. It opens back into InText as a screenplay.
 
@@ -995,7 +996,7 @@ money, the last column says where. If InText is useful to you, they deserve it m
 | [Fontsource](https://fontsource.org) and the [jsDelivr](https://www.jsdelivr.com) CDN | Settings › Page › Fonts: finding and installing open-licensed fonts | each font's own license | Fontsource: [GitHub Sponsors (Ayuhito)](https://github.com/sponsors/ayuhito); jsDelivr: [GitHub Sponsors](https://github.com/sponsors/jsdelivr) or [Open Collective](https://opencollective.com/jsdelivr) |
 | [Google Fonts](https://fonts.google.com) | Settings › Page › Fonts: installing a Google font by name | each font's own license | no donation page |
 | [wooorm/dictionaries](https://github.com/wooorm/dictionaries), by Titus Wormer and the dictionaries' authors, through npm and jsDelivr | Settings › Spelling › Global Dictionary: spelling in other languages | the collection: MIT; each dictionary its own (shown beside it) | [GitHub Sponsors (wooorm)](https://github.com/sponsors/wooorm) |
-| [PDF.js](https://mozilla.github.io/pdf.js/), by Mozilla, through npm and jsDelivr | Settings › Saving › Open PDFs With PDF.js: reading PDFs InText's own reader can't (downloaded once, only with the setting on, and checked against its pinned checksum; your PDF stays on the device) | Apache-2.0 | no donation page |
+| [PDF.js](https://mozilla.github.io/pdf.js/), by Mozilla, through npm and jsDelivr | Settings › Saving › Open PDFs with PDF.js: reading PDFs InText's own reader can't (downloaded once, only with the setting on, and checked against its pinned checksum; your PDF stays on the device) | Apache-2.0 | no donation page |
 | GitHub (Releases, Issues, the API) | updates, Report a problem, the list of dictionary languages | GitHub's terms | — |
 
 **Building it** (not shipped in the app)

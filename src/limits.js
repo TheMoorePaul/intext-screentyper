@@ -5,6 +5,7 @@ export const MAX_TEXT=20*1024*1024;      // a screenplay or note: about 19,000 p
 export const MAX_PICTURE=50*1024*1024;   // a picture (phone photos are 3 to 15 MB)
 export const MAX_FONT=50*1024*1024;      // a font file (the biggest families are a few MB)
 export const MAX_IMPORT=100*1024*1024;   // anything else opened or imported (a Final Draft file, a pack, a Yeet zip)
+export const PDF_UNPACKED=64*1024*1024;  // what a PDF's text and drawing parts may unpack to, all told (a long screenplay's: a few MB; pictures aren't unpacked)
 export const TREE_FILES=20000;           // screenplays and notes listed in one Binder
 export const TREE_DIRS=5000;             // folders looked through in one Binder
 // folders that hold thousands of .md/.txt files that are never writing (code documentation, logs, system settings): not

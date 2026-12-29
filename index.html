@@ -84,7 +84,7 @@
 <!-- Context menu: right-click in the editor (spelling, fonts, clipboard) or the Binder tab (file actions) -->
 <div id="ctx" hidden></div>
 <!-- Prompt / confirm / choose dialog, used for renaming, deleting and moving -->
-<div id="ask" class="modal" hidden><div class="dlg sm" role="dialog"><h2 id="askT"></h2><p id="askM" class="askm"></p><label id="askSL" class="asksel" hidden><span id="askST"></span><select id="askS"></select></label><p id="askSN" class="askm asksn" hidden></p><input id="askI" class="ain" hidden autocomplete="off"><p id="askH" class="askm askh" hidden></p><div id="askL" class="alist" hidden></div><div class="dbtns"><button id="askX">Cancel</button><button id="askOk" class="pri">OK</button></div></div></div>
+<div id="ask" class="modal" hidden><div class="dlg sm" role="dialog" aria-modal="true" aria-labelledby="askT" aria-describedby="askM"><h2 id="askT"></h2><p id="askM" class="askm"></p><label id="askSL" class="asksel" hidden><span id="askST"></span><select id="askS"></select></label><p id="askSN" class="askm asksn" hidden></p><input id="askI" class="ain" hidden autocomplete="off" aria-labelledby="askT"><p id="askH" class="askm askh" hidden></p><div id="askL" class="alist" hidden></div><div class="dbtns"><button id="askX">Cancel</button><button id="askOk" class="pri">OK</button></div></div></div>
 <!-- Yeet Binder: the script as a normal .fountain plus InText's extras, in one .yeetbin file -->
 <div id="packd" class="modal" hidden><div class="dlg sm" role="dialog" aria-label="Yeet Binder">
   <h2>Yeet Binder</h2>
@@ -277,7 +277,7 @@
       <!-- pictures: optimized as they're added (imgopt.js), on by default -->
       <button class="row" id="imgOptB" role="switch"><span>Optimize Pictures as They’re Added<small>Sizes each new picture for print (300 dots per inch even at Full width, 6 inches) and makes the file smaller: photos become JPEG, drawings and pictures with transparency stay PNG. Your original file is never changed.</small></span><em id="imgOptS">On</em></button>
       <!-- PDFs: InText's own reader (pdfread.js) always; PDF.js (pdfjs.js) only when this is on -->
-      <button class="row" id="pdfjsB" role="switch"><span>Open PDFs With PDF.js<small>Reads more kinds of PDF, including ones with a password. The first time you open a PDF, InText downloads Mozilla’s PDF.js (about 2 MB) and keeps it for next time. Your PDF never leaves this device. Off, or before it’s downloaded with no connection, InText’s own reader opens PDFs from screenwriting apps and word processors.</small></span><em id="pdfjsS">Off</em></button>
+      <button class="row" id="pdfjsB" role="switch"><span>Open PDFs with PDF.js<small>Reads more kinds of PDF, including ones with a password. The first time you open a PDF, InText downloads Mozilla’s PDF.js (about 2 MB) and keeps it for next time. Your PDF never leaves this device. Off, or before it’s downloaded with no connection, InText’s own reader opens PDFs from screenwriting apps and word processors.</small></span><em id="pdfjsS">Off</em></button>
     </section>
     <!-- Spelling: checking on or off, and the two dictionaries' words (central: every Binder; this Binder's own) -->
     <section id="pt-spell" role="tabpanel" aria-labelledby="ptb-spell" hidden>

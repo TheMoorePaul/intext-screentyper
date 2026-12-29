@@ -14,7 +14,8 @@
 import {zipSync,strToU8} from 'fflate';
 import {rcleanC,upR,CB,IND,WID,COLS,CONTD,contCue} from './pdf.js';
 import {episodeLines} from './episode.js';
-import {esc} from './html.js';
+// (every piece of text and every name goes through escXml: escaped, and without the characters XML can't hold)
+import {escXml as esc} from './html.js';
 
 const TW=144;                                                          // a Courier 12 column, in twentieths of a point
 const LINE=240;                                                        // a 12 pt line

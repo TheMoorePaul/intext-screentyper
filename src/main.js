@@ -46,7 +46,7 @@ import '@fontsource/courier-prime/700-italic.css';           // bold italic too,
 // so they are loaded on first use instead of at start-up. Vite turns each into its own small file.
 var pdfMod=null;
 function loadPdf(){return pdfMod?Promise.resolve(pdfMod):import('./pdf.js').then(function(m){return pdfMod=m})}
-// (with Settings › Saving › Open PDFs With PDF.js, and a password asked for when a PDF has one)
+// (with Settings › Saving › Open PDFs with PDF.js, and a password asked for when a PDF has one)
 function importFile(f){return import('./import.js').then(function(m){return m.importFile(f,{pdfjs:pdfjsOn(),askPassword:askPdfPassword})})}
 function askPdfPassword(again){return ask({title:'This PDF has a password',message:again?'That password didn’t open it. Try again?':'Type its password to open it. It’s used only to read the file, and isn’t kept.',input:true,secret:true,ok:'Open'})}
 function buildPack(o){return import('./pack.js').then(function(m){return m.buildPack(o)})}
@@ -4482,15 +4482,7 @@ async function reportProblem(){
 async function exportFdx(){
   if(mdMode){toast('Final Draft export is for screenplays. Use Carbon Copy to save a note.',3500);return}
   var xml=await toFdx(scriptText()),name=cleanName(scriptBase())||'Screenplay';
-  if(!tauri){save(name+'.fdx',xml,'application/xml');return}          // a browser downloads it
-  // Phones and tablets: the system's save screen hands back an address the file functions can't write to, so the file goes
-  // next to the screenplay instead (or in Documents/InText for a new one), as "Name.fdx", "Name 2.fdx" ... never over another file.
-  if(root.classList.contains('mobile')){
-    var dir=binder?absPath(dirOf(fileRel||'')):await looseHome(),nm=await uniqueIn(dir,name,'.fdx');
-    await writeText(join(dir,nm),xml);toast('Saved '+nm+' next to the screenplay',4000);return;
-  }
-  var p=await saveAs({name:name+'.fdx',label:'Final Draft',ext:'fdx'},xml);
-  if(p)toast('Saved '+baseName(p),4000);
+  await saveExport(name+'.fdx','fdx','Final Draft',xml,'application/xml');
 }
 // Copies the whole screenplay (title page included) as plain Fountain text
 // Where the browser won't allow copying, the same text can be saved as a .fountain file instead, rather than ending at "failed".
@@ -5159,7 +5151,7 @@ async function freeImageName(dir,name,bytes){
 }
 // Optimize pictures as they're added (imgopt.js): on unless turned off; kept on this device, like the backup interval
 var IMG_OPT='fountain:imgopt';
-// Settings › Saving › Open PDFs With PDF.js: off by default (it downloads code); pdfjs.js says how that's kept safe
+// Settings › Saving › Open PDFs with PDF.js: off by default (it downloads code); pdfjs.js says how that's kept safe
 var PDFJS='fountain:pdfjs';
 function pdfjsOn(){return store(PDFJS)==='on'}
 function imgOptOn(){return store(IMG_OPT)!=='off'}
@@ -5758,8 +5750,9 @@ $('sidesAll').onclick=function(){sideScenes(pdfItems()).forEach(function(s){side
 $('sidesNone').onclick=function(){sidesPick.clear();$('sidesList').querySelectorAll('input').forEach(function(c){c.checked=false});renderPrev()};
 
 // ---- Word and text ----
-// Saved like Final Draft export: a browser downloads it; a phone puts it next to the screenplay ("Name.docx", "Name 2.docx" ...,
-// never over another file); the desktop asks where. Resolves false if the save was canceled (the dialog stays open).
+// How Final Draft, Word, text and Sides exports are saved: a browser downloads the file; a phone or tablet puts it next to the
+// screenplay ("Name.docx", "Name 2.docx" ..., never over another file), since the system's save screen hands back an address
+// the file functions can't write to; the desktop asks where. Resolves false if the save was canceled (the dialog stays open).
 async function saveExport(name,ext,label,data,mime){
   if(!tauri){save(name,data,mime);return true}
   if(root.classList.contains('mobile')){

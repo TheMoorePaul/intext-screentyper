@@ -68,7 +68,7 @@ function askNow({title,message='',input=false,value='',choices=null,ok='OK',dang
   return new Promise(resolve=>{
     const d=$('ask'),inp=$('askI'),list=$('askL'),okb=$('askOk');
     $('askT').textContent=title;$('askM').textContent=message;$('askM').hidden=!message;
-    inp.hidden=!input;inp.value=value;inp.type=secret?'password':'text';inp.autocomplete=secret?'off':'';
+    inp.hidden=!input;inp.value=value;inp.type=secret?'password':'text';
     const h=$('askH');h.hidden=!(input&&hint);h.textContent='';
     inp.oninput=input&&hint?()=>hint(inp.value,h):null;if(inp.oninput)inp.oninput();
     const sl=$('askSL'),sel=$('askS'),sn=$('askSN');sl.hidden=!select;sel.onchange=null;sn.hidden=true;

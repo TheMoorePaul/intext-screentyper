@@ -1342,7 +1342,7 @@ try{
     ok(/^Title: DARK WATER\nCredit: Written by\nAuthor: Ann Lee/.test(f)&&/# ACT ONE\n\nINT\. KITCHEN - NIGHT\n\nAnn fills a glass\. The tap sputters\.\n\n\[\[Too much\?\]\]\n\nANN\n\(quietly\)\nI asked them to fix the tap-less sink again\.\n  \nTwice\.|# ACT ONE\n\nINT\. KITCHEN - NIGHT\n\nAnn fills a glass\. The tap sputters\.\n\n\[\[Too much\?\]\]\n\nANN\n\(quietly\)\nI asked them to fix the tap-less sink again\.\nTwice\./.test(f)&&/SMASH CUT TO:/.test(f),'a Trelby screenplay opens with its title page, act, note, capitals and joined lines ('+JSON.stringify(f.slice(60,200))+')');
     await open('Old.doc',oldDoc);
     ok(/older kind of file/.test(await js(`document.getElementById('toast').textContent`)),'an old binary .doc says what to do instead of opening its bytes');
-  // -- PDFs: InText's own reader, then PDF.js (Settings › Saving › Open PDFs With PDF.js) for what it can't open
+  // -- PDFs: InText's own reader, then PDF.js (Settings › Saving › Open PDFs with PDF.js) for what it can't open
   {
     const fx=n=>fs.readFileSync(new URL('./fixtures/'+n,import.meta.url));
     const toast=()=>js(`document.getElementById('toast').textContent`);
@@ -1356,8 +1356,32 @@ try{
     ok(/^Title: Night Owl\nCredit: Written by\nAuthor: Paul Moore\nContact: paul@example\.com/.test(f)&&/INT\. KITCHEN - NIGHT\n\nMara pours coffee\. The pot is \*\*empty\*\*\n\nMARA\n\(to herself\)\nI never sleep\.\n\nJOE \(O\.S\.\)\nNobody does\.\n\nCUT TO:/.test(f),'one from a word processor (words in kerned pieces) too');
     await open('Cut short.pdf',fx('intext-export.pdf').subarray(0,300));
     ok(/damaged/.test(await toast()),'a PDF cut short says so plainly ('+(await toast()).slice(0,60)+'…)');
+    // hostile PDFs: each is refused or read quickly, with a plain word, never a frozen or crashed app
+    {
+      const zl=await import('node:zlib'),E=t=>Buffer.from(t,'latin1');
+      const pdfOf=(objs,trailer='trailer<</Root 1 0 R>>')=>Buffer.concat([E('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n'),...objs.map(o=>typeof o==='string'?E(o):o),E('\n'+trailer)]);
+      const page=(res,contents='4 0 R')=>`2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]${res?'/Resources'+res:''}/Contents ${contents}>>endobj\n`;
+      const stream=(n,dict,data)=>Buffer.concat([E(`${n} 0 obj<<${dict}/Length ${data.length}>>stream\n`),Buffer.isBuffer(data)?data:E(data),E('\nendstream endobj\n')]);
+      // a compression bomb: 150 KB that unpacks to 150 MB
+      const bomb=pdfOf([page(''),stream(4,'/Filter/FlateDecode',zl.deflateSync(Buffer.alloc(150*1024*1024,32),{level:9}))]);
+      let t0=Date.now();await open('Bomb.pdf',bomb);
+      ok(/unpacks to more than InText opens at once/.test(await toast())&&Date.now()-t0<15000,'a PDF that unpacks to far more than any screenplay (a compression bomb) is refused, quickly ('+(bomb.length>>10)+' KB, '+((Date.now()-t0)/1000).toFixed(1)+' s)');
+      // a drawing that draws itself seven times over
+      const self=pdfOf([page('<</XObject<</X 5 0 R>>>>'),stream(4,'','/X Do'),stream(5,'/Type/XObject/Subtype/Form/Resources<</XObject<</X 5 0 R>>>>','/X Do /X Do /X Do /X Do /X Do /X Do /X Do')]);
+      t0=Date.now();await open('Self.pdf',self);
+      ok(Date.now()-t0<8000&&/no text|damaged/.test(await toast()),'a drawing that draws itself over and over isn\'t followed round (an answer in '+((Date.now()-t0)/1000).toFixed(1)+' s)');
+      // a font whose character table claims thousands of ranges of 65,536 codes
+      const cmap='begincodespacerange <0000> <FFFF> endcodespacerange '+Array.from({length:3000},()=>'1 beginbfrange <0000> <FFFF> <0041> endbfrange').join(' ');
+      const fat=pdfOf([page('<</Font<</F1 6 0 R>>>>'),stream(4,'','BT /F1 12 Tf 72 700 Td <00410042> Tj ET'),'6 0 obj<</Type/Font/Subtype/Type0/BaseFont/X/Encoding/Identity-H/DescendantFonts[7 0 R]/ToUnicode 8 0 R>>endobj\n7 0 obj<</Type/Font/Subtype/CIDFontType2/W[0 2000000000 500]>>endobj\n',stream(8,'',cmap)]);
+      t0=Date.now();await open('Fat.pdf',fat);
+      ok(Date.now()-t0<8000,'a font with an enormous character table is read in a moment ('+((Date.now()-t0)/1000).toFixed(1)+' s)');
+      // an object stream that claims a billion objects
+      const liar=pdfOf(['2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\n',stream(5,'/Type/ObjStm/N 1000000000/First 4','1 0 ')]);
+      t0=Date.now();await open('Liar.pdf',liar);
+      ok(Date.now()-t0<8000&&/damaged|no text/.test(await toast()),'a PDF that claims a billion objects is answered plainly, not by running out of memory');
+    }
     await open('Locked.pdf',fx('locked-empty.pdf'));
-    ok(/locked with a password[\s\S]*Open PDFs With PDF\.js/.test(await toast()),'a locked PDF says InText’s own reader can’t open it, and which setting can');
+    ok(/locked with a password[\s\S]*Open PDFs with PDF\.js/.test(await toast()),'a locked PDF says InText’s own reader can’t open it, and which setting can');
     // PDF.js: the official package from npm (its integrity checked against the registry's), served for the CDN's address
     let tgz=null;
     try{
@@ -1397,7 +1421,8 @@ try{
     ok(/^INT\. LOBBY - DAY\n\nRain drums on the glass doors\. A clerk waits behind the desk, watching the clock\.\n\nCLERK\n\(without looking up\)\nWe close at six\.\n\nDANA\nThen I have four minutes\.\n\nEXT\. STREET - NIGHT\n\nEmpty\.\n\nCLERK\nGoodnight\./.test(f),'a .txt screenplay laid out with spaces (Celtx’s text export) opens as a screenplay, wrapped lines joined ('+JSON.stringify(f.slice(0,80))+')');
     // -- Export to Word, Export as Text and Sides, from the Export panel; each read back by Open Screenplay
     {
-      const src=fx('the-long-night.fountain').toString('utf8');
+      // (with a stray vertical tab, as a paste from Word can bring: XML can't hold one, so the Word file must leave it out)
+      const src=fx('the-long-night.fountain').toString('utf8').replace('Maya puts the rag down.','Maya puts the rag\u000b down.');
       await open('The Long Night Script.fountain',Buffer.from(src));
       await until(`document.getElementById('splash').classList.contains('closed')`,8000);await sleep(800);
       // downloads caught as they're made (a browser downloads exports)
@@ -1414,6 +1439,7 @@ try{
       const docx=Buffer.from(r.b64,'base64');
       ok(/^The Long Night Script( \d+)?\.docx$/.test(r.name)&&docx[0]===0x50&&docx[1]===0x4b,'it saves “The Long Night Script.docx”, a zip as Word files are');
       await open('Word Copy.docx',docx);let f=await written('Word Copy');
+      ok(/Maya puts the rag down\./.test(f),'a character XML can\'t hold (a stray vertical tab) is left out, so the Word file still opens');
       ok(/^Title: THE LONG NIGHT\nCredit: Written by\nAuthor: Paul Moore\nContact:\n    paul@example\.com\n    555 0100\nDraft date: \w+ \d+, \d{4}/.test(f)&&/INT\. DINER - NIGHT\n\nMaya wipes the \*\*counter\*\* slowly\. The neon sign outside \*buzzes\* and flickers/.test(f)&&/MAYA\n\(without looking up\)\nWe're closed\./.test(f)&&/BRAD\nLeft\.\n\nCARL\^\nRight\./.test(f)&&/> THE END </.test(f)&&/> FADE OUT\./.test(f),'the Word file opens back as the same screenplay: title page, styles, emphasis, dual dialogue, centered text, transitions');
       // Text
       await open('The Long Night Script.fountain',Buffer.from(src));await until(`document.getElementById('splash').classList.contains('closed')`,8000);await sleep(600);

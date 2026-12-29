@@ -6,11 +6,11 @@
 // Apps differ by a few tenths, and A4 pages move everything, so the margin is found from the file itself (where most lines
 // start) and the rest is measured from it. Page furniture goes: page numbers, (MORE), CONTINUED, and a speech split across
 // a page is joined again. A first page with no scene on it is the title page.
-import {parasToFountain,emph,SCENE} from './convert.js';
+import {parasToFountain,emph,titleMeta,SCENE,CONTD} from './convert.js';
 
 const IN=72;                                                          // points to the inch
 const NUM=/^\d+[A-Z]{0,3}\.?$/;                                         // a scene number: 12, 12A, 12.
-const MORE=/^\(\s*(MORE|CONTINUED)\s*\)$/i,CONTINUED=/^(\(?\s*CONTINUED\s*\)?:?)(\s*\(\d+\))?$/i,CONTD=/\s*\(\s*CONT['’]?D\s*\)\s*$/i;
+const MORE=/^\(\s*(MORE|CONTINUED)\s*\)$/i,CONTINUED=/^(\(?\s*CONTINUED\s*\)?:?)(\s*\(\d+\))?$/i;
 const caps=t=>t===t.toUpperCase()&&/\p{Lu}/u.test(t);
 const median=a=>{if(!a.length)return 0;const b=a.slice().sort((x,y)=>x-y);return b[b.length>>1]};
 const mostCommon=a=>{const m=new Map();a.forEach(v=>m.set(v,(m.get(v)||0)+1));let best=0,bv=0;m.forEach((n,v)=>{if(n>best){best=n;bv=v}});return bv};
@@ -67,7 +67,7 @@ export function pdfToFountain(pages){
   if(all.length>1&&all[0].lines.length&&all[0].lines.length<=30&&!all[0].lines.some(l=>SCENE.test(l.segs.map(s=>s.text).join(' ').replace(/^\d+[A-Z]{0,3}\.?\s+/,'')))){
     meta=titleOf(all[0]);all=all.slice(1);
   }
-  const body=[];all.forEach(pg=>pg.lines.forEach((l,k)=>body.push({...l,page:pg.i,first:k===0,last:k===pg.lines.length-1,more:pg.more&&k===pg.lines.length-1,w:pg.p.w})));
+  const body=[];all.forEach(pg=>pg.lines.forEach((l,k)=>body.push({...l,page:pg.i,first:k===0,last:k===pg.lines.length-1,more:pg.more&&k===pg.lines.length-1})));
   if(!body.length)return parasToFountain([],meta);
   // the margin: the leftmost place where a good share of lines start (a scene number in the margin doesn't count)
   const starts=body.map(l=>Math.round((l.segs.length>1&&NUM.test(l.segs[0].text)?l.segs[1]:l.segs[0]).x));
@@ -87,7 +87,7 @@ export function pdfToFountain(pages){
   body.forEach(l=>{const ind=(l.segs[0].x-base)/IN,e=l.segs[l.segs.length-1].end;if(l.segs.length===1&&ind>=.4&&ind<1.1)ends.dia.push(e);if(l.segs.length===1&&ind>=1.1&&ind<1.9)ends.par.push(e)});
   const p95=a=>{if(!a.length)return 0;a.sort((x,y)=>x-y);return a[Math.min(a.length-1,Math.floor(a.length*.95))]};
   const widest={action:right,dia:p95(ends.dia)||base+4.5*IN,par:0};widest.par=p95(ends.par)||widest.dia;
-  const paras=[];let cur=null,inDia=false,openPar=false,lastCue=null,speaker=null,tail=null;   // tail: the paragraph's last line so far
+  const paras=[];let cur=null,inDia=false,openPar=false,speaker=null,tail=null;   // speaker: the scene's last character; tail: the paragraph's last line so far
   const push=p=>{paras.push(p);cur=p;return p};
   for(let i=0;i<body.length;i++){
     const l=body[i],prev=body[i-1],next=body[i+1];
@@ -116,10 +116,10 @@ export function pdfToFountain(pages){
           else p=push({type:par?'par':'dia',dual:k+1,text:runsText(s.runs)});
         });
       });
-      i=j-1;inDia=false;openPar=false;cur=null;lastCue=null;continue;
+      i=j-1;inDia=false;openPar=false;cur=null;speaker=null;continue;
     }
     // a speech split over a page: (MORE) at the foot, the name again with (CONT'D) at the head; it's one speech
-    if(l.first&&cueLike&&prev&&prev.more&&lastCue&&text.replace(CONTD,'').trim()===lastCue&&cur&&(cur.type==='dia'||cur.type==='par'))continue;
+    if(l.first&&cueLike&&prev&&prev.more&&speaker&&text.replace(CONTD,'').trim()===speaker&&cur&&(cur.type==='dia'||cur.type==='par'))continue;
     // the same paragraph: the next line down; over a page break, only if the sentence runs on. (A paragraph an app split at
     // the end of a sentence comes back as two, which is harmless; joining two paragraphs into one wouldn't be.)
     const sameBlock=gap!=null?gap<=1.3:!!(prev&&!/[.!?:"”)]$/.test(cur&&cur.text||'.'));
@@ -153,7 +153,7 @@ export function pdfToFountain(pages){
     }
     tail=l;
     if(type==='scene')speaker=null;
-    if(type==='char'){inDia=true;lastCue=text.replace(CONTD,'').trim();speaker=lastCue}
+    if(type==='char'){inDia=true;speaker=text.replace(CONTD,'').trim()}
     else if(type==='par'){openPar=!/\)$/.test(cur.text)}
     else if(type!=='dia')inDia=false;
     if(type!=='par')openPar=false;
@@ -168,15 +168,6 @@ function titleOf(pg){
   const w=pg.p.w,h=pg.p.h,lines=pg.lines.flatMap(l=>l.segs.map(s=>({y:l.y,x:s.x,end:s.end,t:s.text.trim()}))).filter(l=>l.t);
   // an address, a phone number or an email is contact wherever it sits
   const contact=l=>/@|\b\d{3}[ .-]\d{3,4}\b|\(\d{3}\)|www\.|https?:|\.(com|net|org)\b/i.test(l.t);
-  const top=lines.filter(l=>l.y>h*.38&&!contact(l)),foot=lines.filter(l=>l.y<=h*.38||contact(l)),meta={};
-  const cr=top.findIndex(l=>/^((written|screenplay|teleplay|story)\s+)?by$/i.test(l.t)),inline=top.findIndex(l=>/^(written\s+)?by\s+\S/i.test(l.t));
-  if(cr>0){meta.Title=top.slice(0,cr).map(l=>l.t).join('\n');meta.Credit=top[cr].t;meta.Author=(top[cr+1]||{}).t||'';const rest=top.slice(cr+2).map(l=>l.t);if(rest.length)meta.Source=rest.join('\n')}
-  else if(inline>0){meta.Title=top.slice(0,inline).map(l=>l.t).join('\n');meta.Credit=/^written/i.test(top[inline].t)?'Written by':'by';meta.Author=top[inline].t.replace(/^(written\s+)?by\s+/i,'');const rest=top.slice(inline+1).map(l=>l.t);if(rest.length)meta.Source=rest.join('\n')}
-  else if(top.length)meta.Title=top.map(l=>l.t).join('\n');
-  const left=foot.filter(l=>(l.x+l.end)/2<w/2||contact(l)),rt=foot.filter(l=>!left.includes(l));
-  if(left.length)meta.Contact=left.map(l=>l.t).join('\n');
-  const date=rt.filter(l=>/\b(19|20)\d\d\b|draft|revis/i.test(l.t));
-  if(date.length)meta['Draft date']=date.map(l=>l.t).join('\n');
-  const notes=rt.filter(l=>!date.includes(l));if(notes.length)meta.Notes=notes.map(l=>l.t).join('\n');
-  return meta;
+  const top=lines.filter(l=>l.y>h*.38&&!contact(l)),foot=lines.filter(l=>l.y<=h*.38||contact(l));
+  return titleMeta(top,foot.map(l=>({t:l.t,right:(l.x+l.end)/2>=w/2&&!contact(l)})));
 }

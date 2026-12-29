@@ -1,4 +1,4 @@
-// Reading a PDF with Mozilla's PDF.js (Apache-2.0), for Settings › Saving › Open PDFs With PDF.js.
+// Reading a PDF with Mozilla's PDF.js (Apache-2.0), for Settings › Saving › Open PDFs with PDF.js.
 //
 // PDF.js reads nearly any PDF, including ones locked with a password, but it's 1.9 MB, so it isn't part of InText: it's
 // downloaded the first time it's needed, only with that setting on, and kept for next time (offline too). The PDF itself
@@ -15,15 +15,13 @@ const FILES={
 };
 // (not "intext-…": the web app's service worker clears its own old stores by that prefix on each update)
 const STORE='pdfjs-'+VERSION;
-let base=CDN;                                                          // tests point it at a local copy
-export function useSource(url){base=url;loaded=null}
 
 const b64=buf=>{let s='';const u=new Uint8Array(buf);for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s)};
 async function sha256(buf){return b64(await crypto.subtle.digest('SHA-256',buf))}
 
 // One file: the kept copy if it's still the right one, otherwise downloaded, checked and kept
 async function file(path){
-  const url=base+path,want=FILES[path];
+  const url=CDN+path,want=FILES[path];
   let cache=null;try{cache=await globalThis.caches.open(STORE)}catch(e){}         // (no Cache Storage in some app web views: download each time)
   if(cache){try{const hit=await cache.match(url);if(hit){const b=await hit.arrayBuffer();if(await sha256(b)===want)return b;await cache.delete(url)}}catch(e){}}
   let r;
@@ -46,18 +44,13 @@ function load(){
   })().catch(e=>{loaded=null;throw e});
   return loaded;
 }
-// true when PDF.js is ready without the network (kept from an earlier download)
-export async function isKept(){
-  try{const c=await globalThis.caches.open(STORE);for(const p of Object.keys(FILES))if(!await c.match(base+p))return false;return true}catch(e){return false}
-}
-
 // The PDF's pages as pdflayout.js wants them: [{w,h,items:[{x,y,s,w,size,b,i}]}]. askPassword() is asked for a password
 // when the PDF needs one (null: the writer gave up).
 export async function pdfjsPages(bytes,askPassword){
   let pdfjs;
   try{pdfjs=await load()}catch(e){e.unavailable=true;throw e}       // (the caller falls back to InText's own reader)
   const task=pdfjs.getDocument({data:bytes.slice(),isEvalSupported:false,disableFontFace:true,useSystemFonts:false,
-    cMapUrl:base+'cmaps/',cMapPacked:true,stopAtErrors:false});
+    cMapUrl:CDN+'cmaps/',cMapPacked:true,stopAtErrors:false});
   let tries=0;
   task.onPassword=async(give,reason)=>{
     const pw=askPassword?await askPassword(tries++>0||reason===2):null;

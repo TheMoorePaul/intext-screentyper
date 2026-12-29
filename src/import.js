@@ -66,7 +66,7 @@ async function importPdf(buf,opts){
     catch(e){
       // what InText's own reader can't open, PDF.js may
       if(away)throw new Error(e.message+' '+away.message);
-      if(e.code&&e.code!=='notext'&&!opts.pdfjs)throw new Error(e.message+' Turn on Settings › Saving › Open PDFs With PDF.js and try again (it needs a connection the first time).');
+      if(e.code&&e.code!=='notext'&&!opts.pdfjs)throw new Error(e.message+' Turn on Settings › Saving › Open PDFs with PDF.js and try again (it needs a connection the first time).');
       throw e;
     }
   }

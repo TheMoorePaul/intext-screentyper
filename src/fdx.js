@@ -11,7 +11,7 @@ import {episodeLines} from './episode.js';
 import {canonMeta} from './titlepage.js';
 
 const TYPE={scene:'Scene Heading',action:'Action',center:'Action',char:'Character',par:'Parenthetical',dia:'Dialogue',lyric:'Dialogue',tr:'Transition'};
-import {esc} from './html.js';
+import {esc,NOT_XML} from './html.js';
 
 // Fountain emphasis to Final Draft text runs: [{text, style}] where style is e.g. "Bold+Italic". A marker only counts when it has a
 // partner later in the line (like Fountain), so a lone * or _ stays a plain character. \* and \_ are literal.
@@ -76,7 +76,7 @@ function titlePage(metas){
 // text: the whole .fountain file (title page and script). Returns the .fdx file as a string.
 // Characters XML doesn't allow at all, even escaped: control characters other than tab and line breaks, and half of a broken
 // emoji (a lone surrogate). They only come from damaged or pasted text, but one would make Final Draft reject the whole file.
-const NOT_XML=/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+// (NOT_XML, in html.js: Word export takes them out too)
 export function fountainToFdx(text){
   text=String(text).replace(NOT_XML,'');
   const {meta,body}=splitMeta(text),items=parse(body.split('\n')),out=[],more=items.filter(it=>it.tpMeta).map(it=>it.tpMeta);

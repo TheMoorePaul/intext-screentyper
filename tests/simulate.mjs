@@ -27,6 +27,10 @@ const T=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&
 const crc=b=>{let c=~0;for(const x of b)c=T[(c^x)&255]^(c>>>8);return ~c>>>0};
 export const strToU8=s=>new TextEncoder().encode(s),strFromU8=b=>new TextDecoder().decode(b);
 import zlib from 'node:zlib';export const unzlibSync=b=>new Uint8Array(zlib.inflateSync(b)),inflateSync=b=>new Uint8Array(zlib.inflateRawSync(b));
+// the streaming inflaters pdfread.js uses (fed in slices, answering in pieces, as fflate's do)
+class Flow{constructor(raw){this.raw=raw;this.parts=[];this.ondata=null}push(c,final){this.parts.push(Buffer.from(c));if(!final)return;const o=(this.raw?zlib.inflateRawSync:zlib.inflateSync)(Buffer.concat(this.parts));if(!o.length)this.ondata(new Uint8Array(0),true);for(let i=0;i<o.length;i+=65536)this.ondata(new Uint8Array(o.subarray(i,i+65536)),i+65536>=o.length)}}
+export class Unzlib extends Flow{constructor(){super(false)}}
+export class Inflate extends Flow{constructor(){super(true)}}
 export function zipSync(files){const parts=[],cd=[];let off=0;
   for(const [name,data0] of Object.entries(files)){const data=Array.isArray(data0)?data0[0]:data0,nm=strToU8(name),c=crc(data);
     const lh=Buffer.alloc(30);lh.writeUInt32LE(0x04034b50,0);lh.writeUInt16LE(20,4);lh.writeUInt32LE(c,14);lh.writeUInt32LE(data.length,18);lh.writeUInt32LE(data.length,22);lh.writeUInt16LE(nm.length,26);
@@ -1366,7 +1370,7 @@ console.log('\nFinal Draft export');
   ok(/<TitlePage>[\s\S]*NIGHT SHIFT[\s\S]*Written by[\s\S]*Paul/.test(x),'the title page goes into Final Draft\'s TitlePage');
   ok(JSON.stringify(runs('a *b \\* c* d * e'))===JSON.stringify([{text:'a ',style:''},{text:'b * c',style:'Italic'},{text:' d * e',style:''}]),'a lone * stays a character, \\* is literal');
   const mjs=fs.readFileSync(path.join(root,'src/main.js'),'utf8');
-  ok(/data-m="fdx"/.test(fs.readFileSync(path.join(root,'index.html'),'utf8'))&&/a==='fdx'\)exportFdx\(\)/.test(mjs)&&/uniqueIn\(dir,name,'\.fdx'\)/.test(mjs),'Export > Export to Final Draft (FDX)…: a save dialog on desktop, next to the screenplay on phones (never over another file)');
+  ok(/data-m="fdx"/.test(fs.readFileSync(path.join(root,'index.html'),'utf8'))&&/a==='fdx'\)exportFdx\(\)/.test(mjs)&&/saveExport\(name\+'\.fdx','fdx','Final Draft'/.test(mjs)&&/uniqueIn\(dir,name\.slice\(0,-ext\.length-1\),'\.'\+ext\)/.test(mjs)&&/await saveAs\(\{name:name,label:label,ext:ext\},data\)/.test(mjs),'Export > Export to Final Draft (FDX)…: a save dialog on desktop, next to the screenplay on phones (never over another file), as Word, text and Sides are saved');
 }
 section('The web app (PWA): files, Trash, offline, self-hosting');
 {

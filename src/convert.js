@@ -1,11 +1,14 @@
 // Converts other screenplay formats to Fountain text.
 // parasToFountain is pure; the *ToFountain functions take an already-parsed XML/HTML document.
 export const SCENE=/^(INT|EXT|EST|INT\.?\/EXT|I\/E)[. ]/i;
+// (CONT'D) after a character name, however it's typed: (CONT'D), (CONT’D), ( CONTD )
+export const CONTD=/\s*\(\s*CONT['’]?D\s*\)\s*$/i;
 const KIND={'scene heading':'scene',action:'action',general:'action',shot:'action',character:'char',parenthetical:'par',dialogue:'dia',transition:'tr'};
 const lc=s=>(s||'').trim().toLowerCase();
 const kids=n=>Array.from(n.children);
 
-// paras: [{type:'scene'|'action'|'char'|'par'|'dia'|'tr'|'center', text, dual:0|1|2}]
+// paras: [{type:'scene'|'action'|'char'|'par'|'dia'|'lyric'|'tr'|'center'|'section'|'note'|'pb', text, dual:0|1|2}]
+// ('pb' is a forced page break, ===; 'section' an act or sequence, #; 'note' a [[note]])
 // Every format is first reduced to a list of typed paragraphs, then written as Fountain here. That keeps all the Fountain quirks in one place.
 export function parasToFountain(paras,meta={}){
   // Fountain needs a blank line between elements, but never two in a row.
@@ -38,6 +41,27 @@ export function emph(s,st){
   return m[1]+u+w+m[2]+w+u+m[3];
 }
 
+// A title page's lines sorted out, the same way for every format that's read by layout (Final Draft, Word, PDF, text,
+// Trelby). top: the lines under the title, in order, as {t: plain text, rich: with emphasis}; the line "Written by" (or "by",
+// "Screenplay by" ...) is the credit, the next the author, and the ones after it are the source (rest:'Source') or, where
+// the format doesn't place the corners apart (Word, Trelby), the contact (rest:'Contact'); "Written by Jane Doe" on one line
+// is both. Without a credit, the first line is the title. corners: lines from the foot of the page, {t, right}: a date (or
+// "draft", "revised") is the draft date, a copyright line the copyright, the rest the contact on the left and notes on the right.
+const CREDIT=/^((written|screenplay|teleplay|story)\s+)?by$/i,CREDIT_INLINE=/^(written\s+)?by\s+\S/i;
+const DATE=/\b(19|20)\d\d\b|\d{1,2}\/\d{1,2}\/\d{2,4}|draft|revis/i,COPY=/©|\(c\)|copyright/i;
+export function titleMeta(top,corners=[],rest='Source'){
+  const meta={},l=top.map(x=>x.t),title=n=>top.slice(0,n).map(x=>x.rich||x.t).join('\n');
+  const i=l.findIndex(x=>CREDIT.test(x)),b=i<0?l.findIndex(x=>CREDIT_INLINE.test(x)):-1;
+  if(i>0){meta.Title=title(i);meta.Credit=l[i];meta.Author=l[i+1]||'';if(l.length>i+2)meta[rest]=l.slice(i+2).join('\n')}
+  else if(b>0){meta.Title=title(b);meta.Credit=/^written/i.test(l[b])?'Written by':'by';meta.Author=l[b].replace(/^(written\s+)?by\s+/i,'');if(l.length>b+1)meta[rest]=l.slice(b+1).join('\n')}
+  else if(l.length){meta.Title=title(1);if(l.length>1)meta[rest]=l.slice(1).join('\n')}
+  const date=corners.filter(c=>DATE.test(c.t)&&!/@/.test(c.t)),copy=corners.filter(c=>COPY.test(c.t)&&!date.includes(c));
+  const left=corners.filter(c=>!c.right&&!date.includes(c)&&!copy.includes(c)),right=corners.filter(c=>c.right&&!date.includes(c)&&!copy.includes(c));
+  const add=(k,v)=>{if(v.length)meta[k]=[meta[k],...v.map(c=>c.t)].filter(Boolean).join('\n')};
+  add('Contact',left);add('Copyright',copy);add('Draft date',date);add('Notes',right);
+  return meta;
+}
+
 // Final Draft (.fdx)
 // Final Draft (.fdx) is XML. DualDialogue blocks hold two characters; the second is written with the ^ marker.
 export function fdxToFountain(doc){
@@ -64,17 +88,8 @@ export function fdxToFountain(doc){
   if(tp){
     // Final Draft's title page: centered lines for the title, the credit and the author (and a source under them), and
     // left- or right-aligned lines at the foot for the contact, the draft date, a copyright line
-    const ps=Array.from(tp.getElementsByTagName('Paragraph')).map(p=>({t:text(p,true).trim(),plain:text(p,false).trim(),al:p.getAttribute('Alignment')||'Left'})).filter(p=>p.plain);
-    const mid=ps.filter(p=>p.al==='Center'),foot=ps.filter(p=>p.al!=='Center');
-    const l=mid.map(p=>p.plain),i=l.findIndex(x=>/^((written|screenplay|teleplay|story)\s+)?by$/i.test(x));
-    meta.Title=(i>0?mid.slice(0,i):mid.slice(0,1)).map(p=>p.t).join('\n');
-    meta.Credit=i>0?l[i]:'';meta.Author=i>0?(l[i+1]||''):(l[1]||'');
-    if(i>0&&l.length>i+2)meta.Source=l.slice(i+2).join('\n');
-    const date=foot.filter(p=>/\b(19|20)\d\d\b|\d{1,2}\/\d{1,2}\/\d{2,4}|draft|revis/i.test(p.plain)&&!/@/.test(p.plain)),copy=foot.filter(p=>/©|\(c\)|copyright/i.test(p.plain));
-    const contact=foot.filter(p=>!date.includes(p)&&!copy.includes(p));
-    if(contact.length)meta.Contact=contact.map(p=>p.plain).join('\n');
-    if(copy.length)meta.Copyright=copy.map(p=>p.plain).join('\n');
-    if(date.length)meta['Draft date']=date.map(p=>p.plain).join('\n');
+    const ps=Array.from(tp.getElementsByTagName('Paragraph')).map(p=>({rich:text(p,true).trim(),t:text(p,false).trim(),al:p.getAttribute('Alignment')||'Left'})).filter(p=>p.t);
+    Object.assign(meta,titleMeta(ps.filter(p=>p.al==='Center'),ps.filter(p=>p.al!=='Center').map(p=>({t:p.t,right:p.al==='Right'}))));
   }
   return parasToFountain(paras,meta);
 }
@@ -167,8 +182,8 @@ export function docxToFountain(doc,stylesDoc){
   const meta=wordTitle(ps);                                            // (takes the title page's paragraphs out of ps)
   return parasToFountain(wordParas(ps),meta);
 }
-// A title page is what comes before the first page break, if that's before the first scene and short: the first line is the
-// title, "by" or "written by" the credit, the line after it the author, and whatever is left (address, phone) the contact.
+// A title page is what comes before the first page break, if that's before the first scene and short (sorted out by titleMeta:
+// Word doesn't place the corners apart, so what follows the author is the contact).
 function wordTitle(ps){
   const at=ps.findIndex(p=>p.brk),scene=ps.findIndex(p=>p.type==='scene'||SCENE.test(p.plain));
   if(at<=0||(scene>=0&&scene<at))return {};
@@ -176,19 +191,8 @@ function wordTitle(ps){
   if(!page.length||page.length>15)return {};
   ps.splice(0,at);ps[0].brk=false;
   // set right (a draft date, notes) is told apart from the rest; the title keeps its bold and italic
-  const right=page.filter(p=>/^(right|end)$/.test(p.jc)),rest=page.filter(p=>!right.includes(p)),l=rest.map(p=>p.plain);
-  const i=l.findIndex(x=>/^((written|screenplay|teleplay|story)\s+)?by$/i.test(x)),meta={Title:rest[0]?rest[0].text:''};
-  if(i>0){meta.Title=rest.slice(0,i).map(p=>p.text).join('\n');meta.Credit=l[i];meta.Author=l[i+1]||'';meta.Contact=l.slice(i+2).join('\n')}
-  else{
-    // "Written by Jane Doe" on one line
-    const b=l.findIndex(x=>/^(written\s+)?by\s+\S/i.test(x));
-    if(b>0){meta.Credit=/^written/i.test(l[b])?'Written by':'by';meta.Author=l[b].replace(/^(written\s+)?by\s+/i,'');meta.Contact=l.slice(b+1).join('\n')}
-    else meta.Contact=l.slice(1).join('\n');
-  }
-  const date=right.filter(p=>/\b(19|20)\d\d\b|\d{1,2}\/\d{1,2}\/\d{2,4}|draft|revis/i.test(p.plain));
-  if(date.length)meta['Draft date']=date.map(p=>p.plain).join('\n');
-  const notes=right.filter(p=>!date.includes(p));if(notes.length)meta.Notes=notes.map(p=>p.plain).join('\n');
-  return meta;
+  const right=page.filter(p=>/^(right|end)$/.test(p.jc));
+  return titleMeta(page.filter(p=>!right.includes(p)).map(p=>({t:p.plain,rich:p.text})),right.map(p=>({t:p.plain,right:true})),'Contact');
 }
 function wordParas(ps){
   const styled=ps.filter(p=>p.type&&p.type!=='action').length>=3;            // enough element styles to trust them
@@ -196,7 +200,7 @@ function wordParas(ps){
   const blanks=ps.some(p=>!p.plain);                                          // blank paragraphs between elements, as on a typewriter
   const caps=t=>t===t.toUpperCase()&&/\p{L}/u.test(t);
   // a character cue: in capitals, short, not a sentence, possibly with (V.O.) or (CONT'D)
-  const cue=t=>caps(t.replace(/\s*\([^)]*\)\s*$/,''))&&t.length<=45&&!/[.!?:,;]$/.test(t.replace(/\s*\([^)]*\)$/,''))&&!SCENE.test(t);
+  const cueText=t=>caps(t.replace(/\s*\([^)]*\)\s*$/,''))&&t.length<=45&&!/[.!?:,;]$/.test(t.replace(/\s*\([^)]*\)$/,''))&&!SCENE.test(t);
   const out=[];let inDia=false,speaker=null;
   ps.forEach((p,i)=>{
     if(p.brk&&out.length)out.push({type:'pb'});
@@ -212,7 +216,7 @@ function wordParas(ps){
     else if(inDia&&/^\(.*\)$/.test(t)&&(blanks||!indented||p.left>=TWIP*0.7))type='par';
     else if(inDia&&(blanks||!indented||(p.left>=TWIP*0.7&&p.left<TWIP*1.9)))type='dia';
     // (in capitals at the names' indent, a name even if it ends with a period: "CHIEF GLOVER.")
-    else if((cue(t)||(indented&&p.left>=TWIP*1.9&&caps(t)&&t.length<=45))&&next&&!cue(next.plain)&&!SCENE.test(next.plain)&&(!blanks||nextNear)&&(indented?p.left>=TWIP*1.9:true))type='char';
+    else if((cueText(t)||(indented&&p.left>=TWIP*1.9&&caps(t)&&t.length<=45))&&next&&!cueText(next.plain)&&!SCENE.test(next.plain)&&(!blanks||nextNear)&&(indented?p.left>=TWIP*1.9:true))type='char';
     else type=p.jc==='center'?'center':'action';
     // dialogue runs on to the next blank paragraph, or, without them, to where the indent goes back (or one paragraph, flat)
     if(type==='char'||type==='par')inDia=true;
@@ -226,7 +230,7 @@ function wordParas(ps){
     // (CONT'D) where an app adds it by itself (the same character again in the same scene) is left for the app, as for a PDF:
     // InText's own (CONT'D) option puts it back on export
     if(type==='scene')speaker=null;
-    if(type==='char'){const base=tx.replace(/\s*\(CONT['’]?D\)\s*$/i,'').trim();if(base!==tx&&base===speaker)tx=base;speaker=base}
+    if(type==='char'){const base=tx.replace(CONTD,'').trim();if(base!==tx&&base===speaker)tx=base;speaker=base}
     out.push({type,dual:p.dual||0,text:tx});
   });
   return out;
@@ -268,15 +272,8 @@ export function trelbyToFountain(src){
   // the title page: Trelby places each string by hand, so the biggest is the title, "by" starts the credit, the rest is contact
   if(titles.length){
     titles.sort((a,b)=>a.y-b.y);
-    const big=titles.reduce((a,b)=>b.size>a.size?b:a);
-    meta.Title=big.text.split('\n').map(s=>s.trim()).filter(Boolean).join(' ');
-    const rest=[];
-    titles.filter(t=>t!==big).forEach(t=>{
-      const l=t.text.split('\n').map(s=>s.trim()).filter(Boolean);
-      if(!meta.Credit&&l.length&&/^(written\s+)?by$/i.test(l[0])){meta.Credit=l[0];meta.Author=l.slice(1).join(', ')}
-      else rest.push(...l);
-    });
-    meta.Contact=rest.join('\n');
+    const big=titles.reduce((a,b)=>b.size>a.size?b:a),lines=t=>t.text.split('\n').map(s=>s.trim()).filter(Boolean);
+    Object.assign(meta,titleMeta([{t:lines(big).join(' ')},...titles.filter(t=>t!==big).flatMap(t=>lines(t).map(x=>({t:x})))],[],'Contact'));
   }
   if(!paras.length&&!titles.length)throw new Error('empty');
   // a shot is action in Fountain (in capitals, it's kept as action with !)
@@ -300,7 +297,8 @@ export function indentedTextToFountain(src){
   // head and foot of a page (around the page number) don't count. Where one page meets the next, the paragraph goes on if
   // the page ended with (MORE) (the name repeated with (CONT'D) at the top goes) or its last line was full; otherwise the
   // break is a blank line, as between paragraphs.
-  const cue=r=>r&&r.lead>=15&&/^[^a-z]*[A-Z][^a-z]*$/.test(r.tx)&&r.tx.length<=40;
+  // a row that's a character name: in capitals, short, pushed well in
+  const cueRow=r=>r&&r.lead>=15&&/^[^a-z]*[A-Z][^a-z]*$/.test(r.tx)&&r.tx.length<=40;
   const pages=src.replace(/\r\n?/g,'\n').split('\f').map(pg=>{
     const mine=[];let more=false;
     pg.split('\n').forEach(l=>{
@@ -331,15 +329,15 @@ export function indentedTextToFountain(src){
   pages.forEach((p,k)=>{
     let mine=p.rows;
     if(k&&rows.length&&mine.length){
-      if(pages[k-1].more){if(cue(mine[0])&&mine[0].tx.replace(/\s*\(CONT['’]?D\)$/i,'')===lastCue)mine=mine.slice(1)}
+      if(pages[k-1].more){if(cueRow(mine[0])&&mine[0].tx.replace(CONTD,'')===lastCue)mine=mine.slice(1)}
       // (a name or a parenthetical left at the foot of a page has its speech at the top of the next)
       // (and a speech whose last line on one page and first on the next are both pushed in as dialogue goes on)
-      else{const a=rows[rows.length-1],b=mine[0],speechGoesOn=a.lead-edge>=8&&b.lead-edge>=8&&a.lead-edge<20&&b.lead-edge<20&&!cue(b);
-        if(!full(a,b)&&!cue(a)&&!/^\(/.test(a.tx)&&!speechGoesOn)rows.push({tx:'',lead:0})}
+      else{const a=rows[rows.length-1],b=mine[0],speechGoesOn=a.lead-edge>=8&&b.lead-edge>=8&&a.lead-edge<20&&b.lead-edge<20&&!cueRow(b);
+        if(!full(a,b)&&!cueRow(a)&&!/^\(/.test(a.tx)&&!speechGoesOn)rows.push({tx:'',lead:0})}
     }
-    mine.forEach(r=>{if(cue(r))lastCue=r.tx.replace(/\s*\(CONT['’]?D\)$/i,'');rows.push(r)});
+    mine.forEach(r=>{if(cueRow(r))lastCue=r.tx.replace(CONTD,'');rows.push(r)});
   });
-  // the text's own left edge (scene numbers in the margin push everything in) and the middle of its 60 columns
+  // the pieces of a row: text separated by three spaces or more (the two names of dual dialogue, a date beside the contact)
   const chunks=r=>[...(r.raw||'').matchAll(/\S(?:.*?\S)?(?=\s{3,}|\s*$)/g)].map(m=>({t:m[0],x:m.index}));
   const ps=[];
   for(let i=0;i<rows.length;i++){
@@ -366,7 +364,7 @@ export function indentedTextToFountain(src){
     if(alone&&ch.length===1&&r.lead>edge+4&&Math.abs(r.lead+r.tx.length/2-mid)<=1&&!/:$/.test(r.tx)){ps.push({text:r.tx,plain:r.tx,left:r.lead*SPACE,jc:'center'});continue}
     let tx=r.tx;
     // in a speech (a name above, no blank line since), a line starting "(" starts a parenthetical, not a wrapped line
-    let speech=false;for(let k=i-1;k>=0&&rows[k].tx;k--)if(cue(rows[k])){speech=true;break}
+    let speech=false;for(let k=i-1;k>=0&&rows[k].tx;k--)if(cueRow(rows[k])){speech=true;break}
     // a wrapped paragraph: the next line at the same indent, whose first word wouldn't have fitted on this one
     // (joined with a space, or none after a hyphen: "RE-" / "ELECTION")
     const wraps=(t,n)=>!!(n&&n.tx&&full({tx:t,lead:r.lead},n)&&!(speech&&/^\(/.test(n.tx)));
@@ -383,15 +381,6 @@ function textTitle(rows){
   rows.forEach(r=>{for(const m of r.raw.matchAll(/\S(?:.*?\S)?(?=\s{3,}|\s*$)/g))bits.push({t:m[0],x:m.index,mid:m.index+m[0].length/2})});
   if(!bits.length)return {};
   const mid=bits[0].mid,centered=b=>Math.abs(b.mid-mid)<=3&&b.x>=4;
-  const top=bits.filter(centered),corner=bits.filter(b=>!centered(b)),meta={};
-  const l=top.map(b=>b.t),i=l.findIndex(x=>/^((written|screenplay|teleplay|story)\s+)?by$/i.test(x));
-  if(i>0){meta.Title=l.slice(0,i).join('\n');meta.Credit=l[i];meta.Author=l[i+1]||'';if(l.length>i+2)meta.Source=l.slice(i+2).join('\n')}
-  else meta.Title=l.join('\n');
-  const left=corner.filter(b=>b.x<mid),right=corner.filter(b=>b.x>=mid);
-  if(left.length)meta.Contact=left.map(b=>b.t).join('\n');
-  const date=right.filter(b=>/\b(19|20)\d\d\b|\d{1,2}\/\d{1,2}\/\d{2,4}|draft|revis/i.test(b.t));
-  if(date.length)meta['Draft date']=date.map(b=>b.t).join('\n');
-  const notes=right.filter(b=>!date.includes(b));if(notes.length)meta.Notes=notes.map(b=>b.t).join('\n');
-  return meta;
+  return titleMeta(bits.filter(centered),bits.filter(b=>!centered(b)).map(b=>({t:b.t,right:b.x>=mid})));
 }
 

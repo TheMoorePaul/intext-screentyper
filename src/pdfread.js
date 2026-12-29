@@ -3,14 +3,15 @@
 //
 // Why our own reader: Mozilla's PDF.js reads everything a PDF can hold (it's 1.9 MB), and screenplay PDFs are plain ones,
 // made by screenwriting apps and word processors: text in a few fonts, mostly compressed with Flate, which fflate (already
-// here for zips) unpacks. Reading just that takes a few hundred lines. What it doesn't read, it says so, and Settings › Open
-// PDFs with PDF.js lets PDF.js try when the computer is online: a PDF with a password (even an empty one) and text that only
-// has glyph numbers, no letters.
+// here for zips) unpacks. Reading just that takes a few hundred lines. What it doesn't read, it says so, and Settings ›
+// Saving › Open PDFs with PDF.js lets PDF.js try: a PDF with a password (even an empty one), and text that only has glyph
+// numbers, no letters.
 //
 // The PDF format, in what it needs: a file is numbered objects ("12 0 obj ... endobj"), some with a stream of bytes after
 // them. A page's content is a stream of operators: "BT /F1 12 Tf 108 684 Td (INT. HOUSE) Tj ET" sets the font and size, moves
 // to a point and shows a string there. The string's bytes are character codes; the font says which letter each code is.
-import {unzlibSync,inflateSync} from 'fflate';
+import {Unzlib,Inflate} from 'fflate';
+import {PDF_UNPACKED,mb} from './limits.js';
 
 export class PdfError extends Error{constructor(m,code){super(m);this.code=code}}
 
@@ -71,22 +72,40 @@ class Lexer{
 }
 
 /* --- unpacking streams --- */
-function flate(d){
-  try{return unzlibSync(d)}catch(e){}
-  try{return inflateSync(d.subarray(2))}catch(e){}             // a bad checksum or header, still readable
-  return inflateSync(d);
+// Everything a PDF unpacks counts against one allowance (limits.js PDF_UNPACKED). A small file can unpack to gigabytes (a
+// "compression bomb"), so the unpacking is done a slice at a time and stops as soon as the allowance runs out, before the
+// memory does.
+const TOO_BIG=()=>new PdfError('This PDF unpacks to more than InText opens at once ('+mb(PDF_UNPACKED)+'), so it wasn’t opened.','big');
+class Budget{constructor(){this.left=PDF_UNPACKED}take(n){this.left-=n;if(this.left<0)throw TOO_BIG()}}
+// an inflater (zlib-wrapped or raw) fed 16 KB at a time; each slice's output is counted before the next is unpacked
+function inflateCapped(d,raw,budget){
+  const parts=[];let total=0;
+  const z=raw?new Inflate():new Unzlib();
+  z.ondata=c=>{budget.take(c.length);parts.push(c);total+=c.length};
+  for(let i=0;i<d.length;i+=16384)z.push(d.subarray(i,Math.min(d.length,i+16384)),i+16384>=d.length);
+  if(!d.length)z.push(new Uint8Array(0),true);
+  const out=new Uint8Array(total);let o=0;for(const c of parts){out.set(c,o);o+=c.length}
+  return out;
 }
-function lzw(d){                                               // LZWDecode, from older PDFs
-  const out=[],tab=[];let bits=9,buf=0,n=0,prev=null;
+function flate(d,budget){
+  const was=budget.left;
+  try{return inflateCapped(d,false,budget)}catch(e){if(e instanceof PdfError)throw e;budget.left=was}
+  try{return inflateCapped(d.subarray(2),true,budget)}catch(e){if(e instanceof PdfError)throw e;budget.left=was}   // a bad checksum or header, still readable
+  return inflateCapped(d,true,budget);
+}
+function lzw(d,budget){                                         // LZWDecode, from older PDFs (into a buffer that grows, counted)
+  let out=new Uint8Array(Math.max(1024,d.length*2)),n2=0;
+  const put=e=>{if(n2+e.length>out.length){budget.take(out.length);const b=new Uint8Array(out.length*2+e.length);b.set(out.subarray(0,n2));out=b}for(let k=0;k<e.length;k++)out[n2++]=e[k]};
+  const tab=[];let bits=9,buf=0,n=0,prev=null;
   const reset=()=>{tab.length=258;for(let i=0;i<256;i++)tab[i]=[i];bits=9;prev=null};reset();
-  for(let i=0;i<d.length;i++){buf=(buf<<8)|d[i];n+=8;
+  for(let i=0;i<d.length;i++){buf=((buf<<8)|d[i])&0xffffff;n+=8;
     while(n>=bits){const code=(buf>>(n-bits))&((1<<bits)-1);n-=bits;
-      if(code===256){reset();continue}if(code===257)return new Uint8Array(out);
-      const e=code<tab.length?tab[code]:prev&&prev.concat(prev[0]);if(!e)return new Uint8Array(out);
-      out.push(...e);if(prev)tab.push(prev.concat(e[0]));prev=e;
+      if(code===256){reset();continue}if(code===257)return out.slice(0,n2);
+      const e=code<tab.length?tab[code]:prev&&prev.concat(prev[0]);if(!e)return out.slice(0,n2);
+      put(e);if(prev&&tab.length<4096)tab.push(prev.concat(e[0]));prev=e;
       if(tab.length+1>=(1<<bits)&&bits<12)bits++;
     }}
-  return new Uint8Array(out);
+  return out.slice(0,n2);
 }
 function a85(d){
   const s=latin1(d).replace(/\s/g,'').replace(/^<~/,'').replace(/~>.*$/,''),o=[];let g=[];
@@ -115,7 +134,7 @@ function unpredict(d,p){
 /* --- the file: its objects, wherever they are --- */
 class Doc{
   constructor(b){
-    this.b=b;this.objs=new Map();this.cache=new Map();
+    this.b=b;this.objs=new Map();this.budget=new Budget();
     const s=latin1(b),re=/(\d+)\s+(\d+)\s+obj\b/g;let m;
     // every "n g obj" in the file, in order, so a later copy (an edit saved on the end) replaces an earlier one. A stream's
     // bytes are skipped over, so nothing inside them is mistaken for an object.
@@ -143,11 +162,11 @@ class Doc{
     for(const [,o] of [...this.objs])if(o.v&&nameOf(o.v.Type)==='ObjStm'){
       try{
         const d=this.decode(o),lx=new Lexer(d),n=o.v.N|0,first=o.v.First|0,hdr=[];
-        for(let i=0;i<n;i++)hdr.push([lx.next(),lx.next()]);
-        for(const [num,off] of hdr){if(this.objs.has(num))continue;const l2=new Lexer(d,first+off);this.objs.set(num,{v:l2.value()})}
+        // (as many as its header really lists: a count that claims more than the data holds isn't believed)
+        for(let i=0;i<n;i++){const num=lx.next(),off=lx.next();if(typeof num!=='number'||typeof off!=='number'||lx.p>first)break;hdr.push([num,off])}
+        for(const [num,off] of hdr){if(this.objs.has(num)||first+off>=d.length)continue;const l2=new Lexer(d,first+off);this.objs.set(num,{v:l2.value()})}
       }catch(e){}
     }
-    this.str=s;
   }
   get(v,depth=0){while(v&&typeof v==='object'&&'ref' in v&&depth++<20){const o=this.objs.get(v.ref);v=o?o.v:null}return v}
   obj(v){return v&&typeof v==='object'&&'ref' in v?this.objs.get(v.ref):null}
@@ -157,11 +176,11 @@ class Doc{
     let d=o.data,f=this.get(o.v.Filter),p=this.get(o.v.DecodeParms);
     f=Array.isArray(f)?f.map(x=>nameOf(this.get(x))):f?[nameOf(f)]:[];p=Array.isArray(p)?p.map(x=>this.get(x)):[p];
     f.forEach((fl,i)=>{
-      if(fl==='FlateDecode'||fl==='Fl')d=unpredict(flate(d),p[i]);
-      else if(fl==='LZWDecode'||fl==='LZW')d=unpredict(lzw(d),p[i]);
+      if(fl==='FlateDecode'||fl==='Fl')d=unpredict(flate(d,this.budget),p[i]);
+      else if(fl==='LZWDecode'||fl==='LZW')d=unpredict(lzw(d,this.budget),p[i]);
       else if(fl==='ASCII85Decode'||fl==='A85')d=a85(d);
       else if(fl==='ASCIIHexDecode'||fl==='AHx')d=new Lexer(new Uint8Array(0)).hex(latin1(d).replace(/>.*$/s,''));
-      else throw new PdfError('unsupported filter '+fl,'filter');
+      else throw new PdfError('This PDF is packed in a way InText’s own reader doesn’t unpack ('+fl+').','filter');
     });
     return d;
   }
@@ -208,17 +227,25 @@ const BASE={
   // the standard Latin encoding of Type 1 fonts: ASCII, except two quotes, plus a few punctuation marks up top
   StandardEncoding:c=>c===0x27?'’':c===0x60?'‘':c<128?String.fromCharCode(c):({0xAA:'“',0xBA:'”',0xB1:'–',0xD0:'—',0xBC:'…',0xA9:"'",0xB7:'•',0xA1:'¡',0xBF:'¿'})[c]||''
 };
-// a ToUnicode map: which codes there are (and how many bytes each takes) and what each means
+// a ToUnicode map: which codes there are (and how many bytes each takes) and what each means. Single codes go in a map;
+// ranges stay ranges (a range can cover 65,536 codes, and a hostile file can list thousands of them), at most RANGES of them.
+const RANGES=20000;
+// the range (sorted by where it starts) that holds c, found by halving
+function inRange(l,c){if(!l)return null;let lo=0,hi=l.length-1,at=-1;while(lo<=hi){const m=(lo+hi)>>1;if(l[m].lo<=c){at=m;lo=m+1}else hi=m-1}return at>=0&&c<=l[at].hi?l[at]:null}
 function toUnicode(text){
-  const map=new Map(),spaces=[],hex=h=>parseInt(h,16),u16=h=>{const a=[];for(let i=0;i+4<=h.length;i+=4)a.push(hex(h.substr(i,4)));return String.fromCharCode(...a)};
-  for(const blk of text.matchAll(/begincodespacerange([\s\S]*?)endcodespacerange/g))for(const m of blk[1].matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>/g))spaces.push({n:m[1].length/2,lo:hex(m[1]),hi:hex(m[2])});
-  for(const blk of text.matchAll(/beginbfchar([\s\S]*?)endbfchar/g))for(const m of blk[1].matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]*)>/g))map.set(hex(m[1])+':'+m[1].length/2,u16(m[2]));
+  const map=new Map(),spaces=[],ranges=[],hex=h=>parseInt(h,16),u16=h=>{const a=[];for(let i=0;i+4<=h.length;i+=4)a.push(hex(h.substr(i,4)));return String.fromCharCode(...a)};
+  for(const blk of text.matchAll(/begincodespacerange([\s\S]*?)endcodespacerange/g))for(const m of blk[1].matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>/g))if(spaces.length<64)spaces.push({n:m[1].length/2,lo:hex(m[1]),hi:hex(m[2])});
+  for(const blk of text.matchAll(/beginbfchar([\s\S]*?)endbfchar/g))for(const m of blk[1].matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]*)>/g))if(map.size<200000)map.set(hex(m[1])+':'+m[1].length/2,u16(m[2]));
   for(const blk of text.matchAll(/beginbfrange([\s\S]*?)endbfrange/g))for(const m of blk[1].matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*(<[0-9a-fA-F]*>|\[[^\]]*\])/g)){
-    const lo=hex(m[1]),hi=hex(m[2]),n=m[1].length/2;if(hi-lo>65535)continue;
-    if(m[3][0]==='['){const l=[...m[3].matchAll(/<([0-9a-fA-F]*)>/g)].map(x=>u16(x[1]));for(let c=lo;c<=hi;c++)map.set(c+':'+n,l[c-lo]||'')}
-    else{const d=m[3].slice(1,-1),last=hex(d.slice(-4)),head=u16(d.slice(0,-4));for(let c=lo;c<=hi;c++)map.set(c+':'+n,head+String.fromCharCode(last+c-lo))}
+    if(ranges.length>=RANGES)break;
+    const lo=hex(m[1]),hi=hex(m[2]),n=m[1].length/2;if(hi<lo||hi-lo>65535)continue;
+    if(m[3][0]==='[')ranges.push({lo,hi,n,list:[...m[3].matchAll(/<([0-9a-fA-F]*)>/g)].slice(0,hi-lo+1).map(x=>u16(x[1]))});
+    else{const d=m[3].slice(1,-1);ranges.push({lo,hi,n,head:u16(d.slice(0,-4)),last:hex(d.slice(-4))})}
   }
-  return {map,spaces};
+  // (single codes win over ranges; ranges are looked up by halving, so even thousands cost a few steps a letter)
+  const byN={};ranges.forEach(r=>(byN[r.n]=byN[r.n]||[]).push(r));Object.values(byN).forEach(l=>l.sort((a,b)=>a.lo-b.lo));
+  const get=(c,n)=>{const v=map.get(c+':'+n);if(v!==undefined)return v;const r=inRange(byN[n],c);if(!r)return undefined;return r.list?(r.list[c-r.lo]||''):r.head+String.fromCharCode(r.last+c-r.lo)};
+  return {get,spaces};
 }
 class Font{
   constructor(doc,d){
@@ -236,8 +263,11 @@ class Font{
       this.two=true;
       const cf=doc.get((doc.get(d.DescendantFonts)||[])[0])||{},w=doc.get(cf.W)||[];
       this.dw=cf.DW!=null?doc.get(cf.DW):1000;
-      for(let i=0;i<w.length;){const a=doc.get(w[i]),b=doc.get(w[i+1]);
-        if(Array.isArray(b)){b.forEach((x,k)=>this.widths.set(a+k,doc.get(x)));i+=2}else{const v=doc.get(w[i+2]);for(let c=a;c<=b&&c-a<65536;c++)this.widths.set(c,v);i+=3}}
+      // (a list of widths from a code, or one width for a range: kept as a range, however wide)
+      this.wranges=[];
+      for(let i=0;i<w.length&&this.widths.size<200000&&this.wranges.length<RANGES;){const a=doc.get(w[i]),b=doc.get(w[i+1]);
+        if(Array.isArray(b)){b.slice(0,65536).forEach((x,k)=>this.widths.set(a+k,doc.get(x)));i+=2}else{this.wranges.push({lo:a,hi:b,w:doc.get(w[i+2])});i+=3}}
+      this.wranges.sort((x,y)=>x.lo-y.lo);
       this.enc=nameOf(d.Encoding)||'Identity-H';
     }else{
       const fc=doc.get(d.FirstChar)|0,ws=doc.get(d.Widths)||[];ws.forEach((x,k)=>this.widths.set(fc+k,doc.get(x)));
@@ -262,9 +292,9 @@ class Font{
         for(const sp of this.tu.spaces){if(i+sp.n>bytes.length)continue;let v=0;for(let k=0;k<sp.n;k++)v=v*256+bytes[i+k];if(v>=sp.lo&&v<=sp.hi){n=sp.n;break}}
       }
       let c=0;for(let k=0;k<n&&i+k<bytes.length;k++)c=c*256+bytes[i+k];i+=n;
-      let t=this.tu?this.tu.map.get(c+':'+n):undefined;
+      let t=this.tu?this.tu.get(c,n):undefined;
       if(t===undefined)t=this.two?(this.enc==='Identity-H'||this.enc==='Identity-V'?null:String.fromCharCode(c)):this.simple(c);
-      const w=this.widths.has(c)?this.widths.get(c):this.dw;
+      let w=this.widths.get(c);if(w===undefined){const r=inRange(this.wranges,c);w=r?r.w:this.dw}
       out.push({t,w:w*this.scale*1000,space:n===1&&c===32});
     }
     return out;
@@ -272,6 +302,7 @@ class Font{
 }
 
 /* --- running a page's content --- */
+const WORK=2e6;                                                       // operators one page may run, forms included
 const mul=(m,n)=>[m[0]*n[0]+m[1]*n[2],m[0]*n[1]+m[1]*n[3],m[2]*n[0]+m[3]*n[2],m[2]*n[1]+m[3]*n[3],m[4]*n[0]+m[5]*n[2]+n[4],m[4]*n[1]+m[5]*n[3]+n[5]];
 const ID=[1,0,0,1,0,0];
 
@@ -282,11 +313,15 @@ function runPage(doc,page,fonts){
     const key=r.ref!=null?'r'+r.ref:nm;if(!fonts.has(key)){try{fonts.set(key,new Font(doc,r))}catch(e){fonts.set(key,null)}}
     return fonts.get(key);
   };
+  // A drawing (form) can draw other drawings, and a hostile one draws itself, several times over: one that's already being
+  // drawn isn't entered again, and a page stops after WORK operators all told (a real page has a few thousand).
+  const inForm=new Set();let work=0;
   const run=(bytes,res,ctm0,depth)=>{
     if(depth>8)return;
     const lx=new Lexer(bytes),stack=[];let args=[];
     let g={ctm:ctm0,font:null,size:12,tc:0,tw:0,th:1,tl:0,rise:0},tm=ID,tlm=ID;
-    for(let guard=0;guard<2e6;guard++){
+    for(;;){
+      if(++work>WORK)return;
       const t=lx.next();if(t===undefined)break;
       const o=opOf(t);
       if(o===undefined||o==='true'||o==='false'||o==='null'){args.push(lx.value(t));continue}
@@ -308,7 +343,10 @@ function runPage(doc,page,fonts){
         case 'TJ':(a[0]||[]).forEach(x=>{if(typeof x==='number')tm=mul([1,0,0,1,-x/1000*g.size*g.th,0],tm);else show(x)});break;
         case 'Do':{
           const xo=doc.get(res&&res.XObject)||{},ref=xo[nameOf(a[0])],o2=doc.obj(ref);
-          if(o2&&nameOf(o2.v.Subtype)==='Form'){const m=doc.get(o2.v.Matrix);run(doc.decode(o2),doc.get(o2.v.Resources)||res,mul(m?m.map(x=>doc.get(x)):ID,g.ctm),depth+1)}
+          if(o2&&nameOf(o2.v.Subtype)==='Form'&&!inForm.has(ref.ref)){
+            inForm.add(ref.ref);const m=doc.get(o2.v.Matrix);
+            try{run(doc.decode(o2),doc.get(o2.v.Resources)||res,mul(m?m.map(x=>doc.get(x)):ID,g.ctm),depth+1)}finally{inForm.delete(ref.ref)}
+          }
           break}
         case 'BI':{                                            // an inline image: its bytes run to "EI"
           const b=lx.b;let i=lx.p;while(i<b.length&&!(b[i]===73&&b[i+1]===68&&isWs(b[i+2])))i++;i+=3;
