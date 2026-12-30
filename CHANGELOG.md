@@ -8,11 +8,6 @@ Versions before 0.15.0 were assigned afterwards, by retracing the project's revi
 delivered. Dates are local (Pacific time). Separate from the app version, three file formats carry their own version numbers:
 the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, format 1) and the Bible (`.bible/bible.json`, format 1).
 
-## [0.48.3] - 2026-12-29
-
-### Added
-- Android: before a release is published, a new Android scan workflow has Google Play Protect scan its APK on emulated phones, so that fewer people should be stopped by "App scan recommended" when they install or update InText. Google decides when to ask, so it can still appear. The app itself hasn't changed since 0.48.2.
-
 ## [0.48.2] - 2026-12-28
 
 ### Added
