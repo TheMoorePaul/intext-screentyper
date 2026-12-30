@@ -52,9 +52,16 @@ ws.onmessage=e=>{
 // Openverse (Settings › Theme › Background) can't be reached from here: the browser's requests to it are answered by the test,
 // with a search result and the fixture picture, and every request is remembered so the test can see what InText asked for.
 const openverseAsked=[];
+const pdfjsAsked=[];let pdfjsServe=()=>null;
 const PIC=fs.readFileSync(new URL('./fixtures/pixel.jpg',import.meta.url)).toString('base64');
 async function fakeNet(p){
-  const u=p.request.url;openverseAsked.push(u);
+  const u=p.request.url;
+  // PDF.js from the CDN: answered from the npm package the test fetched (or, to test the check, a changed copy)
+  const pj=u.match(/^https:\/\/cdn\.jsdelivr\.net\/npm\/pdfjs-dist@[^/]+\/(.+)$/);
+  if(pj){pdfjsAsked.push(pj[1]);const b=pdfjsServe(pj[1]);
+    return b?send('Fetch.fulfillRequest',{requestId:p.requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'text/javascript'},{name:'Access-Control-Allow-Origin',value:'*'}],body:b.toString('base64')})
+      :send('Fetch.fulfillRequest',{requestId:p.requestId,responseCode:404,responseHeaders:[{name:'Access-Control-Allow-Origin',value:'*'}],body:''})}
+  openverseAsked.push(u);
   if(/\/v1\/images\/\?/.test(u)){
     const results=[{id:'aaaa-1',title:'Misty forest',creator:'Jo Example',license:'cc0',foreign_landing_url:'https://example.org/1'},
       {id:'bbbb-2',title:'Pine road',creator:'Sam Example',license:'cc0',foreign_landing_url:'https://example.org/2'},
@@ -367,7 +374,7 @@ try{
   ok(await js(`JSON.parse(localStorage.getItem('fountain:pdf')).sceneNums===true`),'Export: a default is kept as soon as it changes');
   // Theme › Background: a CC0 picture from Openverse behind the page, blurred; No Picture goes back
   {
-    await send('Fetch.enable',{patterns:[{urlPattern:'https://api.openverse.org/*'}]});
+    await send('Fetch.enable',{patterns:[{urlPattern:'https://api.openverse.org/*'},{urlPattern:'https://cdn.jsdelivr.net/npm/pdfjs-dist@*'}]});
     await js(`document.querySelector('#lookd [data-pt="theme"]').click()`);await sleep(200);
     ok(await js(`document.getElementById('bgS').textContent==='None'&&document.getElementById('bgBlurRow').hidden&&document.getElementById('bgOff').disabled`),'Theme › Background starts as Gray (no blur slider yet)');
     await click('#bgFind');await until(`!document.getElementById('bgd').hidden`);
@@ -1289,6 +1296,177 @@ try{
     ok(await dir('Golf')&&!(await dir('Foxtrot'))&&!problems.length,'renaming the Binder that\'s open behind the start page lets it go cleanly');
     await js(`document.querySelector('#spRecent .rc[data-p="/web/Golf"]').click()`);
     ok(await seen(`document.getElementById('splash').classList.contains('closed')&&/One\\./.test(document.querySelector('.cm-content').textContent)`,8000),'…and it opens again at its new name');
+  }
+  // -- Importing other screenplay formats through Open Screenplay: Word (.docx) by styles and by layout, Trelby, an old .doc
+  {
+    // a stored (uncompressed) zip, enough for a .docx
+    const zlib=await import('node:zlib');
+    const zip=files=>{const parts=[],dir=[];let off=0;
+      for(const [name,text] of Object.entries(files)){const n=Buffer.from(name),d=Buffer.from(text),crc=zlib.crc32(d);
+        const h=Buffer.alloc(30);h.writeUInt32LE(0x04034b50,0);h.writeUInt16LE(20,4);h.writeUInt32LE(crc,14);h.writeUInt32LE(d.length,18);h.writeUInt32LE(d.length,22);h.writeUInt16LE(n.length,26);
+        const c=Buffer.alloc(46);c.writeUInt32LE(0x02014b50,0);c.writeUInt16LE(20,4);c.writeUInt16LE(20,6);c.writeUInt32LE(crc,16);c.writeUInt32LE(d.length,20);c.writeUInt32LE(d.length,24);c.writeUInt16LE(n.length,28);c.writeUInt32LE(off,42);
+        parts.push(h,n,d);dir.push(c,n);off+=30+n.length+d.length}
+      const cd=Buffer.concat(dir),e=Buffer.alloc(22);e.writeUInt32LE(0x06054b50,0);e.writeUInt16LE(dir.length/2,8);e.writeUInt16LE(dir.length/2,10);e.writeUInt32LE(cd.length,12);e.writeUInt32LE(off,16);
+      return Buffer.concat([...parts,cd,e])};
+    const W='xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"',esc=t=>t.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+    const para=(t,o={})=>`<w:p><w:pPr>${o.style?`<w:pStyle w:val="${o.style}"/>`:''}${o.ind?`<w:ind w:left="${o.ind}"/>`:''}${o.jc?`<w:jc w:val="${o.jc}"/>`:''}</w:pPr><w:r>${o.b?'<w:rPr><w:b/></w:rPr>':''}<w:t xml:space="preserve">${esc(t)}</w:t>${o.page?'<w:br w:type="page"/>':''}</w:r></w:p>`;
+    const docx=(ps,styles='')=>zip({'[Content_Types].xml':'<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+      'word/document.xml':`<?xml version="1.0"?><w:document ${W}><w:body>${ps.join('')}</w:body></w:document>`,
+      ...(styles?{'word/styles.xml':`<?xml version="1.0"?><w:styles ${W}>${styles}</w:styles>`}:{})});
+    const sty=(id,name,ind,caps)=>`<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/><w:pPr>${ind?`<w:ind w:left="${ind}"/>`:''}</w:pPr>${caps?'<w:rPr><w:caps/></w:rPr>':''}</w:style>`;
+    const styled=docx([para('Night Owl',{jc:'center'}),para('Written by'),para('Paul Moore',{page:1}),
+      para('int. kitchen - night',{style:'SH'}),para('Mara pours coffee.',{style:'AC'}),para('mara',{style:'CH'}),para('(to herself)',{style:'PA'}),para('I never sleep.',{style:'DI'}),para('cut to:',{style:'TR'})],
+      sty('SH','Scene Heading',0,1)+sty('AC','Action',0,0)+sty('CH','Character',3168,1)+sty('PA','Parenthetical',2304,0)+sty('DI','Dialogue',1440,0)+sty('TR','Transition',5760,1));
+    const indented=docx([para('INT. OFFICE - DAY'),para(''),para('Lena types.'),para(''),para('LENA',{ind:3168}),para('Who took my stapler?',{ind:1440}),para(''),para('A beat.',{b:1}),para(''),para('FADE OUT.',{jc:'right'})]);
+    const flat=docx([para('EXT. BEACH - DAY'),para('Waves.'),para('SAM'),para('Where did everyone go?'),para('TESS (V.O.)'),para('(far off)'),para('Home.'),para('The tide comes in.')]);
+    const trelby='\uFEFF#Version 3\n#Begin-Config \nElement/Character/Export/AllCaps:True\n#End-Config \n#Title-String 0.0,80.0,32,cb,Times,,DARK WATER\n#Title-String 0.0,100.0,12,c,Courier,,Written by\\n\\nAnn Lee\n#Start-Script \n.@ACT ONE\n.\\int. kitchen - night\n>.Ann fills a glass. The tap\n..sputters.\n.%Too much?\n._ann\n.(quietly)\n&:I asked them to fix the tap-\n>:less sink\n|:again.\n.:Twice.\n./SMASH CUT TO:\n';
+    const oldDoc=Buffer.concat([Buffer.from([0xD0,0xCF,0x11,0xE0,0xA1,0xB1,0x1A,0xE1]),Buffer.alloc(504)]);
+    // Open Screenplay with a file chosen for it: the file chooser is answered by the page itself
+    const open=async(name,bytes)=>{
+      await load();if(await js(`document.getElementById('splash').classList.contains('closed')`)){await js(`document.getElementById('bHome').click()`);await sleep(600)}
+      await js(`(()=>{const b=Uint8Array.from(atob(${JSON.stringify(Buffer.from(bytes).toString('base64'))}),c=>c.charCodeAt(0)),f=new File([b],${JSON.stringify(name)});
+        HTMLInputElement.prototype.click=function(){if(this.type!=='file')return;const d=new DataTransfer();d.items.add(f);this.files=d.files;this.dispatchEvent(new Event('change'))};
+        document.getElementById('spOpenS').click()})()`);
+      await sleep(1800);
+    };
+    // what the import wrote: the newest .fountain of that name, read back from the browser's storage
+    const written=stem=>js(`(async()=>{const walk=async(d,out)=>{for await(const [n,h] of d.entries()){if(h.kind==='directory'&&n[0]!=='.')await walk(h,out);else if(h.kind==='file'&&n.startsWith(${JSON.stringify(stem)})&&n.endsWith('.fountain'))out.push(await (await h.getFile()).text())}return out};return (await walk(await navigator.storage.getDirectory(),[])).pop()||''})()`);
+    await open('Styled.docx',styled);let f=await written('Styled');
+    ok(/^Title: Night Owl\nCredit: Written by\nAuthor: Paul Moore/.test(f)&&/INT\. KITCHEN - NIGHT\n\nMara pours coffee\.\n\nMARA\n\(to herself\)\nI never sleep\.\n\nCUT TO:/.test(f)&&!/Night Owl\n\n.*Night Owl/s.test(f.slice(20)),'a Word screenplay made with element styles opens with its title page, scene, character, parenthetical, dialogue and transition');
+    await open('Indented.docx',indented);f=await written('Indented');
+    ok(/INT\. OFFICE - DAY\n\nLena types\.\n\nLENA\nWho took my stapler\?\n\n\*\*A beat\.\*\*\n\n> FADE OUT\./.test(f),'one typed with indents reads the indents (and keeps bold)');
+    await open('Flat.docx',flat);f=await written('Flat');
+    ok(/EXT\. BEACH - DAY\n\nWaves\.\n\nSAM\nWhere did everyone go\?\n\nTESS \(V\.O\.\)\n\(far off\)\nHome\.\n\nThe tide comes in\./.test(f),'one typed flat, with no blank lines or indents, is read from what each line looks like');
+    ok(!/Unsupported/.test(await js(`document.getElementById('toast').textContent`)),'a Word file is no longer read as Fade In (it used to open blank)');
+    await open('Dark Water.trelby',Buffer.from(trelby));f=await written('Dark Water');
+    ok(/^Title: DARK WATER\nCredit: Written by\nAuthor: Ann Lee/.test(f)&&/# ACT ONE\n\nINT\. KITCHEN - NIGHT\n\nAnn fills a glass\. The tap sputters\.\n\n\[\[Too much\?\]\]\n\nANN\n\(quietly\)\nI asked them to fix the tap-less sink again\.\n  \nTwice\.|# ACT ONE\n\nINT\. KITCHEN - NIGHT\n\nAnn fills a glass\. The tap sputters\.\n\n\[\[Too much\?\]\]\n\nANN\n\(quietly\)\nI asked them to fix the tap-less sink again\.\nTwice\./.test(f)&&/SMASH CUT TO:/.test(f),'a Trelby screenplay opens with its title page, act, note, capitals and joined lines ('+JSON.stringify(f.slice(60,200))+')');
+    await open('Old.doc',oldDoc);
+    ok(/older kind of file/.test(await js(`document.getElementById('toast').textContent`)),'an old binary .doc says what to do instead of opening its bytes');
+  // -- PDFs: InText's own reader, then PDF.js (Settings › Saving › Open PDFs with PDF.js) for what it can't open
+  {
+    const fx=n=>fs.readFileSync(new URL('./fixtures/'+n,import.meta.url));
+    const toast=()=>js(`document.getElementById('toast').textContent`);
+    await js(`localStorage.removeItem('fountain:pdfjs')`);
+    await open('The Long Night.pdf',fx('intext-export.pdf'));let f=await written('The Long Night');
+    ok(/^Title: THE LONG NIGHT\nCredit: Written by\nAuthor: Paul Moore\nContact:\n    paul@example\.com\n    555 0100\nDraft date: December 2026/.test(f)&&/INT\. DINER - NIGHT #1#\n\nMaya wipes the \*\*counter\*\* slowly\. The neon sign outside \*buzzes\* and flickers, casting a pink glow across the empty booths and the chrome stools by the window\.\n\nMAYA\n\(without looking up\)\nWe're closed\./.test(f),'a PDF InText exported opens again: title page, scene numbers, bold and italic, paragraphs joined, parenthetical');
+    ok(/BRAD\nLeft\.\n\nCARL\^\nRight\./.test(f)&&/> FADE OUT\./.test(f)&&/> THE END </.test(f)&&/\nCUT TO:\n/.test(f)&&!/\(MORE\)|CONT'D/.test(f),'…with dual dialogue, transitions and centered text, and no (MORE) or (CONT\'D) left from the page breaks');
+    await open('Garage.pdf',fx('chrome-print.pdf'));f=await written('Garage');
+    ok(/^INT\. GARAGE - NIGHT\n\nRay tinkers with an engine that refuses to start no matter what he tries, and he's tried everything\.\n\nRAY\n\(muttering\)\nCome on, come on\. Just once, for me\. I'm begging you here\.\n\nCUT TO:\n\nEXT\. DRIVEWAY - DAY\n\nThe car \*\*roars\*\* to life\./.test(f),'one printed by a browser (fonts with a ToUnicode map) opens with its layout read');
+    await open('Night Owl.pdf',fx('libreoffice.pdf'));f=await written('Night Owl');
+    ok(/^Title: Night Owl\nCredit: Written by\nAuthor: Paul Moore\nContact: paul@example\.com/.test(f)&&/INT\. KITCHEN - NIGHT\n\nMara pours coffee\. The pot is \*\*empty\*\*\n\nMARA\n\(to herself\)\nI never sleep\.\n\nJOE \(O\.S\.\)\nNobody does\.\n\nCUT TO:/.test(f),'one from a word processor (words in kerned pieces) too');
+    await open('Cut short.pdf',fx('intext-export.pdf').subarray(0,300));
+    ok(/damaged/.test(await toast()),'a PDF cut short says so plainly ('+(await toast()).slice(0,60)+'…)');
+    // hostile PDFs: each is refused or read quickly, with a plain word, never a frozen or crashed app
+    {
+      const zl=await import('node:zlib'),E=t=>Buffer.from(t,'latin1');
+      const pdfOf=(objs,trailer='trailer<</Root 1 0 R>>')=>Buffer.concat([E('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n'),...objs.map(o=>typeof o==='string'?E(o):o),E('\n'+trailer)]);
+      const page=(res,contents='4 0 R')=>`2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]${res?'/Resources'+res:''}/Contents ${contents}>>endobj\n`;
+      const stream=(n,dict,data)=>Buffer.concat([E(`${n} 0 obj<<${dict}/Length ${data.length}>>stream\n`),Buffer.isBuffer(data)?data:E(data),E('\nendstream endobj\n')]);
+      // a compression bomb: 150 KB that unpacks to 150 MB
+      const bomb=pdfOf([page(''),stream(4,'/Filter/FlateDecode',zl.deflateSync(Buffer.alloc(150*1024*1024,32),{level:9}))]);
+      let t0=Date.now();await open('Bomb.pdf',bomb);
+      ok(/unpacks to more than InText opens at once/.test(await toast())&&Date.now()-t0<15000,'a PDF that unpacks to far more than any screenplay (a compression bomb) is refused, quickly ('+(bomb.length>>10)+' KB, '+((Date.now()-t0)/1000).toFixed(1)+' s)');
+      // a drawing that draws itself seven times over
+      const self=pdfOf([page('<</XObject<</X 5 0 R>>>>'),stream(4,'','/X Do'),stream(5,'/Type/XObject/Subtype/Form/Resources<</XObject<</X 5 0 R>>>>','/X Do /X Do /X Do /X Do /X Do /X Do /X Do')]);
+      t0=Date.now();await open('Self.pdf',self);
+      ok(Date.now()-t0<8000&&/no text|damaged/.test(await toast()),'a drawing that draws itself over and over isn\'t followed round (an answer in '+((Date.now()-t0)/1000).toFixed(1)+' s)');
+      // a font whose character table claims thousands of ranges of 65,536 codes
+      const cmap='begincodespacerange <0000> <FFFF> endcodespacerange '+Array.from({length:3000},()=>'1 beginbfrange <0000> <FFFF> <0041> endbfrange').join(' ');
+      const fat=pdfOf([page('<</Font<</F1 6 0 R>>>>'),stream(4,'','BT /F1 12 Tf 72 700 Td <00410042> Tj ET'),'6 0 obj<</Type/Font/Subtype/Type0/BaseFont/X/Encoding/Identity-H/DescendantFonts[7 0 R]/ToUnicode 8 0 R>>endobj\n7 0 obj<</Type/Font/Subtype/CIDFontType2/W[0 2000000000 500]>>endobj\n',stream(8,'',cmap)]);
+      t0=Date.now();await open('Fat.pdf',fat);
+      ok(Date.now()-t0<8000,'a font with an enormous character table is read in a moment ('+((Date.now()-t0)/1000).toFixed(1)+' s)');
+      // an object stream that claims a billion objects
+      const liar=pdfOf(['2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\n',stream(5,'/Type/ObjStm/N 1000000000/First 4','1 0 ')]);
+      t0=Date.now();await open('Liar.pdf',liar);
+      ok(Date.now()-t0<8000&&/damaged|no text/.test(await toast()),'a PDF that claims a billion objects is answered plainly, not by running out of memory');
+    }
+    await open('Locked.pdf',fx('locked-empty.pdf'));
+    ok(/locked with a password[\s\S]*Open PDFs with PDF\.js/.test(await toast()),'a locked PDF says InText’s own reader can’t open it, and which setting can');
+    // PDF.js: the official package from npm (its integrity checked against the registry's), served for the CDN's address
+    let tgz=null;
+    try{
+      if(process.env.PDFJS_TGZ)tgz=fs.readFileSync(process.env.PDFJS_TGZ);
+      else{const meta=await (await fetch('https://registry.npmjs.org/pdfjs-dist/6.5.438')).json(),b=Buffer.from(await (await fetch(meta.dist.tarball)).arrayBuffer());
+        const c=await import('node:crypto');if('sha512-'+c.createHash('sha512').update(b).digest('base64')===meta.dist.integrity)tgz=b}
+    }catch(e){}
+    if(!tgz)console.log('  skip PDF.js: the pdfjs-dist package couldn’t be fetched from npm here (set PDFJS_TGZ to a copy of pdfjs-dist-6.5.438.tgz)');
+    else{
+      const zl=await import('node:zlib'),tar=zl.gunzipSync(tgz),files={};
+      for(let o=0;o+512<=tar.length;){const name=tar.toString('utf8',o,o+100).replace(/\0.*$/s,''),size=parseInt(tar.toString('utf8',o+124,o+136).replace(/\0.*$/s,'').trim()||'0',8);if(!name)break;files[name.replace(/^package\//,'')]=tar.subarray(o+512,o+512+size);o+=512+Math.ceil(size/512)*512}
+      const real=n=>files[n]||null;
+      await send('Fetch.enable',{patterns:[{urlPattern:'https://api.openverse.org/*'},{urlPattern:'https://cdn.jsdelivr.net/npm/pdfjs-dist@*'}]});
+      await js(`localStorage.setItem('fountain:pdfjs','on')`);
+      // a changed copy is refused: nothing kept, and InText's own reader opens what it can
+      pdfjsServe=n=>{const b=real(n);if(!b)return null;if(/worker/.test(n)){const c=Buffer.from(b);c[100]^=1;return c}return b};
+      await open('Tampered.pdf',fx('intext-export.pdf'));f=await written('Tampered');
+      ok(/INT\. DINER - NIGHT #1#/.test(f)&&!(await js(`caches.open('pdfjs-6.5.438').then(c=>c.keys()).then(k=>k.some(r=>/worker/.test(r.url)))`)),'a PDF.js download that isn’t the pinned file is thrown away, never kept, and InText’s own reader opens the PDF');
+      await open('Locked again.pdf',fx('locked-empty.pdf'));
+      ok(/wasn’t the expected file/.test(await toast()),'…and what only PDF.js could open says the download wasn’t the expected file');
+      pdfjsServe=real;pdfjsAsked.length=0;
+      await open('Unlocked.pdf',fx('locked-empty.pdf'));await sleep(1500);f=await written('Unlocked');
+      ok(/INT\. DINER - NIGHT #1#\n\nMaya wipes the \*\*counter\*\* slowly/.test(f)&&/BRAD\nLeft\.\n\nCARL\^\nRight\./.test(f)&&pdfjsAsked.includes('legacy/build/pdf.worker.min.mjs'),'the real PDF.js is downloaded, checked and used: a PDF locked with an empty password opens, bold and dual dialogue included');
+      ok(await js(`caches.open('pdfjs-6.5.438').then(c=>c.keys()).then(k=>k.length===2)`),'…and it’s kept for next time');
+      pdfjsAsked.length=0;
+      await open('Password.pdf',fx('locked-night.pdf'));
+      ok(await seen(`!document.getElementById('ask').hidden&&document.getElementById('askI').type==='password'`,6000),'a PDF with a real password asks for it, typed as dots');
+      await answer('wrong');
+      ok(await seen(`!document.getElementById('ask').hidden&&/didn’t open it/.test(document.getElementById('askM').textContent)`,6000),'a wrong password asks again');
+      await answer('night');await sleep(1500);f=await written('Password');
+      ok(/INT\. DINER - NIGHT #1#/.test(f)&&pdfjsAsked.length===0&&await js(`document.getElementById('askI').type==='text'&&document.getElementById('askI').value===''`),'the right one opens it, with the kept PDF.js (nothing downloaded again), and the box forgets it');
+    }
+    await js(`localStorage.removeItem('fountain:pdfjs')`);
+    // a screenplay laid out with spaces, as Celtx's text export does (only the names pushed in), is converted, not a note
+    const celtx=['INT. LOBBY - DAY','','Rain drums on the glass doors. A clerk waits behind the desk, watching the','clock.','','                    CLERK','(without looking up)','We close at six.','','                    DANA','Then I have four minutes.','','EXT. STREET - NIGHT','','Empty.','','                    CLERK','Goodnight.'].join('\n');
+    await open('Lobby.txt',Buffer.from(celtx));f=await written('Lobby');
+    ok(/^INT\. LOBBY - DAY\n\nRain drums on the glass doors\. A clerk waits behind the desk, watching the clock\.\n\nCLERK\n\(without looking up\)\nWe close at six\.\n\nDANA\nThen I have four minutes\.\n\nEXT\. STREET - NIGHT\n\nEmpty\.\n\nCLERK\nGoodnight\./.test(f),'a .txt screenplay laid out with spaces (Celtx’s text export) opens as a screenplay, wrapped lines joined ('+JSON.stringify(f.slice(0,80))+')');
+    // -- Export to Word, Export as Text and Sides, from the Export panel; each read back by Open Screenplay
+    {
+      // (with a stray vertical tab, as a paste from Word can bring: XML can't hold one, so the Word file must leave it out)
+      const src=fx('the-long-night.fountain').toString('utf8').replace('Maya puts the rag down.','Maya puts the rag\u000b down.');
+      await open('The Long Night Script.fountain',Buffer.from(src));
+      await until(`document.getElementById('splash').classList.contains('closed')`,8000);await sleep(800);
+      // downloads caught as they're made (a browser downloads exports)
+      const catchDownloads=()=>js(`window.__dls=[];URL.__c2=URL.__c2||URL.createObjectURL;URL.createObjectURL=function(b){window.__lastBlob=b;return URL.__c2(b)};HTMLAnchorElement.prototype.__c2=HTMLAnchorElement.prototype.__c2||HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(/\.(docx|txt|pdf)$/.test(this.download||'')){window.__dls.push({name:this.download,blob:window.__lastBlob});return}return HTMLAnchorElement.prototype.__c2.call(this)}`);
+      await catchDownloads();
+      const exportAs=async(m,before)=>{await catchDownloads();await js(`window.__dls=[]`);await js(`document.querySelector('#expd [data-m="${m}"]').click()`);await until(`!document.getElementById('pdfd').hidden`,6000);await sleep(400);if(before)await before();await js(`document.getElementById('pdfGo').click()`);await until(`window.__dls.length>0`,8000);
+        return js(`window.__dls[0].blob.arrayBuffer().then(b=>{let s='';const u=new Uint8Array(b);for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return {name:window.__dls[0].name,b64:btoa(s)}})`)};
+      const opened=()=>js(`!document.getElementById('pdfd').hidden`);
+      ok(await js(`['docx','txt','sides'].every(m=>!!document.querySelector('#expd [data-m="'+m+'"]'))`),'the Export panel offers Word, Text and Sides');
+      // Word
+      let r=await exportAs('docx',async()=>{
+        ok(await js(`document.getElementById('pdfH').textContent==='Export to Word'&&document.getElementById('oWm').closest('label').hidden&&document.getElementById('oSplit').closest('label').hidden&&!document.getElementById('oNums').closest('label').hidden&&/Word sets its own page breaks/.test(document.getElementById('pdfFmtNote').textContent)`),'Export to Word shows the options Word can carry, and says Word sets its own page breaks');
+      });
+      const docx=Buffer.from(r.b64,'base64');
+      ok(/^The Long Night Script( \d+)?\.docx$/.test(r.name)&&docx[0]===0x50&&docx[1]===0x4b,'it saves “The Long Night Script.docx”, a zip as Word files are');
+      await open('Word Copy.docx',docx);let f=await written('Word Copy');
+      ok(/Maya puts the rag down\./.test(f),'a character XML can\'t hold (a stray vertical tab) is left out, so the Word file still opens');
+      ok(/^Title: THE LONG NIGHT\nCredit: Written by\nAuthor: Paul Moore\nContact:\n    paul@example\.com\n    555 0100\nDraft date: \w+ \d+, \d{4}/.test(f)&&/INT\. DINER - NIGHT\n\nMaya wipes the \*\*counter\*\* slowly\. The neon sign outside \*buzzes\* and flickers/.test(f)&&/MAYA\n\(without looking up\)\nWe're closed\./.test(f)&&/BRAD\nLeft\.\n\nCARL\^\nRight\./.test(f)&&/> THE END </.test(f)&&/> FADE OUT\./.test(f),'the Word file opens back as the same screenplay: title page, styles, emphasis, dual dialogue, centered text, transitions');
+      // Text
+      await open('The Long Night Script.fountain',Buffer.from(src));await until(`document.getElementById('splash').classList.contains('closed')`,8000);await sleep(600);
+      
+      r=await exportAs('txt',async()=>{ok(await js(`document.getElementById('pdfH').textContent==='Export as Text'&&document.getElementById('oColors').closest('label').hidden&&document.getElementById('oWm').closest('label').hidden`),'Export as Text hides what plain text can’t carry (colors, a watermark)')});
+      const txt=Buffer.from(r.b64,'base64').toString('utf8');
+      ok(/^The Long Night Script( \d+)?\.txt$/.test(r.name)&&/\n {23}THE LONG NIGHT\n/.test(txt)&&/\fINT\. DINER - NIGHT\n\nMaya wipes the counter slowly\./.test(txt)&&/\n {22}MAYA\n {16}\(without looking up\)\n {10}We're closed\./.test(txt)&&/\n {51}FADE OUT\./.test(txt),'the text is laid out like the PDF: names 22 spaces in, parentheticals 16, dialogue 10, transitions flush right, pages split by form feeds');
+      await open('Text Copy.txt',Buffer.from(txt));f=await written('Text Copy');
+      ok(/^Title: THE LONG NIGHT/.test(f)&&/MAYA\n\(without looking up\)\nWe're closed\./.test(f)&&/BRAD\nLeft\.\n\nCARL\^\nRight\./.test(f)&&/> THE END </.test(f),'…and opens back as a screenplay, title page and dual dialogue included');
+      // Sides
+      await open('The Long Night Script.fountain',Buffer.from(src));await until(`document.getElementById('splash').classList.contains('closed')`,8000);await sleep(600);
+      await catchDownloads();await js(`document.querySelector('#expd [data-m="sides"]').click()`);await until(`!document.getElementById('pdfd').hidden`,6000);await sleep(400);
+      ok(await js(`document.getElementById('pdfH').textContent==='Sides'&&!document.getElementById('sidesBox').hidden&&document.getElementById('oNums').checked&&document.querySelectorAll('#sidesList input').length===3&&[...document.querySelectorAll('#sidesList label')].map(l=>l.querySelector('b').textContent+' '+l.querySelector('span').textContent).join('|')==='1 INT. DINER - NIGHT|2 EXT. PARKING LOT - CONTINUOUS|3 INT. CAR - LATER'`),'Sides lists the scenes with their numbers, scene numbers on');
+      await js(`document.getElementById('sidesNone').click()`);
+      await js(`(()=>{const c=document.querySelector('#sidesList input[data-i]:not([data-i="'+document.querySelector('#sidesList input').dataset.i+'"])');[...document.querySelectorAll('#sidesList input')].slice(1).forEach(x=>{x.checked=true;x.dispatchEvent(new Event('change',{bubbles:true}))})})()`);await sleep(300);
+      const prevText=await js(`document.getElementById('pdfPrev').innerText`);
+      ok(!/DINER|Maya wipes/.test(prevText)&&/PARKING LOT/.test(prevText)&&/INT\. CAR - LATER/.test(prevText)&&!/THE LONG NIGHT/.test(prevText),'the preview shows only the scenes ticked (2 and 3), with no title page');
+      await js(`window.__dls=[];document.getElementById('pdfGo').click()`);await until(`window.__dls.length>0`,8000);
+      r=await js(`window.__dls[0].blob.arrayBuffer().then(b=>{let s='';const u=new Uint8Array(b);for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return {name:window.__dls[0].name,b64:btoa(s)}})`);
+      ok(/^The Long Night Script( \d+)? - Sides\.pdf$/.test(r.name),'Sides saves “The Long Night Script - Sides.pdf”');
+      await open('Sides Copy.pdf',Buffer.from(r.b64,'base64'));f=await written('Sides Copy');
+      ok(/^EXT\. PARKING LOT - CONTINUOUS #2#/.test(f)&&/INT\. CAR - LATER #3#\n\nSilence\./.test(f)&&!/DINER|Maya/.test(f),'…and holds just those scenes, numbered 2 and 3 as in the full script');
+      void opened;
+    }
+    await open('Shopping.txt',Buffer.from('eggs\nmilk\n   bread\n'));
+    ok(await js(`!document.getElementById('splash').classList.contains('closed')||!!document.querySelector('.cm-content')`),'an ordinary .txt still opens as it is');
+  }
   }
   ok(await js(`window.__csp.length===0`),'still nothing blocked after using it (Binders, the Trash, the service worker)'+(await js(`window.__csp.join(', ')`).then(x=>x?': '+x:'')));
   // anything marked hidden really is hidden (a display rule in the stylesheet can override the hidden attribute; modals fade out instead)

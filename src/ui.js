@@ -63,11 +63,12 @@ export function ask(o){
 // cancel: the cancel button's label, when "Cancel" isn't the right word ("Not Now")
 // select: {label, options:[{value,label,note}], value, change(value, box)}: a choice above the typed answer (New Note's Start
 // from), with the chosen option's note (if any) under it; with one, the answer is {text, choice}
-function askNow({title,message='',input=false,value='',choices=null,ok='OK',danger=false,hint=null,cancel='Cancel',select=null}){
+// secret: the typed answer shows as dots (a PDF's password), and the browser isn't offered it to remember
+function askNow({title,message='',input=false,value='',choices=null,ok='OK',danger=false,hint=null,cancel='Cancel',select=null,secret=false}){
   return new Promise(resolve=>{
     const d=$('ask'),inp=$('askI'),list=$('askL'),okb=$('askOk');
     $('askT').textContent=title;$('askM').textContent=message;$('askM').hidden=!message;
-    inp.hidden=!input;inp.value=value;
+    inp.hidden=!input;inp.value=value;inp.type=secret?'password':'text';
     const h=$('askH');h.hidden=!(input&&hint);h.textContent='';
     inp.oninput=input&&hint?()=>hint(inp.value,h):null;if(inp.oninput)inp.oninput();
     const sl=$('askSL'),sel=$('askS'),sn=$('askSN');sl.hidden=!select;sel.onchange=null;sn.hidden=true;
@@ -81,7 +82,7 @@ function askNow({title,message='',input=false,value='',choices=null,ok='OK',dang
     const answer=()=>select?{text:inp.value,choice:sel.value}:inp.value;
     list.innerHTML='';list.hidden=!choices;
     okb.textContent=ok;okb.classList.toggle('danger',danger);okb.hidden=!!choices;     // with choices, tapping one IS the answer
-    const done=v=>{d.hidden=true;document.removeEventListener('keydown',key);resolve(v)};
+    const done=v=>{d.hidden=true;document.removeEventListener('keydown',key);if(secret){inp.value='';inp.type='text'}resolve(v)};
     // its keys count only while it's showing: it may be waiting its turn behind another panel (dialogs.js)
     const key=e=>{if(d.hidden)return;if(e.key==='Escape')done(null);else if(e.key==='Enter'&&input&&e.target!==sel)done(answer())};
     if(choices)choices.forEach(c=>{const b=document.createElement('button');b.textContent=c.label;b.onclick=()=>done(c.value);list.appendChild(b)});

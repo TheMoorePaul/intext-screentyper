@@ -26,7 +26,11 @@ else fs.writeFileSync(path.join(fl,'index.js'),`
 const T=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
 const crc=b=>{let c=~0;for(const x of b)c=T[(c^x)&255]^(c>>>8);return ~c>>>0};
 export const strToU8=s=>new TextEncoder().encode(s),strFromU8=b=>new TextDecoder().decode(b);
-import zlib from 'node:zlib';export const unzlibSync=b=>new Uint8Array(zlib.inflateSync(b));
+import zlib from 'node:zlib';export const unzlibSync=b=>new Uint8Array(zlib.inflateSync(b)),inflateSync=b=>new Uint8Array(zlib.inflateRawSync(b));
+// the streaming inflaters pdfread.js uses (fed in slices, answering in pieces, as fflate's do)
+class Flow{constructor(raw){this.raw=raw;this.parts=[];this.ondata=null}push(c,final){this.parts.push(Buffer.from(c));if(!final)return;const o=(this.raw?zlib.inflateRawSync:zlib.inflateSync)(Buffer.concat(this.parts));if(!o.length)this.ondata(new Uint8Array(0),true);for(let i=0;i<o.length;i+=65536)this.ondata(new Uint8Array(o.subarray(i,i+65536)),i+65536>=o.length)}}
+export class Unzlib extends Flow{constructor(){super(false)}}
+export class Inflate extends Flow{constructor(){super(true)}}
 export function zipSync(files){const parts=[],cd=[];let off=0;
   for(const [name,data0] of Object.entries(files)){const data=Array.isArray(data0)?data0[0]:data0,nm=strToU8(name),c=crc(data);
     const lh=Buffer.alloc(30);lh.writeUInt32LE(0x04034b50,0);lh.writeUInt16LE(20,4);lh.writeUInt32LE(c,14);lh.writeUInt32LE(data.length,18);lh.writeUInt32LE(data.length,22);lh.writeUInt16LE(nm.length,26);
@@ -1366,7 +1370,7 @@ console.log('\nFinal Draft export');
   ok(/<TitlePage>[\s\S]*NIGHT SHIFT[\s\S]*Written by[\s\S]*Paul/.test(x),'the title page goes into Final Draft\'s TitlePage');
   ok(JSON.stringify(runs('a *b \\* c* d * e'))===JSON.stringify([{text:'a ',style:''},{text:'b * c',style:'Italic'},{text:' d * e',style:''}]),'a lone * stays a character, \\* is literal');
   const mjs=fs.readFileSync(path.join(root,'src/main.js'),'utf8');
-  ok(/data-m="fdx"/.test(fs.readFileSync(path.join(root,'index.html'),'utf8'))&&/a==='fdx'\)exportFdx\(\)/.test(mjs)&&/uniqueIn\(dir,name,'\.fdx'\)/.test(mjs),'Export > Export to Final Draft (FDX)…: a save dialog on desktop, next to the screenplay on phones (never over another file)');
+  ok(/data-m="fdx"/.test(fs.readFileSync(path.join(root,'index.html'),'utf8'))&&/a==='fdx'\)exportFdx\(\)/.test(mjs)&&/saveExport\(name\+'\.fdx','fdx','Final Draft'/.test(mjs)&&/uniqueIn\(dir,name\.slice\(0,-ext\.length-1\),'\.'\+ext\)/.test(mjs)&&/await saveAs\(\{name:name,label:label,ext:ext\},data\)/.test(mjs),'Export > Export to Final Draft (FDX)…: a save dialog on desktop, next to the screenplay on phones (never over another file), as Word, text and Sides are saved');
 }
 section('The web app (PWA): files, Trash, offline, self-hosting');
 {
@@ -1383,7 +1387,7 @@ section('The web app (PWA): files, Trash, offline, self-hosting');
   writeServiceWorker(d,'9.9.9');const sw=fs.readFileSync(path.join(d,'sw.js'),'utf8');
   ok(/const VERSION="9\.9\.9",FILES=\["\.\/","\.\/assets\/a-1x2\.js","\.\/early\.js","\.\/index\.html"\]/.test(sw),'sw.js lists every file of the build (not source maps, not itself), under this version\'s name');
   const hdr=rd('deploy/security-headers.conf'),csp=hdr.match(/Content-Security-Policy "([^"]+)"/)[1];
-  ok(rd('deploy/Caddyfile').includes(csp)&&/script-src 'self';/.test(csp)&&/frame-ancestors 'none'/.test(csp),'nginx and Caddy send the same strict Content-Security-Policy');
+  ok(rd('deploy/Caddyfile').includes(csp)&&/script-src 'self' blob:;/.test(csp)&&/worker-src 'self' blob:;/.test(csp)&&/frame-ancestors 'none'/.test(csp),'nginx and Caddy send the same strict Content-Security-Policy (scripts only from the app, or from a blob: InText made after checking it: PDF.js)');
   const dk=rd('Dockerfile'),cp=rd('compose.yaml'),srv=rd('server/server.mjs');
   ok(/FROM nginx[^\n]* AS web/.test(dk)&&/AS server\n[\s\S]*USER node[\s\S]*CMD \["node", "server\/server\.mjs"\]\s*$/.test(dk),'the container: the server version by default (last stage, unprivileged user), the plain web app with --target web');
   ok(/intext-data:\/data/.test(cp)&&/127\.0\.0\.1:8080:8080/.test(cp)&&/INTEXT_PASSWORD: \$\{INTEXT_PASSWORD:\?/.test(cp),'compose.yaml keeps Binders in a volume, publishes to this machine only, and won\'t start without a password');
@@ -2543,6 +2547,57 @@ console.log('\nThe Shelf\'s menu');
   const rs=fs.readFileSync(path.join(root,'src-tauri/src/lib.rs'),'utf8');
   ok(/A Bible goes to the Trash by Delete Bible/.test(rs)&&/fn duplicates_never_write_over/.test(rs)&&/create_new\(true\)/.test(rs),'the app checks each step too: a Bible isn\'t trashed whole, and a copy never writes over anything');
   fs.rmSync(sh,{recursive:true,force:true});
+}
+
+section('Opening a PDF or laid-out text: this screenplay, exported and read back');
+{
+  const pr=await M('pdfread'),pl=await M('pdflayout'),cv=await M('convert');
+  // the screenplay as a list of elements (kind and text, in capitals: InText prints the title in capitals), to compare
+  const els=(t,up=true)=>{const x=meta.splitMeta(t);return parser.parse(x.body.split('\n')).filter(i=>i.type&&!['blank','note','boneyard','section','synopsis','pagebreak','empty'].includes(i.type))
+    .map(i=>{const v=i.type+'\t'+(i.text||'').replace(/[*_]/g,'').replace(/[ \t]+/g,' ').replace(/ ?\n ?/g,'|').replace(/\s*\^$/,'').replace(/^[!@.>~]/,'').replace(/ #[^#]+#$/,'').trim().normalize('NFC');return up?v.toUpperCase().replace(/^[A-Z]+\t/,m=>m.toLowerCase()):v}).filter(e=>!/\t$/.test(e))};
+  const orig=els(fixture),differ=back=>{const st=diffM.stats(diffM.diffLines(orig,els(back)));return Math.max(st.add,st.del)};
+  for(const o of [{},{sceneNums:true},{contd:true,sceneNums:true},{split:false}]){
+    const back=pl.pdfToFountain(pr.readPdf(pdf.buildPdf(itemsM,o))),d=differ(back);
+    // what a PDF can't say: two headings with no INT./EXT. ("MONTAGE - VARIOUS"), and an action paragraph InText split at a sentence
+    ok(d<=6,'exported as a PDF ('+(Object.keys(o).join(', ')||'default options')+') and opened again: '+d+' of '+orig.length+' elements differ');
+  }
+  const back=pl.pdfToFountain(pr.readPdf(pdf.buildPdf(itemsM,{contd:true,sceneNums:true})));
+  ok(/^Title: \*?\*?SUNSET NIGHTS|^Title: SUNSET NIGHTS/m.test(back)&&!/\(MORE\)/.test(back)&&/#1#/.test(back),'the title page comes back as a title page, scene numbers as #n#, and no (MORE)');
+  ok(!/ZASRA\?/.test(back)&&/ZASR(Á|Á)NTSY/i.test(back),'an accent typed as its own mark prints, and reads back, as the letter');
+  // the same screenplay as a text export, everything pushed in with spaces, wrapped, paged; and as Celtx lays it out (names only)
+  const W={action:[0,60],scene:[0,60],dia:[10,35],par:[16,25],char:[22,38],tr:[55,15],center:[20,40]},C2={action:[0,60],scene:[0,60],dia:[0,60],par:[0,60],char:[20,40],tr:[0,60],center:[0,60]};
+  const wrap=(t,w)=>{const o=[];let l='';for(const word of t.split(' ')){if(l&&(l+' '+word).length>w){o.push(l);l=word}else l=l?l+' '+word:word}if(l||!o.length)o.push(l);return o};
+  const layOut=lay=>{const lines=[];let prev=null;
+    for(const e of els(fixture,false).map(x=>x.split('\t'))){const k=lay[e[0]]?e[0]:'action';if(!(['dia','par'].includes(k)&&['char','par','dia'].includes(prev))&&prev)lines.push('');
+      for(const para of e[1].split('|'))for(const l of wrap(para,lay[k][1]))lines.push(' '.repeat(lay[k][0])+l);prev=k}
+    let out='';for(let i=0;i<lines.length;i+=55)out+=(i?'\f'+' '.repeat(70)+(i/55+1)+'.\n\n':'')+lines.slice(i,i+55).join('\n')+'\n';return out};
+  for(const [name,lay] of [['every element at its indent',W],['only the names pushed in (Celtx)',C2]]){
+    const txt=layOut(lay),d=differ(cv.indentedTextToFountain(txt));
+    ok(cv.isIndentedScript(txt)&&d<=12,'laid out as text, '+name+', and opened again: '+d+' of '+orig.length+' elements differ');
+  }
+  ok(!cv.isIndentedScript('Shopping\n\neggs\nmilk\n    bread\n'),'an ordinary text file isn\'t taken for a screenplay');
+  // Export as Text: the PDF's layout in spaces, read back by the text import
+  const tx=await M('textexport'),dx=await M('docx');
+  for(const o of [{},{sceneNums:true},{contd:true,sceneNums:true}]){
+    const t=tx.buildText(itemsM,o),d=differ(cv.indentedTextToFountain(t));
+    ok(cv.isIndentedScript(t)&&d<=10,'exported as text ('+(Object.keys(o).join(', ')||'default options')+') and opened again: '+d+' of '+orig.length+' elements differ');
+  }
+  const t0=tx.buildText(itemsM,{});
+  ok(/^\n{16} +SUNSET NIGHTS\n/.test(t0)&&t0.split('\f').length===pdf.renderPages(itemsM,{}).length,'the text has the title page, and one page for every page of the PDF');
+  // Export to Word: the parts a Word file needs, a style for every element, page numbers in the header from the second page
+  const fflateM=await import(pathToFileURL(path.join(work,'node_modules/fflate/index.js')).href);
+  const zx=fflateM.unzipSync(dx.buildDocx(itemsM,{sceneNums:true})),dtx=k=>new TextDecoder().decode(zx[k]);
+  ok(['[Content_Types].xml','_rels/.rels','word/document.xml','word/styles.xml','word/settings.xml','word/header1.xml','word/_rels/document.xml.rels','docProps/core.xml'].every(k=>zx[k]),'the Word file has all its parts');
+  const docXml=dtx('word/document.xml'),styXml=dtx('word/styles.xml');
+  ok(['Scene Heading','Action','Character','Parenthetical','Dialogue','Transition','Centered','Lyrics'].every(n=>styXml.includes('<w:name w:val="'+n+'"/>')),'every element has a style of its own, named for it');
+  const nScenes=orig.filter(e=>/^scene\t/.test(e)).length,nChars=orig.filter(e=>/^char\t/.test(e)).length;
+  ok((docXml.match(/<w:pStyle w:val="SceneHeading"\/>/g)||[]).length===nScenes&&(docXml.match(/<w:pStyle w:val="Character"\/>/g)||[]).length===nChars,'one Scene Heading paragraph for each of the '+nScenes+' scenes, one Character for each of the '+nChars+' speeches');
+  ok(/<w:titlePg\/>/.test(docXml)&&/<w:pgNumType w:start="1"\/>/.test(docXml)&&/ PAGE /.test(dtx('word/header1.xml')),'page numbers in the header, from the second page of the screenplay (as the PDF)');
+  // the order Word insists on in a paragraph's properties
+  const order=['pStyle','keepNext','pageBreakBefore','framePr','tabs','spacing','ind','jc','sectPr'];
+  const bad=[...docXml.matchAll(/<w:pPr>(.*?)<\/w:pPr>/g)].map(m=>[...m[1].matchAll(/<w:(\w+)/g)].map(x=>x[1]).filter(n=>order.includes(n))).find(l=>l.some((n,k)=>k&&order.indexOf(n)<order.indexOf(l[k-1])));
+  ok(!bad,'every paragraph\'s properties are in the order Word requires'+(bad?' ('+bad.join(',')+')':''));
+
 }
 
 console.log('\n'+passes+' passed, '+fails+' failed');

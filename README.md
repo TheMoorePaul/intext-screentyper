@@ -121,7 +121,9 @@ Where things live (each file starts with a comment saying what it's for, and why
 - `src/main.js`  the app itself: Binders and files, autosave and backups, the Infodrawer, menus, Settings and the other panels
 - `src/editor.js`  CodeMirror setup: per-line styling, hidden force flags and Markdown symbols, history; `src/parser.js` the
   Fountain line parser; `src/tools.js` force flags and Tab / Shift+Tab element cycling
-- `src/import.js`, `src/convert.js`  opens Fountain, FDX, Fade In, Highland, Celtx and plain text, because your old screenplays deserve to come with you
+- `src/import.js`, `src/convert.js`  opens Fountain, FDX, Fade In, Highland, Celtx, Trelby, Word and plain text, because your old screenplays deserve to come with you
+- `src/pdfread.js`, `src/pdflayout.js`, `src/pdfjs.js`  PDFs: InText's own reader, the screenplay from the page layout, and PDF.js when it's turned on
+- `src/docx.js`, `src/textexport.js`  Export to Word (a styled .docx) and Export as Text (the PDF's layout in spaces)
 - `src/pdf.js`, `src/pdffont.js`  screenplay PDF export, no library, just math and stubbornness (and embedded fonts); `src/fdx.js` Final Draft export
 - `src/audit.js`  the structure audit's rules, and backup thinning; `src/cards.js` Character and Scene Cards; `src/titlepage.js` title pages
 - `src/colors.js`  the eight colors offered everywhere (cards, scenes, comment signers), and how scene and comment colors are kept
@@ -183,6 +185,37 @@ You don't have to. Everything is saved about a second after you stop typing (nex
 now. In a plain browser with no storage of its own, Save downloads a copy instead. A file in another format (FDX, Fade In,
 Highland…) is opened as a new `.fountain` next to it, so the original is never written over.
 
+InText opens Fountain, Final Draft (`.fdx`), Fade In, Highland, Celtx (the desktop app's `.celtx`), Trelby (`.trelby`),
+Word (`.docx`), PDF, and screenplays saved as text with spaces for the layout (Celtx's Export to Text, and other apps' text
+exports). It goes by what's inside a file, not its name. For a Word file:
+- made from a screenwriting template, the paragraph styles ("Scene Heading", "Character", "Dialogue" …) say what each line is;
+- typed with indents, how far in each line sits does (character names furthest, then parentheticals, then dialogue);
+- typed flat, what each line looks like does: `INT.`/`EXT.` starts a scene, a short line in capitals followed by a line of
+  text is a character, and so on.
+
+A short first page ending in a page break becomes the title page. Bold, italic and underline come along. An old Word `.doc`
+isn't read: save it as `.docx` first. From the current online Celtx, export Fountain or Final Draft and open that.
+
+A **PDF** is read from where its text sits on the page, measured from the file's own left margin, so US Letter and A4 both
+work. Character names sit about two inches in, parentheticals an inch and a half, dialogue an inch, transitions far right.
+A first page with no scene on it becomes the title page. Scene numbers, bold and italic, dual dialogue and line breaks you
+typed come back. Page numbers, (MORE) and CONTINUED go, and a speech split across a page is one speech again. (CONT'D) goes
+too where an app adds it by itself (the same character again in the same scene); InText's own (CONT'D) option puts it back
+when you export. What a PDF can't say:
+- a scene heading that doesn't start with INT., EXT. and the like ("MONTAGE") comes back as action;
+- a paragraph an app split across a page at the end of a sentence comes back as two;
+- a scan (a picture of the pages) has no text to read.
+
+InText reads PDFs from screenwriting apps, word processors and browsers itself, offline, with nothing downloaded. For the rest,
+such as a PDF locked with a password (even an empty one), turn on **Settings › Saving › Open PDFs with PDF.js**. The first time
+you then open a PDF, InText downloads Mozilla's PDF.js (about 2 MB) from jsDelivr and keeps it for next time. Your PDF never
+leaves the device. PDF.js runs only if it's exactly the version InText was built for: each file's SHA-256 checksum is built into
+InText, and a download that doesn't match is thrown away, never run. If PDF.js can't be downloaded, InText's own reader opens what
+it can. A PDF with a password asks for it; the password is used to read the file and isn't kept.
+
+A **text file** laid out with spaces (character names pushed in, maybe dialogue too, page numbers on lines of their own) opens
+as a screenplay, with wrapped lines joined again. Any other `.txt` opens as a note, as before.
+
 ## Binders, autosave and backups
 
 When you launch it you get a start page asking for a **Binder**. A Binder is just a folder, like an Obsidian vault or a VS Code
@@ -212,9 +245,9 @@ what InText promises about it from 1.0 on, and how to get work back after a cras
 - **Settings** (⋯ › Settings…, or Settings… on the start page, under the Shelf) is one panel with nine tabs: **Theme** (theme, accent color, the Colors switches below, background picture, location for Daylight), **Page**
   (fonts, title page, scene numbers), **View** (Show Force Flags, full screen, collapse/expand), **Shortcuts** (every shortcut,
   each one changeable), **Saving** (how often a backup copy is kept: every 5, 10, 15, 30, 45 minutes or an hour; 30 unless
-  you choose; your writing itself is always saved a second after you stop typing; and Optimize Pictures as They’re Added, on
-  unless you turn it off), **Spelling** (checking on or off, and three
-  tabs: **Your Dictionary**, which counts in every Binder; **This Binder’s Dictionary**; and the **Global Dictionary**, for other languages), **Export** (what every PDF starts with: CONT'D, scene numbers, breaking lines across pages,
+  you choose; your writing itself is always saved a second after you stop typing; Optimize Pictures as They’re Added, on
+  unless you turn it off; and Open PDFs with PDF.js, off unless you turn it on), **Spelling** (checking on or off, and three
+  tabs: **Your Dictionary**, which counts in every Binder; **This Binder’s Dictionary**; and the **Global Dictionary**, for other languages), **Export** (what every PDF, and Word, text and Sides export, starts with: CONT'D, scene numbers, breaking lines across pages,
   printing text colors, a watermark; Export to PDF can change them for one PDF), **Profile** (who's writing: your name and initials, pen names, comment
   colors, and the profiles on this device; see Profiles below) and **Updates** (the installed app: the update schedule, Update Manually,
   Scan for Updates or Automatic Updates; a skipped version or one you went back to; Check for Updates…; on Android, handing
@@ -429,6 +462,25 @@ what InText promises about it from 1.0 on, and how to get work back after a cras
 the other apps that read it: every screenplay element, scene numbers, dual dialogue, page breaks, bold / italic / underline and the
 title page. Sections, synopses, comments, boneyard text, pictures, custom fonts and text sizes stay behind, since Final Draft has
 nowhere to put them. On a phone or tablet the file is saved next to the screenplay (`Name.fdx`, or `Name 2.fdx` if that exists).
+
+⋯ › Export… › **Export to Word (.docx)** writes a Word document for the people who read and mark up scripts in Word. Every
+element has a paragraph style named for it (Scene Heading, Action, Character, Parenthetical, Dialogue, Transition, Centered,
+Lyrics), on the standard page: US Letter, Courier New 12, the PDF's margins and indents, the title page on a page of its own and
+page numbers from the second page. Bold, italic, underline, dual dialogue (side by side, in a borderless table), pictures,
+(CONT'D) and scene numbers (in both margins) come along, and text colors with Print text colors. Because the styles are named,
+the file opens back into InText as the same screenplay. Word lays out its own pages, so they may break a little differently from
+the PDF's, and there's no (MORE) at the foot of a page; character names and parentheticals are kept with the dialogue under them.
+
+⋯ › Export… › **Export as Text** writes plain text laid out like the pages, for an email or a text editor: the PDF's own
+layout, with character names 22 spaces in, parentheticals 16, dialogue 10 (6 more of each with scene numbers, which sit in
+the margin) and transitions flush right, the title page, page
+numbers, (MORE), scene numbers and dual dialogue where the PDF has them. Pages are separated by form feeds, the character printers
+start a new page at. Bold, italic, colors and pictures can't be written as plain text. It opens back into InText as a screenplay.
+
+⋯ › Export… › **Sides** makes a PDF of only the scenes you tick, for an audition, a table read or a day's shoot. Each scene keeps
+the number it has in the whole script (Include scene numbers is on to start), the scene the cursor is in is ticked to start, and
+everything else the PDF offers (a watermark with an actor's name, say) is there too. Each scene can start a new page, and the
+title page can go in front. It's saved as `Name - Sides.pdf`.
 
 ⋯ › Export… › Carbon Copy saves a one-off copy anywhere you like, named `Name date time`. The web app keeps Binders in the
 browser's own storage (or on an InText server); in a browser without that storage, there are no Binders: one screenplay lives
@@ -914,7 +966,7 @@ lists them and what each one asks for. `npm run build` writes the full license t
 the AndroidX and Kotlin libraries) compiled into them. You can read it all in the app: Help › Licenses and notices…. The screenplay
 the tests run against isn't in the repository and isn't covered.
 
-Final Draft, Fade In, Highland, WriterDuet, Fontsource, Google Fonts and the other product names mentioned here are trademarks of
+Final Draft, Fade In, Highland, Celtx, Trelby, Microsoft Word, WriterDuet, Fontsource, Google Fonts and the other product names mentioned here are trademarks of
 their owners, named only to say what InText works with. InText isn't affiliated with or endorsed by any of them.
 
 
@@ -947,6 +999,7 @@ money, the last column says where. If InText is useful to you, they deserve it m
 | [Fontsource](https://fontsource.org) and the [jsDelivr](https://www.jsdelivr.com) CDN | Settings › Page › Fonts: finding and installing open-licensed fonts | each font's own license | Fontsource: [GitHub Sponsors (Ayuhito)](https://github.com/sponsors/ayuhito); jsDelivr: [GitHub Sponsors](https://github.com/sponsors/jsdelivr) or [Open Collective](https://opencollective.com/jsdelivr) |
 | [Google Fonts](https://fonts.google.com) | Settings › Page › Fonts: installing a Google font by name | each font's own license | no donation page |
 | [wooorm/dictionaries](https://github.com/wooorm/dictionaries), by Titus Wormer and the dictionaries' authors, through npm and jsDelivr | Settings › Spelling › Global Dictionary: spelling in other languages | the collection: MIT; each dictionary its own (shown beside it) | [GitHub Sponsors (wooorm)](https://github.com/sponsors/wooorm) |
+| [PDF.js](https://mozilla.github.io/pdf.js/), by Mozilla, through npm and jsDelivr | Settings › Saving › Open PDFs with PDF.js: reading PDFs InText's own reader can't (downloaded once, only with the setting on, and checked against its pinned checksum; your PDF stays on the device) | Apache-2.0 | no donation page |
 | GitHub (Releases, Issues, the API) | updates, Report a problem, the list of dictionary languages | GitHub's terms | — |
 
 **Building it** (not shipped in the app)
@@ -963,6 +1016,7 @@ money, the last column says where. If InText is useful to you, they deserve it m
 - [Fountain](https://fountain.io), the plain-text screenplay format, created by John August and Stu Maschwitz.
 - Sunrise and sunset (the Daylight theme) use the NOAA solar-position approximation.
 - Compare With a Backup uses Eugene Myers's diff algorithm (1986), in its linear-space form, written for InText.
+- InText's own PDF reader follows the PDF specification (ISO 32000), written for InText; it reads text and positions only.
 - Backups name their copies of pictures and fonts with the FNV-1a checksum (Glenn Fowler, Landon Curt Noll and Kiem-Phong Vo),
   which is in the public domain; comment colors use it too, to give each set of initials its color. The picture optimizer is InText's own, on top of the web engine's built-in image decoding and
   encoding.

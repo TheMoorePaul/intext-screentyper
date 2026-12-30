@@ -287,6 +287,18 @@ main{flex:1;min-height:0;position:relative;background:color-mix(in srgb,var(--bg
 .pg .wm span{transform-origin:0 0}
 /* Export panel: the watermark's text and opacity, under its checkbox */
 .wmopts{display:flex;flex-direction:column;gap:8px;margin:-2px 0 6px 26px}
+/* Sides: the scenes to pick, in a short scrolling list above the options */
+#sidesBox[hidden]{display:none}
+.panel .sidesh{display:flex;align-items:center;justify-content:flex-start;gap:6px}
+.sidesh .grow{flex:1}
+.sidesh button{font:inherit;font-size:12px;min-height:26px;min-width:36px;padding:2px 10px;background:none;color:var(--fg);border:1px solid var(--line);border-radius:var(--r);cursor:pointer;text-transform:none;letter-spacing:0}
+.sideslist{max-height:200px;overflow:auto;margin:0 0 8px;border:1px solid var(--line);border-radius:var(--r)}
+.sideslist label{display:flex;gap:8px;align-items:baseline;padding:5px 8px;cursor:pointer;font-size:13px;border-bottom:1px solid var(--line)}
+.sideslist label:last-child{border-bottom:0}
+.sideslist input{accent-color:var(--accent);margin:0}
+.sideslist b{font-weight:600;min-width:2.4em;font-variant-numeric:tabular-nums}
+.sideslist span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (pointer:coarse){.sidesh button{min-height:36px;padding:4px 14px}.sideslist label{padding:9px 10px}}
 .wmopts[hidden]{display:none}
 .wmopts input[type=text]{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg);color:var(--fg);font:13px var(--mono)}
 .wmopts .wmop{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mute)}

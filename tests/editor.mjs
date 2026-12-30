@@ -264,7 +264,7 @@ try{
   ok(await js(`document.body.classList.contains('sn-on')&&document.querySelector('#lookd [data-m="snums"]').getAttribute('aria-checked')==='true'&&!document.getElementById('lookd').hidden`),'Page → Scene numbers switches on and the panel stays open to show it');
   await click('#lookd [data-m="snums"]');await key('Escape');await sleep(200);ok(await js(`document.getElementById('lookd').hidden`),'Escape closes the panel');
   await click('#bMenu');await click('#menu [data-m="export"]');await sleep(200);
-  ok(await js(`document.querySelectorAll('#expd button.row[data-m]').length===6&&!document.getElementById('expd').hidden`),'Export lists its six ways out, each with a line saying what it does');
+  ok(await js(`document.querySelectorAll('#expd button.row[data-m]').length===9&&[...document.querySelectorAll('#expd button.row[data-m]')].every(b=>b.querySelector('small'))&&!document.getElementById('expd').hidden`),'Export lists its nine ways out, each with a line saying what it does');
   await click('#expX');await sleep(150);
   // Location now lives in Appearance → Theme
   await look('theme');
