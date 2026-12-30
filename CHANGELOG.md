@@ -10,7 +10,7 @@ the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, fo
 
 ## [0.48.3] - 2026-12-29
 
-### Added
+### Changed
 - Open Screenplay reads Word (.docx) screenplays: by their element styles when they have them, otherwise by indents, otherwise by what each line looks like. A short first page becomes the title page.
 - Open Screenplay reads Trelby (.trelby) screenplays, with their title page, act breaks and notes.
 - Open Screenplay reads PDFs: the screenplay is worked out from where the text sits on the page (title page, scene numbers, bold and italic, dual dialogue, speeches split across pages joined again). InText reads them itself, offline.
