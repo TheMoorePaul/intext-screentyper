@@ -925,6 +925,9 @@ Every update is signed, and the app only installs files whose signature matches 
    its own files to that draft. One last step writes `latest.json` (the update feed) from the update bundles' signatures, so
    builds never trip over each other. Look it over and press Publish. The actions it uses are pinned to exact commits, so nothing
    changes under it without an edit to the workflow. (If GitHub cancels a Mac build for lack of runners, re-run the failed jobs.)
+5. Before you press Publish, wait for the **Android scan** workflow, which starts by itself after a successful release run. It has
+   Google Play Protect scan the draft's APK on emulated phones, so fewer people are asked to. Its summary says whether it's ready
+   ([ANDROID.md](ANDROID.md) has the details). It can't stop or change a release.
 
 **In the app** (desktop; Android is in [ANDROID.md](ANDROID.md), and the web app updates itself): Settings › Updates › **Update Schedule**
 has three choices:
