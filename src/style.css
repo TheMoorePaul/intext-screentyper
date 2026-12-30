@@ -118,6 +118,18 @@ main{flex:1;min-height:0;position:relative;background:color-mix(in srgb,var(--bg
 .chh{display:flex;align-items:baseline;gap:8px}
 .chh b{font:700 14px var(--mono);flex:1;min-width:0;overflow-wrap:anywhere}
 .chh span{font-size:12px;color:var(--mute)}
+.chh .cfb{flex:none;font-size:12px;color:var(--mute);padding:4px 0;margin:-4px 0}                    /* the scene count: opens the character's facts */
+.chh .cfb::after{content:"▾";display:inline-block;margin-left:4px;font-size:9px;transition:transform var(--t-fast) var(--ease)}
+.chh .cfb[aria-expanded=true]::after{transform:rotate(180deg)}
+@media (hover:hover){.chh .cfb:hover{color:var(--fg)}}
+.cfacts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 12px;align-items:baseline;margin:12px 0 0;padding-top:10px;border-top:1px solid var(--line);font-size:12px}
+.cfacts dt{color:var(--mute)}
+.cfacts dd{margin:0}
+.cfacts .chips{gap:6px 5px;margin:0}
+.cfacts .chips button{min-width:26px;height:24px;padding:0 6px;font-size:11px}
+.cfw{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-bottom:8px}
+.cfw>span:first-child{overflow-wrap:anywhere}
+.cfm{color:var(--accent);font-size:12px;padding:4px 0}
 .alts{font-size:12px;color:var(--mute);margin-top:4px}
 .alts button{color:var(--accent);margin-left:6px;font-size:12px}
 .chips{display:flex;flex-wrap:wrap}
@@ -200,6 +212,15 @@ main{flex:1;min-height:0;position:relative;background:color-mix(in srgb,var(--bg
 /* Stats box at the bottom of the Scenes tab: pages, scenes, estimated running time and how long the app has been open */
 #stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 12px 12px;padding:10px 6px;border:1px solid var(--line);border-radius:var(--r);text-align:center}
 #stats[hidden]{display:none}
+/* Today (todaybox.js): one line under the numbers, with a thin bar along its foot when there's a target */
+#today{position:relative;display:flex;align-items:baseline;gap:8px;margin:-4px 12px 12px;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r);font-size:12px;text-align:left;color:var(--mute);overflow:hidden}
+#today[hidden]{display:none}
+#today b{font:700 12px var(--mono);color:var(--fg)}
+#today i{margin-left:auto;font-style:normal}
+#tdBar{position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--line)}
+#tdBar[hidden]{display:none}
+#tdBar s{display:block;height:100%;background:var(--accent);transition:width var(--t-fast) var(--ease)}
+@media (hover:hover){#today:hover{border-color:var(--mute)}}
 #stats b{display:block;font:700 16px var(--mono)}
 #stats span{font-size:11px;color:var(--mute)}
 
@@ -478,7 +499,7 @@ html.waiting .sp-actions,html.waiting #spRecent{opacity:.5;pointer-events:none}
 .md-a{color:var(--accent)}.md-u{color:var(--mute);text-decoration:underline}
 /* A note has no title page, toolbar, page count or draft date */
 body.md-mode .ttl{visibility:hidden;pointer-events:none}
-body.md-mode #draft,body.md-mode #stats{display:none}
+body.md-mode #draft,body.md-mode #stats,body.md-mode #today{display:none}
 .tabs button[hidden]{display:none}
 
 /* ---------- Pictures in screenplays ---------- */

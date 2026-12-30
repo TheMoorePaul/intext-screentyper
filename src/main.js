@@ -1,10 +1,9 @@
 import {initA11y} from './a11y.js';
 import {initDialogQueue} from './dialogs.js';
-import {readFont} from './pdffont.js';                       // Courier Prime for the PDF (pdfBaseFont)
-import {safeName,backupOwner,backupBaseOf,backupsToThin,backupRule,listProblems,pruneList,imageRefs,midTitlePageRepairs,applyMidRepairs} from './audit.js';
+import {safeName,backupOwner,backupBaseOf,backupsToThin,backupRule,listProblems,pruneList,midTitlePageRepairs,applyMidRepairs} from './audit.js';
 import {EditorView} from '@codemirror/view';
 import {undo,redo} from '@codemirror/commands';
-import {pageCount,parse,marks} from './parser.js';
+import {pageCount,parse} from './parser.js';
 import {flag} from './tools.js';
 import {setSigner,closeOverlays,setShowFlags,createEditor,getItems,resetDoc,setTitleFlags,getPreamble,applyFont,getFontMarks,setFontMarks,applySize,getSizeMarks,setSizeMarks,applyColor,getColorMarks,setColorMarks,refreshSpell,setImageHost,refreshImages,openFind,addComment,reloadKeys,findCharacter,toggleScene,collapseAll,expandAll,getCollapsed,setCollapsed,findTag} from './editor.js';
 import {mdTags} from './markdown.js';
@@ -13,9 +12,11 @@ import {runTime,sectionEighths,secLevel,moveScene} from './scenes.js';
 import {diffLines,wordDiff,hunks,stats as diffStats,backupTime} from './diff.js';
 import {isNight} from './sun.js';
 import {locSetting,saveLocSetting,currentLocation,describe as describeLoc,fromSystem,lookUp,MODES as LOC_MODES} from './location.js';
-import {renameShelfItem,duplicateShelfItem,trashShelfItem,canShowInFolder,isDesktopApp,showInFolder,showInFolderLabel,isNative,fileSize,caseOnly,binderTrash,emptyBinderTrash,fileTime,isTauri,isWeb,pickFile,pickFolder,saveAs,writeText,readText,exists,ensureDir,renameFile,readTree as readTreeRaw,removePath,trashMovedLoose,trashName,copyFile,readBytes,writeBytes,appConfigPath,documentPath,pickSavePath,pathKind,listDir,appWindow,readJson,writeJson,join,baseName,isAndroid,ANDROID_STORAGE,setFolderBrowser,makeBibleFolder,copyFolder,trashMovedBinder,acrossDrives,leaveBibleFolder,trashBible} from './native.js';
+import {renameShelfItem,duplicateShelfItem,trashShelfItem,canShowInFolder,isDesktopApp,showInFolder,showInFolderLabel,isNative,fileSize,caseOnly,binderTrash,emptyBinderTrash,fileTime,isTauri,isWeb,pickFile,pickFolder,saveAs,writeText,readText,exists,ensureDir,renameFile,readTree as readTreeRaw,removePath,trashMovedLoose,trashName,copyFile,readBytes,writeBytes,appConfigPath,documentPath,pathKind,listDir,appWindow,readJson,writeJson,join,baseName,isAndroid,ANDROID_STORAGE,setFolderBrowser,makeBibleFolder,copyFolder,trashMovedBinder,acrossDrives,leaveBibleFolder,trashBible} from './native.js';
 import {repairTop,textAbove,scriptLike,blockMeta,splitAuthors,splitAuthorList,joinAuthorList,authorsNeedMemory,authorsShown,canonKey,canonMeta} from './titlepage.js';
 import {esc} from './html.js';
+import {imageRefs,looseNames,renamePictures,pictureLine,notePicture,notePictureLine,moveNotePictures,picturesForScreenplay,within} from './pictures.js';
+import {initToday,todayEdit,drawToday,todayOn,setTodayOn} from './todaybox.js';
 import {outlinesFor,outlineById,outlineText} from './outlines.js';
 import {PROFILE_KEYS,EXT as PROF_EXT,initialsOf,cleanInitials,cleanName as cleanProfName,newId,makeProfileFile,readProfileFile,sigText,cleanPenNames,readPenNames,defaultPen,followCopyright} from './profile.js';
 import {splitMeta,joinMeta,draftDateLike,plain,liftSubtitle} from './meta.js';
@@ -23,9 +24,10 @@ import {EP,EPT,episodeLines,episodeToSubtitle,subtitleToEpisode,retitle,hasEpiso
 import {ask,showCtx,hideCtx,initUi} from './ui.js';
 import {shelfHtml,wireShelf,isScriptPath,rememberKind,rememberBible,forgetBible,readBibles,isBiblePath,notHidden,hideFromShelf,unhideShelf,HIDDEN} from './shelf.js';
 import {BIBLE_LABELS,BIBLE_NOTES,nextEpisode,parentOf,readBible,saveBible,bibleIsCurrent,bibleOf,forgetBibleOf,bibleBinders,binderLabel,labelFromKinds,mixedKind,holdsEpisodes,bibleFolderName} from './bible.js';
-import {cueName,cardFact,setCardRole,isCharacterCard,missingQuestions,addQuestions,isCardList,listLinks,setCardColor,removeCardLine,cardList,cardSummary,characterListFile,sceneListFile,CARDS_DIR,CARD_FOLDERS,cardHref,listKind,legacyList,relinkList,resolveRel,leadCharacter,charactersOf,scenesOf,isProperName,titleCase,renameCardLink,characterFile,sceneFile,characterCard,sceneCard,screenplayTitle} from './cards.js';
+import {cueName,characterFacts,cardFact,setCardRole,isCharacterCard,missingQuestions,addQuestions,isCardList,listLinks,setCardColor,removeCardLine,cardList,cardSummary,characterListFile,sceneListFile,CARDS_DIR,CARD_FOLDERS,cardHref,listKind,legacyList,relinkList,resolveRel,leadCharacter,charactersOf,scenesOf,isProperName,titleCase,renameCardLink,characterFile,sceneFile,characterCard,sceneCard,screenplayTitle} from './cards.js';
 import {WEB_ROOT,hasDiskFolders,pickDiskFolder,keepStorage,trashList,restoreFromTrash,onServer} from './webfs.js';
 import {chooseBinder} from './movepanel.js';
+import {initExports,pdfDefaults,openPdfDialog,exportFdx,fillExportDefaults,exportPictures} from './exports.js';
 import {COLORS,COLOR_NAMES,withSceneColor,initialsColor} from './colors.js';
 import {setCommentColors,recolor,commentInitials} from './margins.js';
 import {findComments} from './comments.js';
@@ -50,7 +52,6 @@ function loadPdf(){return pdfMod?Promise.resolve(pdfMod):import('./pdf.js').then
 function importFile(f){return import('./import.js').then(function(m){return m.importFile(f,{pdfjs:pdfjsOn(),askPassword:askPdfPassword})})}
 function askPdfPassword(again){return ask({title:'This PDF has a password',message:again?'That password didn’t open it. Try again?':'Type its password to open it. It’s used only to read the file, and isn’t kept.',input:true,secret:true,ok:'Open'})}
 function buildPack(o){return import('./pack.js').then(function(m){return m.buildPack(o)})}
-function toFdx(t){return import('./fdx.js').then(function(m){return m.fountainToFdx(t)})}
 
 var $=function(i){return document.getElementById(i)};
 var body=document.body,root=document.documentElement,ed=$('ed');
@@ -94,7 +95,7 @@ function analyze(){
   items.forEach(function(it,i){
     if(it.type==='scene'){sn++;idx[sn]=i}
     else if(it.type==='char'){
-      var raw=cueName(it.text);   // MARY and MARY (V.O.) are one person (cards.js)if(!raw)return;
+      var raw=cueName(it.text);if(!raw)return;                // MARY and MARY (V.O.) are one person (cards.js)
       var n=canon(raw),o=g[n];
       if(!o){o=g[n]={name:n,sc:[],alts:[],lines:0};order.push(o)}
       o.lines++;if(raw!==n&&o.alts.indexOf(raw)<0)o.alts.push(raw);
@@ -103,6 +104,21 @@ function analyze(){
   });
   order.sort(function(a,b){return b.sc.length-a.sc.length||b.lines-a.lines||(a.name<b.name?-1:1)});
   return {list:order,idx:idx};
+}
+// Character facts, under a name once its scene count is clicked (cards.js characterFacts): what they say, where they first
+// appear, and who they share scenes with. Worked out only while one is open, once per change to the text.
+var factsOpen={},factsFor=null,factsAl='',factsMap=null;           // factsOpen: name -> 1 open, 2 with everyone listed
+function factsHtml(name){
+  var al=JSON.stringify(aliases);
+  if(factsFor!==items||factsAl!==al){factsFor=items;factsAl=al;factsMap=characterFacts(items,aliases)}
+  var f=factsMap.get(name);if(!f)return '';
+  var num=function(n,one,many){return n.toLocaleString()+' '+(n===1?one:many)},pc=f.share*100;
+  var chip=function(s){var col=(items[s.i]||{}).color;return '<button data-i="'+s.i+'"'+(col?' data-color="'+col+'"':'')+' aria-label="Scene '+s.n+'">'+s.n+'</button>'};
+  var all=factsOpen[name]===2||f.with.length<=6,w=all?f.with:f.with.slice(0,5);
+  return '<dl class="cfacts"><dt>Says</dt><dd>'+num(f.speeches,'line','lines')+', '+num(f.words,'word','words')+(f.words?' ('+(pc<1?'under 1':Math.round(pc))+'% of the dialogue)':'')+'</dd>'
+    +(f.first?'<dt>First in</dt><dd class="chips">'+chip(f.first)+'</dd>':'')
+    +(w.length?'<dt>With</dt><dd>'+w.map(function(o){return '<div class="cfw"><span>'+esc(o.name)+'</span><span class="chips">'+o.scenes.map(chip).join('')+'</span></div>'}).join('')
+      +(all?'':'<button class="cfm" data-more="'+esc(name)+'">'+(f.with.length-5)+' more</button>')+'</dd>':'<dt>With</dt><dd>No one yet</dd>')+'</dl>';
 }
 // One renderer for both tabs. It restores scrollTop afterwards, otherwise picking a character would jump the list to the top.
 function renderDrawer(){
@@ -157,17 +173,17 @@ function renderDrawer(){
       // Lead (automatic) and the writer's role, beside the name; the role chip opens the list of roles
       var tags=(c.name===lead?'<em class="lead" title="Speaks the most">Lead</em>':'')+(merging?'':'<button class="role'+(rl?' r-'+rl:' none')+'" data-role="'+esc(c.name)+'" aria-label="Role of '+esc(c.name)+': '+(rl?roleLabel(rl):'none')+'">'+(rl?roleLabel(rl):'+ Role')+'</button>');
       // right-click the name (or a merged alternate) to find and replace it in the screenplay
-      h+='<div class="ch'+(merging?' pick':'')+(k>-1?' on':'')+'" data-n="'+esc(c.name)+'"><div class="chh"><b class="rn'+(cardsHere()?' cardable" tabindex="0" role="button':'')+'" data-rn="'+esc(c.name)+'" title="'+(cardsHere()?'Click to open the Character Card. ':'')+'Right-click to find and replace '+esc(c.name)+'">'+esc(c.name)+'</b>'+tags+(k>-1?'<i class="ord">'+(k+1)+'</i>':'')+'<span>'+ns+(ns===1?' scene':' scenes')+'</span></div>'
+      h+='<div class="ch'+(merging?' pick':'')+(k>-1?' on':'')+'" data-n="'+esc(c.name)+'"><div class="chh"><b class="rn'+(cardsHere()?' cardable" tabindex="0" role="button':'')+'" data-rn="'+esc(c.name)+'" title="'+(cardsHere()?'Click to open the Character Card. ':'')+'Right-click to find and replace '+esc(c.name)+'">'+esc(c.name)+'</b>'+tags+(k>-1?'<i class="ord">'+(k+1)+'</i>':'')+(merging?'<span>'+ns+(ns===1?' scene':' scenes')+'</span>':'<button class="cfb" data-facts="'+esc(c.name)+'" aria-expanded="'+!!factsOpen[c.name]+'" title="How much '+esc(c.name)+' says, and who with">'+ns+(ns===1?' scene':' scenes')+'</button>')+'</div>'
         +(c.alts.length?'<div class="alts">Also: '+c.alts.map(function(a){return '<span class="rn alt'+(cardsHere()?' cardable" tabindex="0" role="button':'')+'" data-rn="'+esc(a)+'" title="'+(cardsHere()?'Click to open the Character Card. ':'')+'Right-click to find and replace '+esc(a)+'">'+esc(a)+'</span>'}).join(', ')+'<button data-split="'+esc(c.name)+'">Split</button></div>':'')
         // (a colored scene's note takes its color: colors.js, style.css .chips)
-        +'<div class="chips">'+(c.sc.map(function(s){var it=items[a.idx[s]],col=it&&it.color;return '<button data-i="'+a.idx[s]+'"'+(col?' data-color="'+col+'"':'')+'>'+s+'</button>'}).join('')||'<em>Not in a scene yet</em>')+'</div></div>';
+        +'<div class="chips">'+(c.sc.map(function(s){var it=items[a.idx[s]],col=it&&it.color;return '<button data-i="'+a.idx[s]+'"'+(col?' data-color="'+col+'"':'')+'>'+s+'</button>'}).join('')||'<em>Not in a scene yet</em>')+'</div>'+(factsOpen[c.name]&&!merging?factsHtml(c.name):'')+'</div>';
     });
   }
   if(tab==='c'&&bible&&!loose&&!merging)h=castToggle()+h;   // in a Bible: this season's characters, or the whole show's
   L.innerHTML=h;L.scrollTop=st;
   Array.prototype.forEach.call(document.querySelectorAll('.tabs button'),function(b){b.classList.toggle('on',b.dataset.t===tab)});
   $('mbar').hidden=!(tab==='c'&&merging);
-  $('stats').hidden=tab!=='s'||mdMode;$('stTime').textContent=fmtTime(Date.now()-t0);
+  $('stats').hidden=tab!=='s'||mdMode;$('stTime').textContent=fmtTime(Date.now()-t0);drawToday();
   $('bbar').hidden=!(tab==='f'&&treeView==='this'&&binder&&!loose);if(!$('bbar').hidden)trashLook();    // Backups and Binder Settings: the open Binder's
   $('mtxt').textContent=sel.length>1?'Keep '+sel[0]+', merge '+(sel.length-1)+' more':'Pick two or more';
   $('mgo').disabled=sel.length<2;
@@ -204,6 +220,8 @@ $('list').addEventListener('click',function(e){
   if(treeClick(e))return;                                  // Binder tab rows and buttons
   if(b&&b.dataset.ms){merging=true;sel=[];renderDrawer();return}
   if(b&&b.dataset.role!==undefined){var rr=b.getBoundingClientRect();showCtx(rr.left,rr.bottom,[{header:'Role of '+b.dataset.role}].concat(roleItems(b.dataset.role)));return}
+  if(b&&b.dataset.facts!==undefined){var fn=b.dataset.facts;if(factsOpen[fn])delete factsOpen[fn];else factsOpen[fn]=1;renderDrawer();var fb=document.querySelector('#list [data-facts="'+CSS.escape(fn)+'"]');if(fb)fb.focus();return}
+  if(b&&b.dataset.more){factsOpen[b.dataset.more]=2;renderDrawer();return}
   if(b&&b.dataset.split){
     Object.keys(aliases).forEach(function(k){if(aliases[k]===b.dataset.split)delete aliases[k]});
     saveAl();renderDrawer();return;
@@ -265,6 +283,7 @@ function runAction(a){
   else if(a==='tpage')setShowTp(!showTp);
   else if(a==='snums')setSceneNums(!sceneNums);
   else if(a==='flags')setFlagsShown(!flagsShown);
+  else if(a==='today'){setTodayOn(!todayOn());syncSwitches()}
   else if(a==='colors')setColorsOn(!colorsOn);
   else if(a==='cbmode')setCbMode(!cbMode);
   else if(a==='foldall'){if(!mdMode){collapseAll(view);view.focus()}}
@@ -297,7 +316,7 @@ function runAction(a){
 // shortcuts a panel of its own). Its switches and choices take effect at once and the panel stays open, so you see the result;
 // Fonts… and the collapse/expand commands close it first. Settings for one Binder are elsewhere: Binder Settings, the gear at the
 // bottom of the Binder tab. Export: choosing one closes the panel and starts it.
-var LOOK_STAYS={tpage:1,snums:1,full:1,spell:1,flags:1,colors:1,cbmode:1};
+var LOOK_STAYS={tpage:1,snums:1,full:1,spell:1,flags:1,today:1,colors:1,cbmode:1};
 var LOOK_TABS=['theme','page','view','keys','saving','spell','export','profile','updates'];
 function openLook(tab){
   recording=null;renderKeys();fillSaving();fillSpelling();fillExportDefaults();fillUpdates();renderProfiles();
@@ -511,22 +530,6 @@ setSpellOn(spellOn());                                      // as it was left
   $(x[1]).onclick=go;$(x[0]).addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();go()}});
 });
 
-/* --- Settings › Export: what every PDF starts with ---
-   Kept on this device. Export to PDF (and Email PDF) start from these; a change in the PDF panel is for that PDF only. */
-function fillExportDefaults(){
-  var d=pdfDefaults();
-  $('xContd').checked=d.contd;$('xNums').checked=d.sceneNums;$('xSplit').checked=d.split;$('xColors').checked=!!d.textColors;$('xWm').checked=!!d.wm;
-  $('xWmText').value=d.wmText||'';$('xWmOp').value=d.wmOp;$('xWmOpV').textContent=d.wmOp+'%';$('xWmOpts').hidden=!d.wm;
-}
-function saveExportDefaults(){
-  store('fountain:pdf',JSON.stringify({contd:$('xContd').checked,sceneNums:$('xNums').checked,split:$('xSplit').checked,textColors:$('xColors').checked,wm:$('xWm').checked,
-    wmText:$('xWmText').value,wmOp:Math.min(15,Math.max(10,+$('xWmOp').value||12))}));
-  fillExportDefaults();
-}
-['xContd','xNums','xSplit','xColors','xWm'].forEach(function(id){$(id).addEventListener('change',saveExportDefaults)});
-$('xWmText').addEventListener('input',function(){var d=pdfDefaults();d.wmText=this.value;store('fountain:pdf',JSON.stringify(d))});
-$('xWmOp').addEventListener('input',saveExportDefaults);
-
 /* --- Settings › Updates: the update schedule ---
    Three schedules for the installed app (kept on this device, fountain:updmode):
    - manual: InText never looks by itself; Check for updates… is the only way.
@@ -666,10 +669,10 @@ function openLicenses(){
 }
 $('licX').onclick=function(){$('licd').hidden=true};
 $('licd').addEventListener('click',function(e){if(e.target===$('licd'))$('licd').hidden=true});
-// The full guide (README) on GitHub. The desktop app asks the system browser (open_guide in lib.rs: a fixed address); a phone
+// The full guide (docs/GUIDE.md) on GitHub. The desktop app asks the system browser (open_guide in lib.rs: a fixed address); a phone
 // app has no browser to hand it to from here, so it gives the address.
 async function openGuide(){
-  var url='https://github.com/TheMoorePaul/intext-screentyper#readme';
+  var url='https://github.com/TheMoorePaul/intext-screentyper/blob/main/docs/GUIDE.md';
   if(!tauri){window.open(url,'_blank','noopener');return}
   if(!mobile){await (await import('@tauri-apps/api/core')).invoke('open_guide');return}
   if(openLink(url))return;                                  // Android: the phone's browser (InTextLinks)
@@ -1224,8 +1227,6 @@ var centralBinder=null; // <app config>/.binder: InText's files for loose screen
 var mdMode=false;       // the open file is a Markdown / text note, edited in the Markdown variant of the editor
 var images={};          // pictures: name -> {width in inches, px:[w,h]}, kept in .binder/images.json
 var imgUrls={};         // name -> blob URL once the file has been read ('' when it is missing)
-var pdfImgInfo={};      // picture data prepared for the PDF export and its preview (see pdfImages)
-var pdfFontInfo={fonts:{},data:{},missing:[]};   // custom fonts prepared for the PDF (see pdfFonts)
 var dictBase={binder:new Set(),central:new Set()},dictGone={binder:new Set(),central:new Set()};   // for merging dictionary edits (see saveDict)
 
 function failed(e){toast((e&&e.message)||String(e),6000)}
@@ -1717,10 +1718,10 @@ async function keepFile(dir,src,name){
 }
 // the open screenplay's styling as it is now (null for a note)
 function styleNow(){
-  // a note has no fonts, sizes or pictures, only text colors: a styling file for its backup only when it has some
-  if(mdMode){var nc=getColorMarks(view);return nc.length?{fonts:[],sizes:[],colors:nc,images:{},fontFiles:{}}:null}
   var im={},fam={};
   imageRefs(composeText()).forEach(function(m){if(images[m.name])im[m.name]={width:imageWidth(m.name),px:images[m.name].px||[0,0]}});
+  // a note has no fonts or sizes, only text colors and pictures: a styling file for its backup only when it has some
+  if(mdMode){var nc=getColorMarks(view);return nc.length||Object.keys(im).length?{fonts:[],sizes:[],colors:nc,images:im,fontFiles:{}}:null}
   var fm=getFontMarks(view);
   fm.forEach(function(m){var e=fonts.filter(function(f){return f.family===m.font})[0];if(e)fam[m.font]=e});   // installed fonts only (the built-in ones are always there)
   return {fonts:fm,sizes:getSizeMarks(view),colors:getColorMarks(view),images:im,fontFiles:fam};
@@ -2189,7 +2190,7 @@ async function newNoteAsk(dir){
 async function toScreenplay(rel){
   await flush();
   var nrel=await uniqueRel(dirOf(rel),baseName(rel).replace(SCRIPTX,''));
-  await writeText(absPath(nrel),await readText(absPath(rel)));
+  await writeText(absPath(nrel),picturesForScreenplay(await readText(absPath(rel))));   // (its pictures placed the way a screenplay does)
   tree=await scanTree();await openScript(nrel);toast('Created “'+baseName(nrel)+'”');
 }
 async function refreshScripts(){tree=await scanTree();renderDrawer()}
@@ -2376,7 +2377,7 @@ async function offerOldDrafts(){
    - in the screenplays: [[image: ...]] with no such picture, title pages further down that need the title page repair.
    Some findings only need the writer's eyes (a conflict copy, a missing picture); they're listed without a checkbox.
    Fixes move or rename, and anything taken away goes to the Trash. "Leave it" stops the panel until something new turns up. */
-var AUDIT_GROUPS=['Cards','Leftovers','Folders and names','In the screenplays','Its Bible'];
+var AUDIT_GROUPS=['Cards','Leftovers','Folders and names','In the screenplays','In the notes','Its Bible'];
 var THIN_AT=30;
 // How a Binder's backups are thinned: in its .binder/binder.json ("backups": {mode, days, keep}), so it travels with the Binder
 // (synced, zipped, opened on another computer) like everything else InText keeps for it. Read through audit.js backupRule, which
@@ -2986,15 +2987,16 @@ async function makeBible(name,binders,label){
 async function sharedUsedBy(b,bib){
   var out={cards:[],words:[],pics:[]},bcards=join(bib,CARD_FOLDERS.characters);
   var have=(await listDir(bcards).catch(function(){return []})).filter(function(e){return !e.dir&&/\.md$/i.test(e.name)}).map(function(e){return e.name});
-  var want={},pics={},texts=[];
-  for(var r of flatRels(await readTree(b).catch(function(){return []})).filter(function(x){return /\.fountain$/i.test(x)})){
-    try{var t=await readText(join(b,r));texts.push(t);
-      t.split(/\r?\n/).forEach(function(ln){var m=ln.trim().match(/^\[\[image:\s*(.+?)\s*\]\]$/i);if(m&&safeImg(m[1]))pics[m[1]]=1});
-      cardCandidates('characters',parse(t.split(/\r?\n/)),{},{},'').forEach(function(c){want[baseName(c.file)]=1});
+  var want={},pics={};
+  for(var r of flatRels(await readTree(b).catch(function(){return []})).filter(function(x){return SCRIPTX.test(x)})){
+    try{var t=await readText(join(b,r));
+      imageRefs(t).forEach(function(m){if(safeImg(m.name))pics[m.name]=1});
+      if(!isNoteName(r))cardCandidates('characters',parse(t.split(/\r?\n/)),{},{},'').forEach(function(c){want[baseName(c.file)]=1});
     }catch(e){}
   }
   for(var e of await listDir(join(b,CARD_FOLDERS.characters)).catch(function(){return []}))if(!e.dir)want[e.name]=1;
   out.cards=have.filter(function(n){return want[n]});
+  for(var hc of out.cards)imageRefs(await readText(join(bcards,hc)).catch(function(){return ''})).forEach(function(m){if(safeImg(m.name))pics[m.name]=1});   // the pictures on the cards it takes
   var bw=await readJson(join(join(bib,'.bible'),'dictionary.json'),[]).catch(function(){return []})||[];out.words=bw.filter(function(w){return typeof w==='string'});
   var bimg=join(join(bib,'.bible'),'images'),mine=join(join(b,'.binder'),'images');
   for(var n of Object.keys(pics))if(!(await exists(join(mine,n)).catch(function(){return false}))&&await exists(join(bimg,n)).catch(function(){return false}))out.pics.push(n);
@@ -3013,7 +3015,7 @@ async function copiesOnLeaving(binders,bib){
     var b2=x.b,u2=x.u,cdir=join(b2,CARD_FOLDERS.characters),sec=leftLabel==='series'?'This season':'Here';
     for(var n of u2.cards){
       try{
-        var bt=(await readText(join(join(bib,CARD_FOLDERS.characters),n))).replace(/\r\n?/g,'\n'),mp=join(cdir,n),cur=await exists(mp)?(await readText(mp)).replace(/\r\n?/g,'\n'):null,nt;
+        var bt=moveNotePictures((await readText(join(join(bib,CARD_FOLDERS.characters),n))).replace(/\r\n?/g,'\n'),CARD_FOLDERS.characters,CARD_FOLDERS.characters,{home:'binder'}),mp=join(cdir,n),cur=await exists(mp)?(await readText(mp)).replace(/\r\n?/g,'\n'):null,nt;
         if(cur==null)nt=bt;
         else if(isSeasonStub(cur)){var own=cur.split(/^##\s+(?:This season|Here)\s*$/m)[1]||'';nt=bt.replace(/\s+$/,'')+(own.trim()?'\n\n## '+sec+'\n\n'+own.replace(/^\n+/,''):'\n')}
         else nt=cur.replace(/\s+$/,'')+'\n\n## From '+baseName(bib)+'\n\n'+bt.replace(/^#\s+.+\n?/m,'').replace(/^\n+/,'');
@@ -3239,18 +3241,19 @@ async function renderBinderSettings(){
   var b=binder;
   $('bsFonts').innerHTML=fonts.length?fonts.map(function(f){return '<div class="fi"><span style="font-family:\''+esc(f.family)+'\'">'+esc(f.family)+'</span><button data-rmf="'+esc(f.family)+'">Remove</button></div>'}).join('')
     :'<p class="hint">No fonts installed. The Writing Desk and PDFs use Courier Prime.</p>';
-  // pictures: every file in .binder/images, with how many screenplays use it (unsaved changes saved first, so it's current)
+  // pictures: every file in .binder/images, with how many screenplays and notes use it (unsaved changes saved first, so it's current)
   await flush();
   var names=[];try{names=(await listDir(imgDir())).filter(function(e){return !e.dir&&e.name[0]!=='.'}).map(function(e){return e.name}).sort()}catch(e){}
   var uses={};
-  for(var r of flatRels(tree).filter(function(x){return /\.fountain$/i.test(x)})){
-    var t=await readText(absPath(r)).catch(function(){return ''});
-    new Set(imageRefs(t).map(function(m){return m.name})).forEach(function(n){uses[n]=(uses[n]||0)+1});
+  for(var r of flatRels(tree).filter(function(x){return SCRIPTX.test(x)})){
+    var t=await readText(absPath(r)).catch(function(){return ''}),wh=isNoteName(r)?1:0;
+    new Set(imageRefs(t).map(function(m){return m.name})).forEach(function(n){(uses[n]=uses[n]||[0,0])[wh]++});   // [screenplays, notes]
   }
+  var useText=function(u){return [u[0]?u[0]+' screenplay'+(u[0]===1?'':'s'):'',u[1]?u[1]+' note'+(u[1]===1?'':'s'):''].filter(Boolean).join(' and ')};
   if(b!==binder)return;
-  $('bsImgs').innerHTML=names.length?names.map(function(n){var u=uses[n]||0;
-    return '<div class="fi"><span>'+esc(n)+'<small>'+(u?'in '+u+' screenplay'+(u===1?'':'s'):'not used')+'</small></span><button data-rmi="'+esc(n)+'" data-uses="'+u+'">Remove</button></div>'}).join('')
-    :'<p class="hint">No pictures yet. Right-click in a screenplay › Insert picture here… adds one.</p>';
+  $('bsImgs').innerHTML=names.length?names.map(function(n){var u=useText(uses[n]||[0,0]);
+    return '<div class="fi"><span>'+esc(n)+'<small>'+(u?'in '+u:'not used')+'</small></span><button data-rmi="'+esc(n)+'" data-uses="'+u+'">Remove</button></div>'}).join('')
+    :'<p class="hint">No pictures yet. Right-click in a screenplay or note › Insert picture here… adds one.</p>';
   // the Trash: what InText removed from inside this Binder
   var tr={supported:false,count:0};try{tr=await binderTrash(b)}catch(e){tr={supported:false,count:0,error:(e&&e.message)||String(e)}}
   if(b!==binder)return;
@@ -3270,8 +3273,8 @@ $('bsFonts').addEventListener('click',function(e){
   askRemoveFont(bt.dataset.rmf).then(function(gone){if(gone)renderBinderSettings()}).catch(failed);
 });
 $('bsImgs').addEventListener('click',function(e){
-  var bt=e.target.closest('button[data-rmi]');if(!bt)return;var n=bt.dataset.rmi,u=+bt.dataset.uses;
-  ask({title:'Remove the picture “'+n+'”?',message:'Its file goes to the '+trashName+'.'+(u?' '+(u===1?'A screenplay uses it':u+' screenplays use it')+': the [[image: '+n+']] line'+(u===1?' stays and shows':'s stay and show')+' that the picture is missing.':''),ok:'Move to '+trashName,danger:true})
+  var bt=e.target.closest('button[data-rmi]');if(!bt)return;var n=bt.dataset.rmi,u=bt.dataset.uses;
+  ask({title:'Remove the picture “'+n+'”?',message:'Its file goes to the '+trashName+'.'+(u?' It’s used in '+u+': its line there stays, and shows that the picture is missing.':''),ok:'Move to '+trashName,danger:true})
     .then(function(ok){if(!ok)return;return removePath(join(imgDir(),n)).then(function(){delete images[n];dropImgUrl(n);return saveImages()}).then(renderBinderSettings)}).catch(failed);
 });
 // Empty Trash is quiet until there's something to empty: dimmed with nothing of this Binder's in the Trash (still clickable,
@@ -3389,13 +3392,18 @@ async function auditBinder(){
   // where you were in files no longer in the Binder: only a convenience, so forgotten without asking
   try{var pp='fountain:pos:'+binder+sep,pk=[];for(var j=0;j<localStorage.length;j++){var pkey=localStorage.key(j);if(pkey&&pkey.indexOf(pp)===0&&!have.has(pkey.slice(pp.length).split(sep).join('/')))pk.push(pkey)}pk.forEach(function(k){localStorage.removeItem(k)})}catch(e){}
   if(fk.length)add('Leftovers','folds:'+fk.length,'Folded scenes remembered for '+(fk.length===1?'a file':fk.length+' files')+' no longer in the Binder. Forget them.',async function(){fk.forEach(function(k){try{localStorage.removeItem(k)}catch(e){}})});
-  var inames=Object.keys(images||{}),idir=bpath('images'),missingImg=[],used={},texts={};
+  var inames=Object.keys(images||{}),idir=bpath('images'),missingImg=[],used={},texts={},notePics={};
   for(var n of inames)if(!await exists(join(idir,n))&&!(bibleImgDir()&&await exists(join(bibleImgDir(),n))))missingImg.push(n);   // (the Bible's own pictures count)
   for(var s of rels.filter(function(x){return /\.fountain$/i.test(x)})){texts[s]=await readText(absPath(s)).catch(function(){return ''});imageRefs(texts[s]).forEach(function(m){used[m.name]=1})}
+  // notes and cards show pictures too (kept apart from texts, which the screenplay checks below read)
+  for(var ns of rels.filter(isNoteName)){
+    notePics[ns]=await readText(absPath(ns)).then(function(t){looseNames(t).forEach(function(n){used[n]=1});return imageRefs(t)}).catch(function(){return []});
+    notePics[ns].forEach(function(m){used[m.name]=1});
+  }
   if(missingImg.length)add('Leftovers','imgmissing:'+missingImg.join('|'),'Picture'+(missingImg.length===1?' ':'s ')+list(missingImg)+(missingImg.length===1?' is':' are')+' listed but the file is gone. Take '+(missingImg.length===1?'it':'them')+' off the list of pictures.',
     async function(){missingImg.forEach(function(n){delete images[n]});await saveImages()});
   var unused=inames.filter(function(n){return missingImg.indexOf(n)<0&&!used[n]});
-  if(unused.length)add('Leftovers','imgunused:'+unused.join('|'),'Picture'+(unused.length===1?' ':'s ')+list(unused)+(unused.length===1?' isn’t':' aren’t')+' used in any screenplay. Move '+(unused.length===1?'it':'them')+' to the Trash.',
+  if(unused.length)add('Leftovers','imgunused:'+unused.join('|'),'Picture'+(unused.length===1?' ':'s ')+list(unused)+(unused.length===1?' isn’t':' aren’t')+' used in any screenplay or note. Move '+(unused.length===1?'it':'them')+' to the Trash.',
     async function(){for(var n of unused){await removePath(join(idir,n)).catch(function(){});delete images[n]}await saveImages()});
   // -- folders and names
   // notes outside Notes: listed, moved only if ticked (notesToSort says which, and leaves code projects alone)
@@ -3418,6 +3426,8 @@ async function auditBinder(){
   });
   rels.filter(function(x){return CONFLICT.test(baseName(x))}).forEach(function(x){
     add('Folders and names','conflict:'+x,nm(x)+' looks like a copy a sync service made when two versions clashed. Compare it with the original and keep what you need; InText leaves it alone.')});
+  // -- in the notes
+  for(var ns2 in notePics)notePics[ns2].forEach(function(m){if(!images[m.name]&&bibleImgNames.indexOf(m.name)<0&&inames.indexOf(m.name)<0)add('In the notes','notepic:'+ns2+':'+m.name,nm(ns2)+', line '+m.line+': the picture “'+m.name+'” isn’t in this Binder. Put it back, or remove the line.')});
   // -- in the screenplays
   for(var s2 in texts){
     imageRefs(texts[s2]).forEach(function(m){if(!images[m.name]&&bibleImgNames.indexOf(m.name)<0)add('In the screenplays','imgref:'+s2+':'+m.name,nm(s2)+', line '+m.line+': the picture “'+m.name+'” isn’t in this Binder. Put it back, or remove the [[image: '+m.name+']] line.')});
@@ -3658,10 +3668,10 @@ async function moveFileAcross(srcB,rel,dest,destDir,copy){
   if(destDir)await ensureDir(ddir);
   while(await exists(join(ddir,nm)))nm=stem+' '+(++k)+ext;
   var nrel=(destDir?destDir+'/':'')+nm,text=await readText(src);
-  if(!isNoteName(name)){
-    // pictures: same name and same picture -> reuse; same name, different picture -> numbered copy, and the lines are rewritten
+  {
+    // pictures (a note's too): same name and same picture -> reuse; same name, different picture -> numbered copy, and the lines are rewritten
     var di=await readJson(join(db,'images.json'),{}),si=await c.imgs(),ren={},used=[];
-    text.split('\n').forEach(function(l){var m=l.trim().match(/^\[\[image:\s*(.+?)\s*\]\]$/i);if(m&&safeImg(m[1])&&used.indexOf(m[1])<0)used.push(m[1])});
+    imageRefs(text).forEach(function(m){if(safeImg(m.name)&&used.indexOf(m.name)<0)used.push(m.name)});
     for(var n of used){
       var from=join(c.imgDir,n);if(!(await exists(from)))continue;
       var bytes=await readBytes(from);
@@ -3671,7 +3681,9 @@ async function moveFileAcross(srcB,rel,dest,destDir,copy){
       di[to]=si[n]||di[to]||{width:4};if(to!==n)ren[n]=to;
     }
     if(used.length)await writeJson(join(db,'images.json'),di);
-    text=renameImageLines(text,ren);
+    if(Object.keys(ren).length)text=renamePictures(text,ren);
+  }
+  if(!isNoteName(name)){
     // styling, and the fonts it uses (unless the destination binder already has a font of that name)
     // (any of it: sizes or remembered co-authors without custom fonts used to stay behind)
     var sty=await readJson(c.styleOf(rel),null);
@@ -3688,7 +3700,8 @@ async function moveFileAcross(srcB,rel,dest,destDir,copy){
       await writeJson(join(db,'fonts.json'),df);
     }
   }else{
-    // a note: no pictures or fonts, but its text colors go with it
+    // a note: no fonts, but its text colors go with it, and its pictures' addresses follow it to its new folder
+    text=moveNotePictures(text,dirOf(rel),dirOf(nrel));
     var nsty=await readJson(c.styleOf(rel),null);
     if(nsty&&nsty.colors&&nsty.colors.length){await ensureDir(join(db,'styles'));await writeJson(join(join(db,'styles'),nrel.replace(/\//g,'__')+'.json'),nsty)}
   }
@@ -3736,6 +3749,7 @@ async function moveWithinOther(b,rel,destDir,isDir){
   await renameFile(abs(rel),abs(nrel));
   for(var r of moved){var nw=nrel+r.slice(rel.length);try{if(await exists(c.styleOf(r)))await moveStyle(c.styleOf(r),c.styleOf(nw))}catch(e){}}
   await moveBackups(join(join(b,'.binder'),'backups'),all.map(function(r){return [r,nrel+r.slice(rel.length)]}));    // and its backups
+  await notesFollow(b,moved,rel,nrel,isDir);
 }
 // Every file under a folder of a binder (relative paths), scripts or not
 async function listFiles(b,dir){
@@ -4239,12 +4253,36 @@ async function movePath(from,to,isDir,later){              // later: the caller 
     try{if(await exists(styleFile(moved[i])))await moveStyle(styleFile(moved[i]),styleFile(nw))}catch(e){}
   }
   await moveBackups(bpath('backups'),moved.map(function(r){return [r,to+r.slice(from.length)]}));
+  await notesFollow(binder,moved,from,to,isDir);
   // A loose screenplay is on the Shelf by its full path, so the Shelf follows the rename
   if(loose)store(RECENT,JSON.stringify(recents().map(function(p){return p===absPath(from)?absPath(to):p})));
   if(fileRel&&(fileRel===from||fileRel.indexOf(from+'/')===0)){fileRel=to+fileRel.slice(from.length);filePath=absPath(fileRel);store(LAST+binder,fileRel)}
   moving=false;
+  if(mdMode&&fileRel&&moved.length&&(fileRel===to||fileRel.indexOf(to+'/')===0))await openNoteFollows();
   navHist.forEach(function(h){if(h.b===binder&&h.rel&&(h.rel===from||h.rel.indexOf(from+'/')===0))h.rel=to+h.rel.slice(from.length)});   // Back finds it at its new name
   if(!later)await refreshScripts();
+}
+// Notes that moved to another folder: the addresses of their pictures are written again so they still lead there (pictures.js),
+// for other Markdown apps and for pictures kept beside the note. InText finds its own by name either way, so a note that can't be
+// read or written is left as it is.
+async function notesFollow(b,moved,from,to,isDir){
+  for(var r of moved.filter(isNoteName)){
+    var nw=to+r.slice(from.length);if(dirOf(nw)===dirOf(r))continue;
+    try{
+      var p=join2(b,nw),t=await readText(p),n=moveNotePictures(t,dirOf(r),dirOf(nw),{carried:isDir?from:''});
+      if(n!==t)await writeText(p,n);
+    }catch(e){console.warn('note pictures',nw,e)}
+  }
+}
+// The open note was one of them: the Writing Desk shows what's in the file now (it was saved before the move)
+async function openNoteFollows(){
+  var disk=await readText(filePath).catch(function(){return diskText});if(disk===diskText)return;
+  if(dirty)return;                                          // typed meanwhile: that is newer, and InText finds the pictures by name
+  diskText=disk;
+  // line by line, so the caret stays in its place in the text (only addresses changed: the lines are the same lines)
+  var t=disk.replace(/\r\n?/g,'\n').split('\n'),doc=view.state.doc,ch=[];if(t.length!==doc.lines)return;
+  t.forEach(function(l,i){var o=doc.line(i+1);if(o.text!==l)ch.push({from:o.from,to:o.to,insert:l})});
+  if(ch.length){view.dispatch({changes:ch});clearTimeout(saveT);dirty=false}
 }
 // What InText remembers about a file by its path, in this device's storage: its folded scenes, where you were in it, and where
 // its PDF was last saved.
@@ -4414,7 +4452,7 @@ async function loadFile(f){
       var lrel=await uniqueRel('',cleanName((r.pack?r.pack.name:f.name).replace(/\.[^.]+$/,''))||'Imported',asNote?extOf(f.name).toLowerCase():'.fountain');
       fileRel=lrel;                                                  // so the pack's styling is keyed to the new file
       var lr=r.pack?await applyPack(r.pack,lrel):null;
-      if(lr&&lr.renames)r.text=renameImageLines(r.text,lr.renames);
+      if(lr&&lr.renames)r.text=renamePictures(r.text,lr.renames);
       await writeText(join(lh,lrel),r.text);
       await openPath(join(lh,lrel));
       return;
@@ -4423,7 +4461,7 @@ async function loadFile(f){
       await flush();
       var base=cleanName((r.pack?r.pack.name:f.name).replace(/\.[^.]+$/,''))||'Imported',rel=await uniqueRel(dirOf(fileRel||''),base,asNote?extOf(f.name).toLowerCase():'.fountain');
       var rpt=r.pack?await applyPack(r.pack,rel):null;               // fonts, pictures, styling and dictionary words from a Yeet Binder
-      if(rpt&&rpt.renames)r.text=renameImageLines(r.text,rpt.renames);
+      if(rpt&&rpt.renames)r.text=renamePictures(r.text,rpt.renames);
       await writeText(absPath(rel),r.text);
       tree=await scanTree();setScript(rel,r.text,false);store(LAST+binder,rel);renderDrawer();
       toast('Imported '+f.name+(asNote?' as a new note':' as a new screenplay')+(rpt&&rpt.missing.length?'. Not available, shown in the default font: '+rpt.missing.join(', '):''),rpt&&rpt.missing.length?7000:3500);
@@ -4476,13 +4514,6 @@ async function reportProblem(){
   if(openLink('https://github.com/TheMoorePaul/intext-screentyper/issues/new?title=&body='+encodeURIComponent(body))){toast('Opened a new problem report in your browser',4000);return}
   try{await navigator.clipboard.writeText(body)}catch(e){}
   toast('Copied the details. Report the problem at github.com/TheMoorePaul/intext-screentyper/issues and paste them in.',8000);
-}
-// Export to Final Draft (FDX): the screenplay as a .fdx file for Final Draft and the apps that read it (see fdx.js for what
-// carries over). It's a copy for sending on, like a PDF: the open screenplay stays the .fountain file.
-async function exportFdx(){
-  if(mdMode){toast('Final Draft export is for screenplays. Use Carbon Copy to save a note.',3500);return}
-  var xml=await toFdx(scriptText()),name=cleanName(scriptBase())||'Screenplay';
-  await saveExport(name+'.fdx','fdx','Final Draft',xml,'application/xml');
 }
 // Copies the whole screenplay (title page included) as plain Fountain text
 // Where the browser won't allow copying, the same text can be saved as a .fountain file instead, rather than ending at "failed".
@@ -4774,10 +4805,7 @@ function editorMenu(pos,more,card){
   }
   // the card of the scene or character on this line, beside the screenplay (made first if there isn't one yet)
   if(card)items.push({label:(card.have||card.haveBible?'Open ':'Create and open ')+card.kindLabel,run:function(){(card.have?openCardPanel(card.rel):card.haveBible?openCardPanel(card.rel,'bible'):createCard(card)).catch(failed)}});
-  if(native&&binder&&!mdMode){
-    if(bibleImgDir())items.push({label:'Insert picture here',sub:biblePicItems(pos)});   // (in a Bible: its shared pictures too)
-    else items.push({label:'Insert picture here…',run:function(){insertImage(pos).catch(failed)}});
-  }
+  items=items.concat(insertPicItems(view,pos));
   items.push({sep:1},{label:'Undo',hint:keyHint('undo'),run:function(){undo(view);view.focus()}},{label:'Redo',hint:keyHint('redo'),run:function(){redo(view);view.focus()}});
   // Cut, Copy and Paste are on the phone's own text toolbar, which appears with a long press anyway
   if(mobile)return items;
@@ -4807,7 +4835,7 @@ ed.addEventListener('keydown',function(e){
 ed.addEventListener('contextmenu',function(e){
   if(e.button!==2&&e.clientX===0&&e.clientY===0)return;      // a keyboard-made one with no position: handled just above
   var wrap=e.target.closest&&e.target.closest('.img-wrap');
-  if(wrap){e.preventDefault();showCtx(e.clientX,e.clientY,imageMenu(wrap.dataset.name,view.posAtDOM(wrap)));return}
+  if(wrap){e.preventDefault();showCtx(e.clientX,e.clientY,imageMenu(view,wrap.dataset.name,view.posAtDOM(wrap)));return}
   var pos=view.posAtCoords({x:e.clientX,y:e.clientY});
   if(pos==null)return;
   // On a phone the long press also selects a word and shows Android's text toolbar just above it, so InText's menu opens a
@@ -4896,7 +4924,7 @@ async function openCardPanel(rel,side){
   var nm=baseName(rel).replace(/\.md$/i,''),kd=rel.indexOf(CARD_FOLDERS.characters+'/')===0?'Character Card':rel.indexOf(CARD_FOLDERS.scenes+'/')===0?'Scene Card':nm;
   $('cardpT').textContent=kd+(onBible?' · Bible':'');$('cardpT').title=nm;$('cardp').setAttribute('aria-label',kd+(onBible?' in the Bible':'')+': '+nm);$('cardp').hidden=false;placeCardPanel();
   cardSides(rel,onBible).catch(function(){});
-  c.view=createEditor($('cardpEd'),{mode:'md',doc:text.replace(/\r\n?/g,'\n'),
+  c.view=createEditor($('cardpEd'),{mode:'md',pictureFile:function(f){return picFileIn(onBible?bible:binder,dirOf(rel),f)},doc:text.replace(/\r\n?/g,'\n'),
     onChange:function(){c.dirty=true;clearTimeout(c.t);c.t=setTimeout(function(){flushCard().catch(failed)},800)},
     onRenamed:function(){},onFocus:function(){},onBlur:function(){flushCard().catch(failed)}});
   cardp=c;
@@ -5000,6 +5028,18 @@ async function promoteCard(rel){
 function cardHead(text,rel){return (String(text).match(/^#\s+(.+)$/m)||[])[1]||baseName(rel).replace(/\.md$/i,'')}
 // A short card left behind by a promote: it links up to the Bible's card, and says nothing else of its own yet
 function isSeasonStub(text){return /\]\(<(\.\.\/)+Characters\/[^>]+>\)/.test(text)}
+// A card's pictures go up to the Bible with it (copied: the Binder's screenplays may show them too), or the other Binders
+// would see the card without them. Returns the card's text with its pictures leading there.
+async function picturesToBible(text,b,bib,dir){
+  var ren={},to=join(join(bib,'.bible'),'images');
+  for(var n of new Set(imageRefs(text).map(function(m){return m.name}))){
+    var from=join(join(join(b,'.binder'),'images'),n);if(!safeImg(n)||!(await exists(from)))continue;
+    var bytes=await readBytes(from);await ensureDir(to);
+    var f=await freeImageName(to,n,bytes);if(!f.same)await writeBytes(join(to,f.name),bytes);
+    if(f.name!==n){ren[n]=f.name;if(b===binder&&images[n]){images[f.name]=images[n];await saveImages()}}
+  }
+  return moveNotePictures(renamePictures(text,ren),dir,dir,{home:'bible'});
+}
 // The move itself, for any Binder b in the Bible bib (labeled bl): the card's text to the Bible card (under "## From <Binder>"
 // when the Bible already has one), a backup of the Binder's card in its backups, and the short season card in its place
 async function promoteCardFile(b,rel,bib,bl){
@@ -5008,6 +5048,7 @@ async function promoteCardFile(b,rel,bib,bl){
   var head=cardHead(text,rel),where=bl==='mixed'?baseName(b):label+' ('+baseName(b)+')';
   var bd=join(join(b,'.binder'),'backups');await ensureDir(bd);await writeText(join(bd,backupName(rel)),text);
   var bible0=await exists(bp)?(await readText(bp)).replace(/\r\n?/g,'\n'):null;
+  text=await picturesToBible(text,b,bib,dirOf(rel));
   var body=text.replace(/^#\s+.+\n?/m,'').replace(/^\n+/,'');
   var bt=bible0==null?text:bible0.replace(/\s+$/,'')+'\n\n## From '+where+'\n\n'+body;
   await ensureDir(dirPart(bp));await writeText(bp,bt.replace(/\n/g,eol));
@@ -5016,10 +5057,11 @@ async function promoteCardFile(b,rel,bib,bl){
   await writeText(sp,season.replace(/\n/g,eol));
 }
 // Right-click (or long-press) in the card: its spelling, then the editing basics. Nothing that only makes sense in a screenplay
-// (Force element, fonts, pictures, comments in the margin).
+// (Force element, fonts, comments in the margin).
 function cardMenu(v,pos,more){
   var items=spellItems(v,pos,more);
   items.push({label:'Undo',hint:keyHint('undo'),run:function(){undo(v);v.focus()}},{label:'Redo',hint:keyHint('redo'),run:function(){redo(v);v.focus()}});
+  items=items.concat(insertPicItems(v,pos).length?[{sep:1}].concat(insertPicItems(v,pos)):[]);
   if(mobile)return items;                                   // (Cut, Copy and Paste are on the phone's own toolbar)
   items.push({sep:1},{label:'Cut',run:function(){v.focus();document.execCommand('cut')}},{label:'Copy',run:function(){v.focus();document.execCommand('copy')}},
     {label:'Paste',run:function(){navigator.clipboard.readText().then(function(t){v.dispatch(v.state.replaceSelection(t))}).catch(function(){})}});
@@ -5027,6 +5069,8 @@ function cardMenu(v,pos,more){
 }
 $('cardpEd').addEventListener('contextmenu',function(e){
   var v=cardp&&cardp.view;if(!v)return;
+  var wrap=e.target.closest&&e.target.closest('.img-wrap');
+  if(wrap){e.preventDefault();showCtx(e.clientX,e.clientY,imageMenu(v,wrap.dataset.name,v.posAtDOM(wrap)));return}
   var pos=v.posAtCoords({x:e.clientX,y:e.clientY});if(pos==null)return;
   e.preventDefault();var x=e.clientX,y=e.clientY+(mobile?28:0);
   moreSuggestionsAt(pos,v).then(function(more){if(cardp&&cardp.view===v)showCtx(x,y,cardMenu(v,pos,more))});
@@ -5106,33 +5150,36 @@ $('fclose').onclick=function(){$('fontd').hidden=true;renderBinderSettings().cat
 $('fontd').addEventListener('click',function(e){if(e.target===this)this.hidden=true});
 
 /* --- pictures --- */
-// A picture in a screenplay is one line, [[image: name.png]] (a Fountain note, so other apps ignore it). The file is in .binder/images
+// A picture in a screenplay is one line, [[image: name.png]] (a Fountain note, so other apps ignore it); in a note it's an ordinary
+// Markdown picture leading to the same place (pictures.js). The file is in .binder/images
 // and its width (in inches, centered on the page) is in .binder/images.json, so the .fountain file itself stays plain text.
 var IMGW=[['Small',2],['Medium',3],['Large',4],['Full width',6]];     // 6 in is the full text width of the page
 function imgDir(){return bpath('images')}
 // In a Bible, pictures can also be the Bible's (.bible/images), shared by its Binders: a picture is looked for in the Binder's
 // own folder first, then the Bible's (bible.js)
-function bibleImgDir(){return bible&&!loose?join(join(bible,'.bible'),'images'):null}
+function bibleImgDir(){return bible&&(!loose||bibleNoteHere())?join(join(bible,'.bible'),'images'):null}
 async function imgFile(n){
   var p=join(imgDir(),n),q=bibleImgDir();
-  if(q&&!(await exists(p).catch(function(){return false}))&&await exists(join(q,n)).catch(function(){return false}))return join(q,n);
+  // (a Bible's own note: the Bible's first)
+  if(q&&(bibleNoteHere()||!(await exists(p).catch(function(){return false})))&&await exists(join(q,n)).catch(function(){return false}))return join(q,n);
   return p;
 }
 // File names come from the script text, which could come from anybody, so a picture name may never point outside the images folder.
 function safeImg(n){return typeof n==='string'&&n.length>0&&!/[\/\\:*?"<>|\x00-\x1f]/.test(n)&&n[0]!=='.'}
 function sameBytes(a,b){if(a.length!==b.length)return false;for(var i=0;i<a.length;i++)if(a[i]!==b[i])return false;return true}
-function imageWidth(n){return (images[n]&&images[n].width)||4}
+function imageWidth(n){return n[0]==='>'?0:(images[n]&&images[n].width)||4}      // (0: a note's own picture file, as large as it comes)
 // The editor asks for a URL while drawing. The first ask starts reading the file and returns null; when it arrives the widgets are redrawn.
 function imageUrl(n){
-  if(!native||!binder||!safeImg(n))return null;
+  var own=n[0]==='>'?n.slice(1):null;                        // (a note's picture kept elsewhere in the Binder: its full path, picFileIn)
+  if(!native||!binder||!(own||safeImg(n)))return null;
   if(imgUrls[n]!==undefined)return imgUrls[n]||null;
   // (each URL holds the picture's bytes in memory until it's let go: dropImgUrl when the picture changes, all of them when the
   // Binder's pictures are reloaded)
   imgUrls[n]='';
-  imgFile(n).then(readBytes).then(function(b){if(imgUrls[n]!=='')return;imgUrls[n]=URL.createObjectURL(new Blob([b],{type:mimeOf(n)}));refreshImagesUi()}).catch(function(){});   // (only if nothing else made one meanwhile, or it would be lost)
+  (own?fileSize(own).then(function(z){if(z>MAX_PICTURE)throw new Error('too big');return own}):imgFile(n)).then(readBytes).then(function(b){if(imgUrls[n]!=='')return;imgUrls[n]=URL.createObjectURL(new Blob([b],{type:mimeOf(n)}));refreshImagesUi()}).catch(function(){});   // (only if nothing else made one meanwhile, or it would be lost)
   return null;
 }
-function refreshImagesUi(){if(view)view.dispatch({effects:refreshImages.of(null)})}
+function refreshImagesUi(){[view,cardp&&cardp.view].forEach(function(v){if(v)v.dispatch({effects:refreshImages.of(null)})})}
 // The Binder's pictures list (.binder/images.json); old picture addresses are let go so they don't pile up in memory
 // A picture changed or went away: let go of the in-memory copy behind its URL (just forgetting the URL kept the bytes)
 function dropImgUrl(n){if(imgUrls[n])URL.revokeObjectURL(imgUrls[n]);delete imgUrls[n]}
@@ -5178,47 +5225,66 @@ async function storeImage(toBible){
 }
 // Put a picture on its own line at the caret, with a blank line after it, and move the caret below it so it shows straight away.
 // name: one of the Bible's pictures, already there; toBible: a new file kept in the Bible's pictures
-async function insertImage(pos,name,toBible){
+async function insertImage(v,pos,name,toBible){
+  if(noteSpot(v).home==='.bible')toBible=true;               // a Bible note's or Bible card's pictures are the Bible's
   if(name&&!images[name]){var px=[0,0];try{px=await pictureSize(await readBytes(join(bibleImgDir(),name)),name)}catch(e){}images[name]={width:Math.min(4,Math.max(1,Math.round(px[0]/96*10)/10||4)),px:px};await saveImages()}
   name=name||await storeImage(toBible);if(!name)return;
-  var l=view.state.doc.lineAt(pos),txt='[[image: '+name+']]',empty=l.text.trim()==='';
+  var l=v.state.doc.lineAt(Math.min(pos,v.state.doc.length)),txt=pictureText(v,name,toBible||(bibleImgNames.indexOf(name)>-1&&!(await exists(join(imgDir(),name))))),empty=l.text.trim()==='';
   var ins=empty?txt+'\n':'\n\n'+txt+'\n',at=empty?l.from:l.to;
-  view.dispatch({changes:{from:at,insert:ins},selection:{anchor:at+ins.length},scrollIntoView:true});
-  view.focus();
+  v.dispatch({changes:{from:at,insert:ins},selection:{anchor:at+ins.length},scrollIntoView:true});
+  v.focus();
 }
+// The menu's way in, for the Writing Desk and an open card. In a Binder that's in a Bible it's a list, with the Bible's pictures
+// (a Bible's own note or card keeps its pictures there anyway, so it only chooses a file or one of them).
+function insertPicItems(v,pos){
+  if(!native||!binder)return [];
+  if(!bibleImgDir())return [{label:'Insert picture here…',run:function(){insertImage(v,pos).catch(failed)}}];
+  var sub=biblePicItems(v,pos);if(noteSpot(v).home==='.bible')sub.splice(0,2,{label:'From a file…',run:function(){insertImage(v,pos,null,true).then(loadBibleImgNames).catch(failed)}});
+  return [{label:'Insert picture here',sub:sub}];
+}
+// Which file an editor shows, for its pictures: the top of what it belongs to (root), its path from there (rel), and whose
+// pictures folder is its own (home)
+function noteSpot(v){
+  if(cardp&&cardp.view===v)return {root:cardp.bibleSide?bible:cardp.b,rel:cardp.rel,home:cardp.bibleSide?'.bible':'.binder'};
+  if(bibleNoteHere())return {root:bible,rel:BIBLE_NOTES+'/'+baseName(filePath),home:'.bible'};
+  return {root:binder,rel:fileRel||'',home:'.binder'};
+}
+// The line that places a kept picture in that file: [[image: …]] in a screenplay, a Markdown picture in a note
+function pictureText(v,name,fromBible,alt){
+  if(!v.md)return pictureLine(name);
+  var s=noteSpot(v),up='../'.repeat(s.rel.split('/').length-1);
+  return notePictureLine(alt==null?name.replace(/\.[^.]+$/,''):alt,up+(s.home==='.bible'?'.bible':fromBible?'../.bible':'.binder')+'/images/'+name);
+}
+// A picture a note points to by its own path (img/map.png), as the editor's name for it, or null when it leads outside root
+function picFileIn(root,dir,file){var r=root?within(dir,file):null;return r?'>'+join2(root,r):null}
+function notePicFile(v,file){var s=noteSpot(v);return picFileIn(s.root,dirOf(s.rel),file)}
 // Insert picture, in a Bible: from a file (kept in this Binder), from a file kept in the Bible (shared by its Binders), or one of
 // the Bible's pictures (listed as the menu opens: bibleImgNames, read when the Bible view or a Binder in it opens)
 var bibleImgNames=[];
-function biblePicItems(pos){
-  var items=[{label:'From a file…',run:function(){insertImage(pos).catch(failed)}},{label:'From a file, kept in the Bible…',run:function(){insertImage(pos,null,true).then(loadBibleImgNames).catch(failed)}}];
+function biblePicItems(v,pos){
+  var items=[{label:'From a file…',run:function(){insertImage(v,pos).catch(failed)}},{label:'From a file, kept in the Bible…',run:function(){insertImage(v,pos,null,true).then(loadBibleImgNames).catch(failed)}}];
   if(bibleImgNames.length)items.push({sep:1},{header:'The Bible’s pictures'});
-  return items.concat(bibleImgNames.map(function(n){return {label:n,run:function(){insertImage(pos,n).catch(failed)}}}));
+  return items.concat(bibleImgNames.map(function(n){return {label:n,run:function(){insertImage(v,pos,n).catch(failed)}}}));
 }
 async function loadBibleImgNames(){
   var d=bibleImgDir();bibleImgNames=[];if(!d)return;
   try{bibleImgNames=(await listDir(d)).filter(function(e){return !e.dir&&e.name[0]!=='.'&&/\.(png|jpe?g|gif|webp)$/i.test(e.name)}).map(function(e){return e.name}).sort()}catch(e){}
 }
 // Right-click › Replace picture: a new file, kept at the old one's width
-async function replaceImage(name,pos){
-  var nn=await storeImage();if(!nn)return;
+async function replaceImage(v,name,pos){
+  var inBible=noteSpot(v).home==='.bible',nn=await storeImage(inBible);if(!nn)return;
   images[nn].width=imageWidth(name);await saveImages();
-  var l=view.state.doc.lineAt(pos);
-  view.dispatch({changes:{from:l.from,to:l.to,insert:'[[image: '+nn+']]'}});
+  var l=v.state.doc.lineAt(pos),old=v.md?notePicture(l.text):null;
+  v.dispatch({changes:{from:l.from,to:l.to,insert:pictureText(v,nn,inBible,old&&old.alt!==name.replace(/\.[^.]+$/,'')?old.alt:null)}});   // (words the writer gave it stay)
 }
 // Right-click on a picture: its print width
-function imageMenu(name,pos){
-  var cur=imageWidth(name);
+function imageMenu(v,name,pos){
+  var cur=imageWidth(name),out={label:v.md?'Remove from note':'Remove from screenplay',run:function(){var l=v.state.doc.lineAt(pos);v.dispatch({changes:{from:l.from,to:Math.min(v.state.doc.length,l.to+1)}})}};
+  if(name[0]==='>')return [out];                            // the writer's own file: InText doesn't size or replace it
   return IMGW.map(function(w){return {label:(Math.abs(cur-w[1])<.05?'✓ ':'')+w[0]+' ('+w[1]+' in)',run:function(){
-    images[name]=Object.assign({},images[name],{width:w[1]});saveImages().then(refreshImagesUi).catch(failed);queueSave();
-  }}}).concat([{sep:1},{label:'Replace picture…',run:function(){replaceImage(name,pos).catch(failed)}},
-    {label:mdMode?'Remove from note':'Remove from screenplay',run:function(){var l=view.state.doc.lineAt(pos);view.dispatch({changes:{from:l.from,to:Math.min(view.state.doc.length,l.to+1)}})}}]);
-}
-// Rewrite [[image: old]] lines after an import renamed a picture to avoid a clash.
-function renameImageLines(text,map){
-  return text.split('\n').map(function(ln){
-    var m=ln.trim().match(/^\[\[image:\s*(.+?)\s*\]\]$/i);
-    return m&&map[m[1]]?'[[image: '+map[m[1]]+']]':ln;
-  }).join('\n');
+    images[name]=Object.assign({},images[name],{width:w[1]});saveImages().then(refreshImagesUi).catch(failed);if(v===view)queueSave();
+  }}}).concat([{sep:1},{label:'Replace picture…',run:function(){replaceImage(v,name,pos).catch(failed)}},
+    out]);
 }
 // Names of the pictures the open script uses that exist and are safe to read
 function usedImages(){var o=[];items.forEach(function(it){if(it.type==='image'&&safeImg(it.text)&&o.indexOf(it.text)<0)o.push(it.text)});return o}
@@ -5244,22 +5310,6 @@ function lineMarks(ms,key){
     for(var n=a;n<=b;n++){var L=doc.line(n),len=L.text.trim().length;if(!len)continue;if((Math.min(m.to,L.to)-Math.max(m.from,L.from))*2>=len)out[n-1]=m[key]}
   });
   return out;
-}
-// The fonts the PDF needs, read from the Binder (the PDF embeds them, so it looks the same everywhere). Fonts missing from
-// the Binder are listed, and fall back to the page's font.
-// Courier Prime for the PDF's page font, read once: {F1 regular, F2 italic, F3 bold, F4 bold italic} as pdffont.js reads them.
-// If any face can't be read, false: the PDF falls back to the standard Courier every PDF reader has.
-// The four faces are built into the app as files (vite.config.js pdfFontsPlugin): WOFF 1, which pdffont.js reads, Latin, which
-// covers every character the PDF can print. Courier Prime is under the SIL Open Font License, which allows embedding it in documents.
-var CP_FILES=['latin-400-normal','latin-400-italic','latin-700-normal','latin-700-italic'].map(function(f){return 'fonts/courier-prime-'+f+'.woff'});
-var pdfBase=null;
-async function pdfBaseFont(){
-  if(pdfBase!==null)return pdfBase;
-  try{
-    var f=await Promise.all(CP_FILES.map(function(u){return fetch(u).then(function(r){if(!r.ok)throw new Error(r.status);return r.arrayBuffer()}).then(function(a){return readFont(new Uint8Array(a))})}));
-    pdfBase=f.every(Boolean)?{F1:f[0],F2:f[1],F3:f[2],F4:f[3]}:false;
-  }catch(e){console.warn('Courier Prime for the PDF',e);pdfBase=false}
-  return pdfBase;
 }
 async function pdfFonts(){
   var out={fonts:{},data:{},missing:[]};
@@ -5533,285 +5583,16 @@ function showShelfTab(){
   if(!$('splash').classList.contains('closed')||!native)return;   // the start page is the Shelf already
   tab='f';treeView='all';merging=false;sel=[];body.classList.add('open');renderDrawer();
 }
-/* --- PDF export dialog --- */
-// watermark: off until ticked; its text and opacity (10-15%) are remembered for the next export
-// What every PDF starts with (Settings › Export), and the options of the PDF being made (the PDF panel starts from the defaults;
-// its changes are for that PDF only)
-// (in a Bible, its Export settings come on top: Bible Settings › Export, so every PDF from its Binders matches)
-function pdfDefaults(){var d={contd:false,sceneNums:false,split:true,textColors:false,wm:false,wmText:'',wmOp:12};Object.assign(d,storeJson('fountain:pdf',{}));
-  var bx=bible&&!loose&&bibleInfo&&bibleInfo.export;if(bx&&typeof bx==='object'){if(typeof bx.wmText==='string'&&bx.wmText.trim()){d.wm=true;d.wmText=bx.wmText}if(typeof bx.textColors==='boolean')d.textColors=bx.textColors}
-  return d}
-var pdfOpts=pdfDefaults();
-// The preview is built from the same drawing instructions the PDF uses, drawn at real page size (612x792) and scaled to fit.
-function renderPrev(){
-  var box=$('pdfPrev');
-  if(!pdfMod)return;                                        // the dialog loads the PDF writer before the first preview
-  // Fit the page to the preview, less its own padding (it sits beside the options, or under them on a narrow screen), and no
-  // bigger than 90% of real size.
-  // When there's room, a whole page fits in view top to bottom too; on a short or stacked layout, width alone decides.
-  var cs=getComputedStyle(box),padW=parseFloat(cs.paddingLeft)+parseFloat(cs.paddingRight)+4,padH=parseFloat(cs.paddingTop)+parseFloat(cs.paddingBottom)+4;
-  var byW=(box.clientWidth-padW)/pdfMod.PAGE.W,byH=(box.clientHeight-padH)/pdfMod.PAGE.H;
-  box.style.setProperty('--s',Math.max(.2,Math.min(.9,byW,byH>=.45?byH:byW)));
-  box.innerHTML=pdfMod.renderPages(exportItems(),runOpts()).map(function(ops){
-    return '<div class="pgw"><div class="pg">'+ops.map(function(o){
-      var q=pdfMod.opPos(o);
-      if(o.img){var inf=pdfImgInfo[o.img.name];return '<img src="'+esc(inf&&inf.url||'')+'" style="left:'+o.x.toFixed(1)+'px;top:'+q.top+'px;width:'+o.w.toFixed(1)+'px;height:'+o.h.toFixed(1)+'px">'}
-      // Bold, italic and underline exactly as the PDF prints them
-      return '<span style="left:'+q.x.toFixed(1)+'px;top:'+q.top+'px'+(q.z!==1?';font-size:'+(12*q.z).toFixed(1)+'px':'')+(q.ff?";font-family:'"+q.ff.replace(/['\"\\\\]/g,'')+"',var(--mono)":'')+(q.it?';font-style:italic':'')+(q.b?';font-weight:700':'')+(q.u?';text-decoration:underline':'')+(q.rgb?';color:rgb('+q.rgb.map(function(v){return Math.round(v*255)}).join(',')+')':'')+'">'+esc(q.t)+'</span>';
-    }).join('')+wmPreview()+'</div></div>';
-  }).join('');
-}
-// The page options plus the picture data prepared for this export
-function runOpts(){return Object.assign({},pdfOpts,{images:pdfImgInfo,sizes:lineSizes(),fonts:pdfFontInfo.fonts,fontData:pdfFontInfo.data,watermark:wmChosen(),baseFont:pdfBase||null},
-  pdfOpts.textColors?{colors:lineColors(),colorRGB:printColors()}:{})}
-// Print Text Colors: each text color as ranges of its line's own text, as the parser gives it (the PDF prints that text: leading
-// spaces and a force flag are not part of it), {item index: [{a, b, c}]}, c being the color's number (1-8, colors.js order).
-function lineColors(){
-  var out={},doc=view.state.doc,its=getItems(view.state);
-  getColorMarks(view).forEach(function(m){
-    var c=COLORS.indexOf(m.color)+1;if(!c)return;
-    var a=doc.lineAt(m.from).number,b=doc.lineAt(Math.max(m.from,m.to-1)).number;
-    for(var n=a;n<=b;n++){
-      var L=doc.line(n),it=its[n-1];if(!it||!it.text)continue;
-      var lead=L.text.length-L.text.replace(/^\s+/,'').length,off=lead+marks(it,L.text.trim())[0];   // where the item's text starts in the line
-      var s=Math.max(m.from,L.from)-L.from-off,e=Math.min(m.to,L.to)-L.from-off;
-      if(e>0&&s<it.text.length)(out[n-1]=out[n-1]||[]).push({a:Math.max(0,s),b:Math.min(it.text.length,e),c:c});
-    }
-  });
-  return out;
-}
-// The color each text color prints in: its ink as the light theme draws it on the white page (color-blind mode's when that's on),
-// read from the stylesheet so the PDF and the page always agree. [[r,g,b] 0-1], by color number.
-function printColors(){
-  var probe=document.createElement('span'),out={};probe.style.display='none';
-  // the light theme's values, whatever theme is on screen: paper is white
-  probe.setAttribute('data-print','');document.body.appendChild(probe);
-  COLORS.forEach(function(c,i){
-    probe.style.color='var(--pd-'+c+')';var m=getComputedStyle(probe).color.match(/[\d.]+/g)||[0,0,0];
-    out[i+1]=[+m[0]/255,+m[1]/255,+m[2]/255];
-  });
-  probe.remove();return out;
-}
-// The watermark to print, or null (not ticked, or no text yet)
-function wmChosen(){return pdfOpts.wm&&String(pdfOpts.wmText||'').trim()?{text:pdfOpts.wmText,opacity:pdfOpts.wmOp/100}:null}
-// The preview's watermark: the same tiles as the PDF (pdf.js watermarkTiles). A span's top-left sits on the text's baseline,
-// then it's turned about that point; translateY lifts the letters onto the line first (Courier's capitals are ~0.8 em tall).
-function wmPreview(){
-  var w=wmChosen(),t=w&&pdfMod.watermarkTiles(w.text);if(!t)return '';
-  return '<div class="wm" style="opacity:'+pdfMod.wmOpacity(w.opacity)+';font-size:'+t.size.toFixed(1)+'px">'+t.tiles.map(function(p){
-    return '<span style="left:'+p.x.toFixed(1)+'px;top:'+(pdfMod.PAGE.H-p.y).toFixed(1)+'px;transform:rotate(-'+pdfMod.WM_ANGLE+'deg) translateY(-.8em)">'+esc(t.text)+'</span>';
-  }).join('')+'</div>';
-}
-// ---- where a PDF is saved ----
-// By default next to the script, inside its binder ("Act 1/Sunset Nights.pdf"). "Change…" picks any other place; that choice is
-// remembered for this script (the exact file the system's save dialog gave permission to write).
-function pdfKey(){return 'fountain:pdfpath:'+(binder||'')+':'+(fileRel||'')}
-function pdfDefault(){return absPath((dirOf(fileRel||'')?dirOf(fileRel)+'/':'')+(cleanName(scriptBase())||'Screenplay')+'.pdf')}
-function pdfTarget(){return store(pdfKey())||pdfDefault()}
-function showPdfTarget(){
-  if(!tauri||!binder||!fileRel){$('pdfTo').hidden=true;return}      // a browser downloads the PDF instead
-  var p=pdfTarget(),inside=binder&&p.indexOf(binder)===0;
-  $('pdfTo').hidden=false;
-  $('pdfWhere').textContent=inside?(loose?baseName(p):p.slice(binder.length+1)):p;   // inside the binder: shown relative to it
-  $('pdfWhere').title=p;
-}
-$('pdfWhereBtn').onclick=function(){
-  pickSavePath({name:baseName(pdfTarget()),label:'PDF',ext:'pdf'}).then(function(p){
-    if(!p)return;
-    if(p===pdfDefault())store(pdfKey(),'');else store(pdfKey(),p);
-    showPdfTarget();
-  }).catch(failed);
-};
-// Write the PDF where it belongs. If that place can't be written (moved, or access was lost), ask where instead.
-// forEmail: the email app can only be handed a file inside the Binder (lib.rs email_file attaches nothing else on the computer),
-// so a PDF for an email goes next to the screenplay when the chosen export folder is somewhere else
-async function writePdf(bytes,forEmail){
-  var p=pdfTarget();
-  if(forEmail&&!loose&&binder&&p.indexOf(binder+'/')!==0&&p.indexOf(binder+'\\')!==0)p=pdfDefault();
-  try{await writeBytes(p,bytes);return p}
-  catch(e){
-    var alt=await saveAs({name:baseName(p),label:'PDF',ext:'pdf'},bytes);
-    if(alt){store(pdfKey(),alt);showPdfTarget()}
-    return alt;
-  }
-}
-
-// mode: 'save' (Export to PDF), 'email' (Email PDF: the same dialog and options, then a new email with the PDF attached),
-// 'sides' (a PDF of chosen scenes), 'docx' (Export to Word) or 'txt' (Export as Text). Word and text show the same preview:
-// text is the PDF's layout itself, and Word's pages come close (Word sets its own page breaks).
-var pdfMode='save';
-var PDF_MODES={save:['Export to PDF','Export'],email:['Email PDF','Email'],sides:['Sides','Export'],docx:['Export to Word','Export'],txt:['Export as Text','Export']};
-async function openPdfDialog(mode){
-  pdfMode=PDF_MODES[mode]?mode:'save';
-  if(mdMode){toast((pdfMode==='docx'?'Word':pdfMode==='txt'?'Text':'PDF')+' export is for screenplays. Use Carbon Copy to save a note.',3500);return}
-  $('pdfH').textContent=PDF_MODES[pdfMode][0];$('pdfGo').textContent=PDF_MODES[pdfMode][1];
-  showPdfTarget();if(pdfMode!=='save'&&pdfMode!=='email')$('pdfTo').hidden=true;   // (only a PDF has a remembered place)
-  await loadPdf();await pdfBaseFont();pdfImgInfo=await pdfImages();pdfFontInfo=await pdfFonts();fontNote();
-  pdfOpts=pdfDefaults();                                    // each PDF starts from Settings › Export
-  // what each format can carry: Word lays out its own pages (no breaking choice, no watermark); text has no colors, no watermark
-  var fmt=pdfMode==='docx'||pdfMode==='txt';
-  $('oWm').closest('label').hidden=fmt;if(fmt)pdfOpts.wm=false;
-  $('oSplit').closest('label').hidden=pdfMode==='docx';
-  $('oColors').closest('label').hidden=pdfMode==='txt';if(pdfMode==='txt')pdfOpts.textColors=false;
-  $('pdfFmtNote').hidden=!fmt;
-  // (Word breaks its own pages, so its (CONT'D) is only the one for a character who speaks again after action)
-  var cs=$('oContd').closest('label').querySelector('small');cs.dataset.all=cs.dataset.all||cs.textContent;
-  cs.textContent=pdfMode==='docx'?'Marks a character who speaks again after action.':cs.dataset.all;
-  $('pdfFmtNote').textContent=pdfMode==='docx'?'Word sets its own page breaks, so its pages may break a little differently from these, with no (MORE) at the foot of a page. Fonts print in Courier New.':
-    pdfMode==='txt'?'Plain text has no bold, italic or colors, and a picture becomes a line naming it. Pages are separated the way printers expect (a form feed).':'';
-  if(fmt)$('pdfFontNote').hidden=true;
-  // Sides: the scene list (the scene the cursor is in, ticked to start), scene numbers on, a title page off
-  $('sidesBox').hidden=$('oSidesPageL').hidden=$('oSidesTitleL').hidden=pdfMode!=='sides';
-  if(pdfMode==='sides'){pdfOpts.sceneNums=true;pdfOpts.sidesPage=false;pdfOpts.sidesTitle=false;$('oSidesPage').checked=false;$('oSidesTitle').checked=false;fillSides()}
-  $('oContd').checked=pdfOpts.contd;$('oNums').checked=pdfOpts.sceneNums;$('oSplit').checked=pdfOpts.split;$('oColors').checked=!!pdfOpts.textColors;
-  $('oWm').checked=!!pdfOpts.wm;$('oWmText').value=pdfOpts.wmText||'';$('oWmOp').value=pdfOpts.wmOp;$('oWmOpV').textContent=pdfOpts.wmOp+'%';$('wmOpts').hidden=!pdfOpts.wm;
-  $('pdfd').hidden=false;renderPrev();
-}
-// Under the preview: which custom fonts will print in Courier instead, and why
-function fontNote(){
-  var n=$('pdfFontNote');if(!n)return;
-  n.textContent=pdfFontInfo.missing.length?'Printed in Courier: '+pdfFontInfo.missing.join('; ')+'.':'';n.hidden=!pdfFontInfo.missing.length;
-}
-function closePdfDialog(){$('pdfd').hidden=true;$('pdfPrev').innerHTML=''}
-[['oContd','contd'],['oNums','sceneNums'],['oSplit','split'],['oColors','textColors'],['oSidesPage','sidesPage'],['oSidesTitle','sidesTitle']].forEach(function(p){
-  $(p[0]).addEventListener('change',function(){pdfOpts[p[1]]=this.checked;renderPrev()});   // this PDF only
+/* --- Export (exports.js) ---
+   What the export panel needs from here. The open file and where it lives change all the time, so they're read as they are at
+   that moment (get), never handed over once. */
+initExports({
+  get view(){return view},get mdMode(){return mdMode},get binder(){return binder},get fileRel(){return fileRel},get loose(){return loose},
+  get bible(){return bible},get bibleInfo(){return bibleInfo},tauri:tauri,
+  store:store,storeJson:storeJson,toast:toast,failed:failed,save:save,loadPdf:loadPdf,
+  pdfItems:pdfItems,pdfImages:pdfImages,pdfFonts:pdfFonts,lineSizes:lineSizes,scriptText:scriptText,scriptBase:scriptBase,cleanName:cleanName,
+  oneLine:oneLine,mget:mget,tpKey:tpKey,absPath:absPath,dirOf:dirOf,looseHome:looseHome,uniqueIn:uniqueIn
 });
-// The watermark: ticking it shows its text and opacity (and puts the caret in the text); the preview follows as they change
-function saveWm(){renderPrev()}                              // (the watermark's text and opacity are for this PDF only)
-// (on a phone the options scroll in a short box: bring the text and the slider into view together)
-$('oWm').addEventListener('change',function(){
-  pdfOpts.wm=this.checked;$('wmOpts').hidden=!this.checked;
-  if(this.checked){$('oWmText').focus({preventScroll:true});$('wmOpts').scrollIntoView({block:'nearest'})}
-  saveWm();
-});
-$('oWmText').addEventListener('input',function(){pdfOpts.wmText=this.value;saveWm()});
-$('oWmOp').addEventListener('input',function(){pdfOpts.wmOp=Math.min(15,Math.max(10,+this.value||12));$('oWmOpV').textContent=pdfOpts.wmOp+'%';saveWm()});
-$('pdfX').onclick=closePdfDialog;
-$('pdfd').addEventListener('click',function(e){if(e.target===this)closePdfDialog()});
-window.addEventListener('resize',function(){if(!$('pdfd').hidden)renderPrev()});
-document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('pdfd').hidden)closePdfDialog()});
-// PDFs are exports: they never become the open script. Resolves false if the save dialog was canceled (the dialog stays open).
-async function exportPdf(){
-  await pdfBaseFont();pdfImgInfo=await pdfImages();pdfFontInfo=await pdfFonts();
-  if(pdfMode==='docx')return exportDocx();
-  if(pdfMode==='txt')return exportTxt();
-  if(pdfMode==='sides'){
-    if(!sidesPick.size){toast('Tick the scenes to include.',3000);return false}
-    var sb=(await loadPdf()).buildPdf(exportItems(),runOpts());
-    return saveExport((cleanName(scriptBase())||'Screenplay')+' - Sides.pdf','pdf','PDF',sb,'application/pdf');
-  }
-  var bytes=(await loadPdf()).buildPdf(pdfItems(),runOpts()),name=scriptBase()+'.pdf';
-  if(!tauri){save(name,bytes,'application/pdf');return true}
-  // no binder open (shouldn't happen in the desktop app): ask where
-  var p=binder&&fileRel?await writePdf(bytes):await saveAs({name:name,label:'PDF',ext:'pdf'},bytes);
-  if(p)toast('Saved '+(binder&&p.indexOf(binder)===0&&!loose?p.slice(binder.length+1):p),4000);
-  return !!p;
-}
-$('pdfGo').onclick=function(){(pdfMode==='email'?emailPdf():exportPdf()).then(function(ok){if(ok)closePdfDialog()}).catch(failed)};
-
-// What the preview and the export print: the screenplay, or for Sides only the scenes chosen
-function exportItems(){return pdfMode==='sides'?sidesItems(pdfItems()):pdfItems()}
-
-// ---- Sides ----
-// The scenes a Sides PDF prints, by the line their heading is on. Scenes not chosen are kept as lines that don't print (as notes
-// are), so every line keeps its place, and what's tracked by line (text colors, sizes, fonts) stays with its text. Each scene
-// keeps the number it has in the whole script (as #12# on its heading, which the PDF prints as written).
-var sidesPick=new Set();
-function sideScenes(its){
-  var out=[],n=0;
-  its.forEach(function(it,i){if(it.type!=='scene')return;n++;var t=String(it.text||''),m=t.match(/\s+#([^#\s]+)#\s*$/);out.push({i:i,num:m?m[1]:String(n),text:m?t.slice(0,t.length-m[0].length):t})});
-  return out;
-}
-function sidesItems(its){
-  var sc=sideScenes(its),keep=new Array(its.length).fill(false),out=its.slice();
-  sc.forEach(function(s,k){if(!sidesPick.has(s.i))return;var end=k+1<sc.length?sc[k+1].i:its.length;for(var j=s.i;j<end;j++)keep[j]=true});
-  out=out.map(function(it,j){return keep[j]||it.type==='blank'?it:Object.assign({},it,{type:'note'})});
-  var first=true;
-  sc.forEach(function(s){
-    if(!sidesPick.has(s.i))return;
-    if(!/\s+#[^#\s]+#\s*$/.test(String(its[s.i].text||'')))out[s.i]=Object.assign({},out[s.i],{text:its[s.i].text+' #'+s.num+'#'});
-    // each scene on a new page: the blank line before its heading (Fountain always has one) becomes a page break
-    if(pdfOpts.sidesPage&&!first&&s.i>0&&(out[s.i-1].type==='blank'||!keep[s.i-1]))out[s.i-1]=Object.assign({},out[s.i-1],{type:'pb',text:''});
-    first=false;
-  });
-  out.meta=pdfOpts.sidesTitle?its.meta:{};
-  return out;
-}
-// The scene list in the dialog; to start, the scene the cursor is in
-function fillSides(){
-  var its=pdfItems(),sc=sideScenes(its),line=view.state.doc.lineAt(view.state.selection.main.head).number-1,at=null;
-  sc.forEach(function(s){if(s.i<=line)at=s.i});
-  sidesPick=new Set(at!=null?[at]:[]);
-  $('sidesList').innerHTML=sc.length?sc.map(function(s){return '<label><input type="checkbox" data-i="'+s.i+'"'+(sidesPick.has(s.i)?' checked':'')+'><b>'+esc(s.num)+'</b><span>'+esc(sideLabel(s.text))+'</span></label>'}).join(''):'<p class="askm">This screenplay has no scene headings yet.</p>';
-}
-function sideLabel(t){return String(t).replace(/\*+|_+/g,'').replace(/\[\[.*?\]\]/g,'').trim()}
-$('sidesList').addEventListener('change',function(e){var c=e.target.closest('input[data-i]');if(!c)return;if(c.checked)sidesPick.add(+c.dataset.i);else sidesPick.delete(+c.dataset.i);renderPrev()});
-$('sidesAll').onclick=function(){sideScenes(pdfItems()).forEach(function(s){sidesPick.add(s.i)});$('sidesList').querySelectorAll('input').forEach(function(c){c.checked=true});renderPrev()};
-$('sidesNone').onclick=function(){sidesPick.clear();$('sidesList').querySelectorAll('input').forEach(function(c){c.checked=false});renderPrev()};
-
-// ---- Word and text ----
-// How Final Draft, Word, text and Sides exports are saved: a browser downloads the file; a phone or tablet puts it next to the
-// screenplay ("Name.docx", "Name 2.docx" ..., never over another file), since the system's save screen hands back an address
-// the file functions can't write to; the desktop asks where. Resolves false if the save was canceled (the dialog stays open).
-async function saveExport(name,ext,label,data,mime){
-  if(!tauri){save(name,data,mime);return true}
-  if(root.classList.contains('mobile')){
-    var dir=binder?absPath(dirOf(fileRel||'')):await looseHome(),nm=await uniqueIn(dir,name.slice(0,-ext.length-1),'.'+ext);
-    if(typeof data==='string')await writeText(join(dir,nm),data);else await writeBytes(join(dir,nm),data);
-    toast('Saved '+nm+' next to the screenplay',4000);return true;
-  }
-  var p=await saveAs({name:name,label:label,ext:ext},data);
-  if(p)toast('Saved '+baseName(p),4000);
-  return !!p;
-}
-async function exportDocx(){
-  var m=await import('./docx.js'),o={contd:pdfOpts.contd,sceneNums:pdfOpts.sceneNums,images:pdfImgInfo};
-  if(pdfOpts.textColors){o.colors=lineColors();o.colorRGB=printColors()}
-  return saveExport((cleanName(scriptBase())||'Screenplay')+'.docx','docx','Word',m.buildDocx(pdfItems(),o),'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-}
-async function exportTxt(){
-  var m=await import('./textexport.js');
-  return saveExport((cleanName(scriptBase())||'Screenplay')+'.txt','txt','Text',m.buildText(pdfItems(),runOpts()),'text/plain');
-}
-
-// Email PDF: build the PDF exactly as Export would, then open a new message in the default email app with it attached.
-// Email links (mailto:) can't carry attachments, so the desktop app asks the system to do it (email_file in src-tauri/src/lib.rs);
-// a browser uses the system share sheet where it can. If neither works, the PDF can be saved to attach by hand.
-function emailText(){
-  var t=oneLine(mget('Title'))||scriptBase(),by=[oneLine(mget('Credit')),oneLine(mget(tpKey('Author')))].filter(Boolean).join(' ');
-  return {subject:t,body:t+(by?', '+by.charAt(0).toLowerCase()+by.slice(1):'')+'. The screenplay is attached as a PDF.'};
-}
-// Email PDF: the PDF attached to a new email. A browser uses the share sheet, or downloads it and opens an email to attach it
-// to; the desktop app saves it and hands it to the email app (lib.rs email_file).
-async function emailPdf(){
-  pdfImgInfo=await pdfImages();
-  var bytes=(await loadPdf()).buildPdf(pdfItems(),runOpts()),name=(cleanName(scriptBase())||'Screenplay')+'.pdf',m=emailText();
-  if(!tauri){
-    var file=new File([bytes],name,{type:'application/pdf'});
-    if(navigator.canShare&&navigator.canShare({files:[file]})){
-      try{await navigator.share({files:[file],title:m.subject,text:m.body});return true}catch(e){if(e&&e.name==='AbortError')return false}
-    }
-    // no share sheet: download the PDF and start the email; the writer attaches the download
-    save(name,bytes,'application/pdf');
-    location.href='mailto:?subject='+encodeURIComponent(m.subject)+'&body='+encodeURIComponent(m.body+'\n\n(Attach '+name+', just downloaded.)');
-    toast('The PDF was downloaded. Attach it to the new email.',6000);return true;
-  }
-  // the PDF is saved like an export (next to the script, or where the writer chose), and attached from there
-  var p=await writePdf(bytes,true);if(!p)return false;name=baseName(p);
-  try{
-    var how=await (await import('@tauri-apps/api/core')).invoke('email_file',{path:p,subject:m.subject,body:m.body});
-    // "manual": the email app can't take attachments from other apps (Windows Mail, the new Outlook), so a new email opened and
-    // the PDF is shown selected in a folder window, to drag in
-    toast(how==='shared'?'Pick your email app in the Share panel: it opens a new email with '+name+' attached.':how==='manual'?'A new email opened. Drag '+name+' from the folder window into it to attach it.':'Opening a new email with '+name+' attached…',how==='attached'?3500:9000);
-    return true;
-  }catch(e){
-    var go=await ask({title:'Couldn’t start an email with the PDF',message:String((e&&e.message)||e)+'\n\nSave the PDF instead, so you can attach it yourself?',ok:'Save PDF…'});
-    if(!go)return false;
-    var sp=await saveAs({name:name,label:'PDF',ext:'pdf'},bytes);
-    if(sp)toast('Saved '+baseName(sp));
-    return !!sp;
-  }
-}
 
 /* --- themes --- */
 // System follows the OS and is the default. Light and Dark are fixed. Daylight is light until sunset and dark until sunrise, using the
@@ -6341,7 +6122,7 @@ function measureScenes(){
     // the screenplay uses: a bigger font doesn't make a scene run longer on screen, and eighths and page counts are only
     // comparable between screenplays (and with what a producer expects) on standard pages. The PDF does print the sizes, so
     // when they change its length, the stats box says how many pages the PDF actually has.
-    var base=Object.assign({},pdfDefaults(),{images:pdfImgInfo||{}}),sz=lineSizes();   // laid out as a PDF made now would be
+    var base=Object.assign({},pdfDefaults(),{images:exportPictures()}),sz=lineSizes();   // laid out as a PDF made now would be
     var r=m.sceneLengths(its,base),lens={},exact={};
     r.scenes.forEach(function(x){lens[x.i]=x.eighths;exact[x.i]=x.exact});
     // A section adds up its scenes' exact lengths and is rounded once, when shown: summing the per-scene eighths (each at
@@ -6683,6 +6464,9 @@ var bootMode=!native&&store(KEY+':mode')==='md';
 var first=bootMode?{meta:{},blocks:[],body:store(KEY)||''}:splitMeta(native?'':(store(KEY)!==null?store(KEY):SAMPLE));
 takeMeta(first);
 setImageHost({url:imageUrl,width:imageWidth});
+// The Today row (todaybox.js): it needs the open screenplay's lines and pages, and shows in the Scenes tab only
+initToday({store:store,storeJson:storeJson,ask:ask,showCtx:showCtx,said:function(t){toast(t,3500)},showing:function(){return tab==='s'},
+  stats:function(){return mdMode?null:{items:items,pages:sceneInfo?sceneInfo.pages:0}}});
 view=createEditor(ed,{
   mode:bootMode?'md':'fountain',
   doc:first.body,
@@ -6690,6 +6474,8 @@ view=createEditor(ed,{
     sync(state);queueSave();
     if(native){clearTimeout(renameT);renameT=setTimeout(function(){maybeRename().catch(function(){})},20000)}
   },
+  onEdit:function(tr){if(!mdMode)todayEdit(tr)},
+  pictureFile:function(f){return notePicFile(view,f)},
   onCaret:function(){caretMoved=true;centerCaret(false);savePosSoon()},
   onRenamed:function(a,b){charRenamed(a,b)},
   onFold:function(){saveFolds()},
@@ -6706,6 +6492,7 @@ initA11y({editor:function(){return view}});                  // keyboard and scr
 function updateSbw(){var s=$('sc');root.style.setProperty('--sbw',(s.offsetWidth-s.clientWidth)+'px')}
 if(window.ResizeObserver){var ro=new ResizeObserver(updateSbw);ro.observe($('sc'));ro.observe(ed)}
 window.addEventListener('resize',updateSbw);updateSbw();
+everyMinute(drawToday);                                                   // (a new day starts the count over)
 everyMinute(showDraft);                                                   // the Draft date box follows the system clock
 if(!native){loadDicts();warmSpell();loadRoles()}                                       // in a browser there is no splash to wait for; native warms up in openBinder
 if(native){

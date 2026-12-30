@@ -94,11 +94,6 @@ export function pruneList(text,dir,drop){
 }
 
 // ---- Inside a screenplay ----
-// Pictures a screenplay places ([[image: name]]), with the line each is on (1-based)
-export function imageRefs(text){
-  const out=[];String(text).split(/\r?\n/).forEach((l,i)=>{const m=l.trim().match(/^\[\[image:\s*(.+?)\s*\]\]$/i);if(m)out.push({name:m[1],line:i+1})});
-  return out;
-}
 // Title pages further down the script (a second episode...) that the repair panel would fix if they were at the top:
 // [{line (1-based), raw, fixed}]. The one at the very top has its own panel (main.js titleChecks), so it's left out here.
 export function midTitlePageRepairs(text){

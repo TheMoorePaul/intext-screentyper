@@ -16,7 +16,7 @@ export const PROFILE_KEYS=[
   'fountain:theme','fountain:tint','fountain:bg','fountain:bgblur',
   'fountain:titlepage','fountain:scenenums','fountain:showflags','fountain:colors','fountain:cbmode',
   'fountain:pdf','fountain:imgopt','fountain:keys','fountain:spelloff','fountain:backupmin',
-  'fountain:newtitlepage','fountain:pennames','fountain:cojoin',
+  'fountain:newtitlepage','fountain:pennames','fountain:cojoin','fountain:todayshow','fountain:todaytarget',
 ];
 
 export const FORMAT='intext-profile',VERSION=1,EXT='intextprofile';

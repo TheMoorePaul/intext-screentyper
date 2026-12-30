@@ -117,5 +117,5 @@ function flatten(ranges){
 
 // Stretches the spell checker must not touch: code, link addresses and bare URLs. [{from,to}]
 export function mdSkip(text){
-  return mdInline(text).filter(r=>r.cls==='c'||r.cls==='u').map(r=>({from:r.from,to:r.to}));
+  return mdInline(text).filter(r=>r.cls==='c'||r.cls==='u'||r.cls==='lu').map(r=>({from:r.from,to:r.to}));
 }

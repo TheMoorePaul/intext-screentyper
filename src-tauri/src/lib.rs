@@ -978,11 +978,11 @@ fn report_problem(title: String, body: String) -> Result<(), String> {
     open_in_browser(&url)
 }
 
-// Help › The full guide: InText's README on GitHub, in the web browser. The address is fixed here, so the page can't ask the
+// Help › The full guide: docs/GUIDE.md on GitHub, in the web browser. The address is fixed here, so the page can't ask the
 // app to open anything else.
 #[tauri::command]
 fn open_guide() -> Result<(), String> {
-    open_in_browser("https://github.com/TheMoorePaul/intext-screentyper#readme")
+    open_in_browser("https://github.com/TheMoorePaul/intext-screentyper/blob/main/docs/GUIDE.md")
 }
 
 // A desktop update that couldn't be installed: InText's releases on GitHub, to download the installer by hand (main.js

@@ -205,6 +205,7 @@ export function layout(items,opts={}){
       if(m)num=m[1];
       const rs=put(wrapR(upR(m?cut(r,0,t.length-m[0].length):r),W_(WID.action,z)),0,true,false,z);
       rs[0].src=i;                                  // remembered so scene lengths can be measured on the printed pages
+      rs[0].mark={t:clean(m?t.slice(0,m.index):t).toUpperCase(),num};          // and for the PDF's bookmarks (outlineObjs)
       // Scene numbers hang in both margins: right-aligned to end 2 columns before the text, and starting 1 column after it
       if(opts.sceneNums)rs[0].segs.push({col:-(num.length+2),t:num},{col:COLS+1,t:num});
       speaker=null;                                 // a new scene resets (CONT'D)
@@ -315,6 +316,7 @@ export function renderPages(items,opts={}){
     if(p.length===1&&p[0].r.tpage){pageOps.push(titleOps(p[0].r.tpage));return}
     const i=n++,ops=[];
     p.forEach(({r,ln})=>{
+      if(r.mark)(ops.marks=ops.marks||[]).push({t:r.mark.t,num:r.mark.num,ln});      // (a property of the list, so whatever draws the ops never sees it)
       if(r.img)ops.push({img:r.img,x:X0+(COLS*CW-r.img.w)/2,ln,w:r.img.w,h:r.img.h});         // centered between the margins
       else r.segs.forEach(g=>{const o=op(g,X0+g.col*CW,ln);if(o.c&&opts.colorRGB&&opts.colorRGB[o.c])o.rgb=opts.colorRGB[o.c];ops.push(o)});
     });
@@ -419,6 +421,22 @@ function watermarkStream(wm){
   return 'q /WM gs 0 g BT /F3 '+f(wm.size)+' Tf\n'+wm.tiles.map(p=>f(wm.cos)+' '+f(wm.sin)+' '+f(-wm.sin)+' '+f(wm.cos)+' '+f(p.x)+' '+f(p.y)+' Tm ('+body+') Tj\n').join('')+'ET Q\n';
 }
 
+// ---- Bookmarks ----
+// The scene list a PDF reader shows in its sidebar: one bookmark per scene heading, in order, going to that line of its page.
+// The number is only there when scene numbers are printed. # sections aren't listed: they're the writer's own structure and
+// never print, and a PDF is what other people see.
+// Bookmark text isn't drawn with the page's font, so it isn't held to its letters: anything beyond ASCII is written as UTF-16.
+const uiText=t=>/^[ -~]*$/.test(t)?'('+enc(t)+')':'<FEFF'+[...Array(t.length).keys()].map(k=>t.charCodeAt(k).toString(16).toUpperCase().padStart(4,'0')).join('')+'>';
+// The objects, the first one (the list itself) numbered at, given each page's object number. Empty when there are no scenes.
+function outlineObjs(pageOps,at,pageObj,nums){
+  const all=[];pageOps.forEach((ops,p)=>(ops.marks||[]).forEach(m=>all.push({m,p})));
+  if(!all.length)return [];
+  return ['<< /Type /Outlines /First '+(at+1)+' 0 R /Last '+(at+all.length)+' 0 R /Count '+all.length+' >>'].concat(all.map(({m,p},k)=>
+    '<< /Title '+uiText((nums?m.num+'  ':'')+m.t)+' /Parent '+at+' 0 R'+(k?' /Prev '+(at+k)+' 0 R':'')+(k<all.length-1?' /Next '+(at+k+2)+' 0 R':'')
+    // (a line of space above the heading, and the reader's zoom left as it is)
+    +' /Dest ['+pageObj(p)+' 0 R /XYZ null '+Math.min(H,H-TOP-(m.ln-1)*LH).toFixed(0)+' null] >>'));
+}
+
 export function buildPdf(items,opts={}){
   const meta=items.meta||{},pageOps=renderPages(items,opts),imgs=opts.images||{};
   const wm=opts.watermark?watermarkTiles(opts.watermark.text):null;
@@ -440,7 +458,6 @@ export function buildPdf(items,opts={}){
   const fObj=k=>info+names.length+1+3*k,cfRes=fams.map((f,k)=>' /'+cf[f].res+' '+fObj(k)+' 0 R').join('');
   // the watermark's transparency (one object, after the fonts; every page refers to it)
   const gsObj=info+names.length+3*fams.length+1,gs=wm?' /ExtGState << /WM '+gsObj+' 0 R >>':'';
-  objs[1]='<< /Type /Catalog /Pages 2 0 R >>';
   objs[2]='<< /Type /Pages /Count '+n+' /Kids ['+streams.map((_,i)=>(P+2*i)+' 0 R').join(' ')+'] >>';
   // The page font. Given Courier Prime (opts.baseFont: the four faces as pdffont.js reads them, F1-F4), it's embedded, so the PDF
   // looks like the editor; its descriptors and font files come after everything else (bf...). Otherwise the four standard
@@ -479,7 +496,10 @@ export function buildPdf(items,opts={}){
   });
   // The cross-reference table lists each object's byte offset. Every character is <= 0xFF, so string length == byte length.
   if(wm){const a=wmOpacity(opts.watermark.opacity).toFixed(3);objs[gsObj]='<< /Type /ExtGState /ca '+a+' /CA '+a+' >>'}
-  const last=info+names.length+3*fams.length+(wm?1:0)+(base?8:0);
+  const end=info+names.length+3*fams.length+(wm?1:0)+(base?8:0);
+  const marks=outlineObjs(pageOps,end+1,p=>P+2*p,opts.sceneNums),last=end+marks.length;
+  marks.forEach((o,k)=>{objs[end+1+k]=o});
+  objs[1]='<< /Type /Catalog /Pages 2 0 R'+(marks.length?' /Outlines '+(end+1)+' 0 R':'')+' >>';
   let out='%PDF-'+ver+'\n';const off=[];
   for(let k=1;k<=last;k++){off[k]=out.length;out+=k+' 0 obj\n'+objs[k]+'\nendobj\n'}
   const x=out.length;

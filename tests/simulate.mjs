@@ -162,7 +162,8 @@ const trashDir=fs.mkdtempSync(path.join(os.tmpdir(),'intext-trash-')),trashed=[]
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'intext-binder-')),cfg=fs.mkdtempSync(path.join(os.tmpdir(),'intext-cfg-'));
 fs.writeFileSync(path.join(tmp,'SunsetNights.fountain'),fixture);
 const src=fs.readFileSync(path.join(root,'src/main.js'),'utf8');
-const block=src.slice(src.indexOf('/* ---------- Binder, files and backups ---------- */'),src.indexOf('/* --- PDF export dialog --- */'));
+const exportsSrc=fs.readFileSync(path.join(root,'src/exports.js'),'utf8');   // the export panel (its own file, src/exports.js)
+const block=src.slice(src.indexOf('/* ---------- Binder, files and backups ---------- */'),src.indexOf('/* --- Export (exports.js) ---'));
 const dr0=src.indexOf("var tab='s'"),dr1=src.indexOf('function renderDrawer');
 const drawerBits=src.slice(dr0,dr1);                       // aliases + analyze(), the Characters tab logic
 
@@ -215,6 +216,7 @@ const cardsStub=await import(pathToFileURL(path.join(root,'src/cards.js')).href)
 const colorsStub=await import(pathToFileURL(path.join(root,'src/colors.js')).href);   // the palette, scene and comment colors
 const commentsStub=await import(pathToFileURL(path.join(root,'src/comments.js')).href);
 const parserStub=await import(pathToFileURL(path.join(root,'src/parser.js')).href);
+const picsStub=await import(pathToFileURL(path.join(root,'src/pictures.js')).href);   // picture lines, in screenplays and notes
 const readCount={};          // how often each file was read (backups needn't re-read unchanged pictures)
 const limitsStub=await import(pathToFileURL(path.join(root,'src/limits.js')).href);   // the safety limits, as they are
 const ctx=vm.createContext(Object.assign({
@@ -224,7 +226,7 @@ const ctx=vm.createContext(Object.assign({
   esc:s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'),store:(()=>{const m=new Map();return (k,v)=>v===undefined?(m.has(k)?m.get(k):null):void m.set(k,v)})(),
   toast:(t)=>toasts.push(t),save:(n,d)=>saved.push(n),showCtx(){},ask:async o=>{asked.push(o.title);return answers.length?answers.shift():null},
   ...cardsStub,...colorsStub,findComments:commentsStub.findComments,setCommentColors(){},recolor:{of:()=>null},commentInitials:t=>{const m=/^([\p{L}\p{N}.\-]{1,6}): /u.exec(t||'');return m?m[1]:''},
-  getItems:st=>parserStub.parse(String(st&&st.doc!=null?st.doc.toString():'').split('\n')),...tpStub,...auditStub,getPreamble:()=>null,setTitleFlags(){},setShowFlags(){},wireShelf(){},chooseBinder:async(name,list)=>{asked.push('move:'+name+':'+list.length);const a=answers.length?answers.shift():null;return a===null||a===undefined?null:typeof a==='object'?a:{to:a,copy:false}},   // (the panel answers {to, copy})
+  getItems:st=>parserStub.parse(String(st&&st.doc!=null?st.doc.toString():'').split('\n')),...tpStub,...auditStub,...picsStub,getPreamble:()=>null,setTitleFlags(){},setShowFlags(){},wireShelf(){},chooseBinder:async(name,list)=>{asked.push('move:'+name+':'+list.length);const a=answers.length?answers.shift():null;return a===null||a===undefined?null:typeof a==='object'?a:{to:a,copy:false}},   // (the panel answers {to, copy})
   isNative:()=>true,isTauri:()=>true,isWeb:()=>false,pickFolder:async()=>tmp,pickFile:async()=>null,saveAs:async(o,data)=>{const p=path.join(tmp,'..',o.name);fs.writeFileSync(p,data);saved.push(p);return p},
   getKey:keysM.getKey,keyText:keysM.display,matches:keysM.matches,
   diffLines:diffM.diffLines,wordDiff:diffM.wordDiff,hunks:diffM.hunks,diffStats:diffM.stats,backupTime:diffM.backupTime,
@@ -497,18 +499,18 @@ const jpg=new Uint8Array(fs.readFileSync(path.join(here,'fixtures/pixel.jpg')));
   ctx.pickFile=async()=>({file:new File([jpg],'Sunset beach.jpg'),path:'x'});
   await call("newScriptIn('')");                              // a script of its own, so the real screenplay above stays untouched
   docText='INT. KITCHEN - DAY\n\nSome action here.';await call('sync()');
-  await call('insertImage('+docText.length+')');
+  await call('insertImage(view,'+docText.length+')');
   ok(docText.endsWith('Some action here.\n\n[[image: Sunset beach.jpg]]\n')&&has('.binder/images/Sunset beach.jpg'),'Insert picture copies the file into .binder/images and writes one [[image: ...]] line with a blank line before it');
   const rec=JSON.parse(readB('.binder/images.json'))['Sunset beach.jpg'];
   ok(rec&&rec.width===3.1&&rec.px[0]===300,'its width (3.1 in, from 300 px at 96 dpi) and size are stored in images.json, not in the script');
   JSON.parse(readB('.binder/images.json'));await call("images['Sunset beach.jpg'].width=2");
-  await call('insertImage('+docText.length+')');
+  await call('insertImage(view,'+docText.length+')');
   ok(!has('.binder/images/Sunset beach 2.jpg')&&docText.split('[[image: Sunset beach.jpg]]').length===3&&C('images')['Sunset beach.jpg'].width===2,'the very same picture again is reused, not stored twice, and keeps the width it was given');
   docText=docText.replace(/\n\[\[image: Sunset beach\.jpg\]\]\n$/,'');await call('sync()');
   const jpg2=new Uint8Array([...jpg,0]);ctx.pickFile=async()=>({file:new File([jpg2],'Sunset beach.jpg'),path:'x'});
-  await call('insertImage('+docText.length+')');
+  await call('insertImage(view,'+docText.length+')');
   ok(has('.binder/images/Sunset beach 2.jpg')&&docText.includes('[[image: Sunset beach 2.jpg]]'),'a second picture with the same file name never overwrites the first');
-  const menu=await call("imageMenu('Sunset beach.jpg',0)");
+  const menu=await call("imageMenu(view,'Sunset beach.jpg',0)");
   ok(menu.slice(0,4).map(m=>m.label.replace('✓ ','')).join('|')==='Small (2 in)|Medium (3 in)|Large (4 in)|Full width (6 in)','width menu: Small, Medium, Large, Full width');
   menu[2].run();await sleep(30);ok(JSON.parse(readB('.binder/images.json'))['Sunset beach.jpg'].width===4,'choosing Large stores 4 inches');
   ok(C("safeImg('a.png')")===true&&C("safeImg('../x.png')")===false&&C("safeImg('.hidden')")===false&&C("imageUrl('../../etc/passwd')")===null,'picture names can never point outside the images folder');
@@ -531,7 +533,7 @@ const jpg=new Uint8Array(fs.readFileSync(path.join(here,'fixtures/pixel.jpg')));
    const xref=t=>{const m=t.match(/xref\n0 (\d+)\n/);return m&&+m[1]===(t.match(/\n\d+ 0 obj\n/g)||[]).length+1};
    ok(['Regular','Italic','Bold','BoldItalic'].every(n=>new RegExp('/Subtype /TrueType /BaseFont /CourierPrime-'+n+' ').test(with_))&&(with_.match(/\/FontFile2 /g)||[]).length===4&&!/\/BaseFont \/Courier /.test(with_)&&/\/ItalicAngle -10 /.test(with_)&&xref(with_),'given Courier Prime, the PDF embeds its four faces as the page font (the watermark too), with a complete cross-reference table');
    ok(/\/BaseFont \/Courier \/Encoding/.test(without)&&!/FontFile2/.test(without)&&xref(without)&&pdf.renderPages(its,{images:info}).map(p=>p.length).join()===pdf.renderPages(its,{images:info,baseFont:bb}).map(p=>p.length).join(),'without it, the standard Courier, laid out exactly the same');}
-  {const vc=fs.readFileSync(path.join(root,'vite.config.js'),'utf8'),mj=fs.readFileSync(path.join(root,'src/main.js'),'utf8');
+  {const vc=fs.readFileSync(path.join(root,'vite.config.js'),'utf8'),mj=fs.readFileSync(path.join(root,'src/exports.js'),'utf8');
    ok(/plugins: \[pdfFontsPlugin,/.test(vc)&&/fonts\/courier-prime-'\+f\+'\.woff'/.test(vc)&&/'latin-700-italic'/.test(vc)&&/'fonts\/courier-prime-'\+f\+'\.woff'/.test(mj),'the build writes Courier Prime\'s four faces into the app (fonts/), and the app reads them from there');}
   {// watermark: repeated at 50° over every page, 10-15% opacity, on top of the text; the PDF stays valid
    const wb=pdf.buildPdf(its,{images:info,watermark:{text:'CONFIDENTIAL — Paul (draft)',opacity:.12}}),wf=path.join(work,'wm.pdf');fs.writeFileSync(wf,wb);
@@ -593,7 +595,7 @@ section('Shelf, loose screenplays and the central .binder');
   section('Move to binder');
   await call('openPath('+JSON.stringify(lp2)+')');await sleep(30);
   ctx.pickFile=async()=>({file:new File([jpg],'Car.jpg'),path:'x'});
-  await call('insertImage('+docText.length+')');await call('sync();queueSave()');await call('flush()');
+  await call('insertImage(view,'+docText.length+')');await call('sync();queueSave()');await call('flush()');
   ok(fs.existsSync(path.join(cfg,'.binder/images/Car.jpg')),'(a picture added to the loose screenplay lives in the central .binder)');
   answers.length=0;asked.length=0;answers.push(tmp);await call("moveToBinderAsk('Loose Ends.fountain')");await sleep(60);
   ok(asked.some(x=>/^move:Loose Ends\.fountain:\d+$/.test(x)),'Move to Binder asks in its own panel, with the Binders on the Shelf');
@@ -606,6 +608,22 @@ section('Shelf, loose screenplays and the central .binder');
   await call('moveToBinder("Plans.fountain",'+JSON.stringify(b2)+')');await sleep(40);
   ok(fs.existsSync(path.join(b2,'Plans 2.fountain'))&&fs.readFileSync(path.join(b2,'Plans.fountain'),'utf8')==='already here\n'&&!has('Plans.fountain'),'between binders: a script with the same name is never overwritten (Plans 2)');
   ok(fs.existsSync(path.join(b2,'.binder/binder.md'))&&C('binder')===tmp,'the destination gets its .binder; moving a script that is not open leaves you where you were');
+  {// a note with pictures: moved in its own Binder, copied to another, and a card promoted to a Bible
+    const px=n=>Buffer.from('picture '+n),W=(f,t)=>{fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,t)},R=f=>fs.readFileSync(f,'utf8');
+    W(path.join(tmp,'.binder/images/Map.png'),px('here'));W(path.join(b2,'.binder/images/Map.png'),px('another'));W(path.join(tmp,'Notes/img/own.png'),px('own'));
+    W(path.join(tmp,'Notes/Places.md'),'# Places\r\n\r\n![Map](../.binder/images/Map.png)\r\n![Own](img/own.png)\r\n');
+    await call('refreshScripts()');fs.mkdirSync(path.join(tmp,'Notes/Old'),{recursive:true});await call('movePath("Notes/Places.md","Notes/Old/Places.md",false)');
+    ok(R(path.join(tmp,'Notes/Old/Places.md'))==='# Places\r\n\r\n![Map](../../.binder/images/Map.png)\r\n![Own](../img/own.png)\r\n','a note moved a folder down: its pictures’ paths follow, its line endings stay');
+    await call('moveToBinder("Notes/Old/Places.md",'+JSON.stringify(b2)+',true)');await sleep(40);
+    const there=(function find(d){for(const e of fs.readdirSync(d,{withFileTypes:true})){if(e.name[0]==='.')continue;const f=path.join(d,e.name);if(e.isDirectory()){const x=find(f);if(x)return x}else if(e.name==='Places.md')return f}return null})(b2),t=there&&R(there);
+    ok(t&&/\.binder\/images\/Map%202\.png/.test(t)&&fs.readFileSync(path.join(b2,'.binder/images/Map 2.png')).equals(px('here'))&&fs.readFileSync(path.join(b2,'.binder/images/Map.png')).equals(px('another'))&&fs.existsSync(path.join(path.dirname(there),t.match(/\(([^)]*Map%202\.png)\)/)[1].replace('%20',' '))),
+      'copied to another Binder its picture goes with it, never over a different one of the same name, and the path is real ('+JSON.stringify(t)+')');
+    const bb=fs.mkdtempSync(path.join(os.tmpdir(),'intext-bb-')),sn=path.join(bb,'Season 1');W(path.join(sn,'.binder/binder.json'),'{"app":"InText","version":1}');W(path.join(bb,'.bible/bible.json'),'{"app":"InText","version":1,"label":"series"}');
+    W(path.join(sn,'.binder/images/Maya.png'),px('maya'));W(path.join(sn,'Characters/Maya.md'),'# Maya\n\n![Maya](../.binder/images/Maya.png)\n');
+    await call('promoteCardFile('+JSON.stringify(sn)+',"Characters/Maya.md",'+JSON.stringify(bb)+',"series")');
+    ok(/!\[Maya\]\(\.\.\/\.bible\/images\/Maya\.png\)/.test(R(path.join(bb,'Characters/Maya.md')))&&fs.existsSync(path.join(bb,'.bible/images/Maya.png'))&&fs.existsSync(path.join(sn,'.binder/images/Maya.png')),'a card promoted to the Bible takes a copy of its picture up with it');
+    fs.rmSync(path.join(tmp,'Notes/Old'),{recursive:true});fs.rmSync(path.join(tmp,'Notes/img'),{recursive:true});fs.rmSync(path.join(tmp,'.binder/images/Map.png'));await call('refreshScripts()');
+  }
   let thr='';try{await call('moveToBinder("Loose Ends.fountain",'+JSON.stringify(tmp)+')')}catch(e){thr=e.message}
   ok(/already in this Binder/.test(thr),'moving into the same binder is refused');
   // Move to Binder › New Binder…: a folder chosen, Set Up asked, the file moved in, and the new Binder opened on it
@@ -1370,7 +1388,7 @@ console.log('\nFinal Draft export');
   ok(/<TitlePage>[\s\S]*NIGHT SHIFT[\s\S]*Written by[\s\S]*Paul/.test(x),'the title page goes into Final Draft\'s TitlePage');
   ok(JSON.stringify(runs('a *b \\* c* d * e'))===JSON.stringify([{text:'a ',style:''},{text:'b * c',style:'Italic'},{text:' d * e',style:''}]),'a lone * stays a character, \\* is literal');
   const mjs=fs.readFileSync(path.join(root,'src/main.js'),'utf8');
-  ok(/data-m="fdx"/.test(fs.readFileSync(path.join(root,'index.html'),'utf8'))&&/a==='fdx'\)exportFdx\(\)/.test(mjs)&&/saveExport\(name\+'\.fdx','fdx','Final Draft'/.test(mjs)&&/uniqueIn\(dir,name\.slice\(0,-ext\.length-1\),'\.'\+ext\)/.test(mjs)&&/await saveAs\(\{name:name,label:label,ext:ext\},data\)/.test(mjs),'Export > Export to Final Draft (FDX)…: a save dialog on desktop, next to the screenplay on phones (never over another file), as Word, text and Sides are saved');
+  ok(/data-m="fdx"/.test(fs.readFileSync(path.join(root,'index.html'),'utf8'))&&/a==='fdx'\)exportFdx\(\)/.test(mjs)&&/saveExport\(name\+'\.fdx','fdx','Final Draft'/.test(exportsSrc)&&/uniqueIn\(dir,name\.slice\(0,-ext\.length-1\),'\.'\+ext\)/.test(exportsSrc)&&/await saveAs\(\{name:name,label:label,ext:ext\},data\)/.test(exportsSrc),'Export > Export to Final Draft (FDX)…: a save dialog on desktop, next to the screenplay on phones (never over another file), as Word, text and Sides are saved');
 }
 section('The web app (PWA): files, Trash, offline, self-hosting');
 {
@@ -1733,7 +1751,7 @@ section('Settings: spelling on or off, updates by themselves or not');
   fs.writeFileSync(path.join(ub,'.binder/binder.json'),'{"app":"InText","version":1,"kind":"short"}');
   ok(await call('kindOf('+JSON.stringify(ub)+')')==='short','one that says Short is a Short');
   ok(/'Alt-ArrowLeft'/.test(fs.readFileSync(path.join(root,'src/keys.js'),'utf8'))&&/navBack/.test(mjs)&&/addEventListener\('keydown',function\(e\)\{\n  if\(recording\|\|mobile/.test(mjs),'Alt+arrows: back, forward, reload and On Your Shelf are shortcuts (changeable), caught before the editor and the browser');
-  ok(/pdfOpts=pdfDefaults\(\);/.test(mjs)&&!/store\('fountain:pdf',JSON\.stringify\(pdfOpts\)\)/.test(mjs),'each PDF starts from Settings › Export, and the PDF panel never changes those defaults');
+  ok(/pdfOpts=pdfDefaults\(\);/.test(exportsSrc)&&!/store\('fountain:pdf',JSON\.stringify\(pdfOpts\)\)/.test(exportsSrc),'each PDF starts from Settings › Export, and the PDF panel never changes those defaults');
 }
 
 section('Features that used to get in each other\'s way');
@@ -1970,10 +1988,10 @@ section('Backups keep a screenplay\'s fonts, text sizes and pictures');
     ok((await io.optimizeImage(JPG,'a.jpg')).changed===false,'without a canvas (or if anything fails), the original is kept');
     ctx.__opt=async(b,n)=>({bytes:Uint8Array.from([1,2,3]),name:n.replace(/\.png$/,'.jpg'),changed:true,before:b.length,after:3});
     ctx.pickFile=async()=>({file:new File([JPG],'Big photo.png'),path:'x'});toasts.length=0;
-    await call('insertImage('+docText.length+')');
+    await call('insertImage(view,'+docText.length+')');
     ok(/\[\[image: Big photo\.jpg\]\]\n$/.test(docText)&&fs.readFileSync(path.join(sb,'.binder/images/Big photo.jpg')).length===3&&toasts.some(t=>/^Optimized Big photo\.png for print/.test(t)),'an optimized photo is stored as the smaller JPEG, and InText says so');
     C('store')('fountain:imgopt','off');
-    await call('insertImage('+docText.length+')');
+    await call('insertImage(view,'+docText.length+')');
     ok(/\[\[image: Big photo\.png\]\]\n$/.test(docText)&&fs.readFileSync(path.join(sb,'.binder/images/Big photo.png')).length===JPG.length,'with Optimize pictures off (Settings › Saving), the picture is copied as it is');
     C('store')('fountain:imgopt','');delete ctx.__opt;
   }
@@ -2104,7 +2122,7 @@ section('Title pages: any capitalization, repairs, title pages further down, tex
       'before restarting into another version: what\'s typed is saved first, then where the writer is (auto only for an automatic update)');
   }
   ok(/var run=\+\+cardsRun,b=cards\.binder/.test(mjs)&&(mjs.match(/if\(run!==cardsRun\)return;/g)||[]).length===2,'Create Cards: only the latest screenplay chosen fills the list (a slower read that finishes later is ignored)');
-  ok(/if\(forEmail&&!loose&&binder&&p\.indexOf\(binder\+'\/'\)!==0&&p\.indexOf\(binder\+'\\\\'\)!==0\)p=pdfDefault\(\)/.test(mjs)&&/var p=await writePdf\(bytes,true\)/.test(mjs),'Email PDF saves next to the screenplay when the export folder is outside the Binder (the email app is only handed files inside it)');
+  ok(/if\(forEmail&&!H\.loose&&H\.binder&&p\.indexOf\(H\.binder\+'\/'\)!==0&&p\.indexOf\(H\.binder\+'\\\\'\)!==0\)p=pdfDefault\(\)/.test(exportsSrc)&&/var p=await writePdf\(bytes,true\)/.test(exportsSrc),'Email PDF saves next to the screenplay when the export folder is outside the Binder (the email app is only handed files inside it)');
   ok(/var orig=diskText;setScript\(fileRel,r\.text,autoNamed\);diskText=orig;dirty=true;queueSave\(\)/.test(mjs),'fixing a title page saves the fix the usual way (the file as it was is in Backups)');
 }
 
@@ -2547,6 +2565,68 @@ console.log('\nThe Shelf\'s menu');
   const rs=fs.readFileSync(path.join(root,'src-tauri/src/lib.rs'),'utf8');
   ok(/A Bible goes to the Trash by Delete Bible/.test(rs)&&/fn duplicates_never_write_over/.test(rs)&&/create_new\(true\)/.test(rs),'the app checks each step too: a Bible isn\'t trashed whole, and a copy never writes over anything');
   fs.rmSync(sh,{recursive:true,force:true});
+}
+
+section('PDF bookmarks');
+{
+  const its=parser.parse(['INT. DINER - NIGHT','','Rain.','','# Midpoint: she lies','','EXT. LOT (REAR) - DAY #12A#','','A car.','','INT. CAFÉ “ÖÇ” 日本 - DAY','','Silence.'].join('\n').split('\n'));its.meta={title:'T'};
+  const txt=o=>Buffer.from(pdf.buildPdf(its,o)).toString('latin1'),a=txt({}),b=txt({sceneNums:true});
+  const titles=t=>[...t.matchAll(/\/Title (\((?:\\.|[^)\\])*\)|<[0-9A-F]+>) \/Parent/g)].map(m=>m[1][0]==='<'?Buffer.from(m[1].slice(5,-1),'hex').swap16().toString('utf16le'):m[1].slice(1,-1).replace(/\\(.)/g,'$1'));
+  ok(JSON.stringify(titles(a))===JSON.stringify(['INT. DINER - NIGHT','EXT. LOT (REAR) - DAY','INT. CAFÉ “ÖÇ” 日本 - DAY']),'a PDF lists its scenes as bookmarks, any alphabet kept, a fixed scene number left off ('+titles(a).join(' | ')+')');
+  ok(titles(b)[1]==='12A  EXT. LOT (REAR) - DAY'&&titles(b)[0].startsWith('1  '),'…with their numbers when scene numbers are printed');
+  ok(!/Midpoint/.test(a),'a # section, the writer’s own structure, is never in the PDF');
+  const page2=a.match(/\/Kids \[(\d+) 0 R (\d+) 0 R\]/);ok(page2&&[...a.matchAll(/\/Dest \[(\d+) 0 R \/XYZ null (\d+) null\]/g)].every(m=>m[1]===page2[2]&&+m[2]<=792),'each goes to its page (after the title page) and line');
+  const xr=+a.match(/startxref\n(\d+)/)[1],rows=a.slice(xr).split('\n').slice(2).filter(l=>/ n $/.test(l));
+  ok(rows.every((l,i)=>a.slice(+l.slice(0,10)).startsWith((i+1)+' 0 obj')),'and the file’s table of objects is still right');
+  const none=parser.parse(['Just words.']);none.meta={};ok(!/Outlines/.test(Buffer.from(pdf.buildPdf(none,{})).toString('latin1')),'no scenes, no list');
+}
+
+section('Character facts');
+{
+  ok(cardsStub.cueName(parser.parse(['','@(O.S.)','Hi.'])[1].text)===''&&/var raw=cueName\(it\.text\);if\(!raw\)return;/.test(src),'a cue that is only a direction makes no nameless character');
+  const c=await M('cards'),its=parser.parse(['INT. DINER - DAY','','Bob sweeps.','','MAYA','(softly)','Come *on*, come on. [[PM: cut this?]]','','EXT. LOT - DAY #7#','','BOB','Hey.','','MAYA (V.O.)','It’s half-past six.','','INT. CAR - DAY','','STRANGER ^','Hello there.','','ZED','Hi.'].join('\n').split('\n'));
+  const f=c.characterFacts(its),m=f.get('MAYA'),b=f.get('BOB');
+  ok(m.speeches===2&&m.words===7&&b.words===1,'lines and words: directions and notes aren’t dialogue, It’s and half-past are one word each ('+m.words+')');
+  ok(Math.abs([...f.values()].reduce((n,x)=>n+x.share,0)-1)<1e-9,'shares add up to all the dialogue');
+  ok(b.first.n===1&&its[b.first.i].type==='scene','first in: the scene the action first names him in, before he speaks');
+  ok(m.with.length===1&&m.with[0].name==='BOB'&&m.with[0].scenes.map(x=>x.n).join()==='1,2','with: the scenes both are in, counted as the tab’s scene notes are (a fixed #7# is still the second)');
+  const g=c.characterFacts(its,{STRANGER:'ZED'}).get('ZED');ok(g.words===3&&g.speeches===2&&!c.characterFacts(its,{STRANGER:'ZED'}).has('STRANGER'),'merged names count as one');
+}
+
+section('Today');
+{
+  const T=await M('today'),d0=T.readDay(null,'2026-01-02');
+  let s=T.addEdit(d0,300,true);ok(s.words===300,'typed words count');
+  s=T.addEdit(s,-500,false);ok(s.words===0,'deleting takes them away, never below nothing');
+  ok(T.addEdit(s,500,false).words===300,'cut and paste comes out even');
+  ok(T.addEdit(T.addEdit(s,40,true),500,false).words===340,'…with writing in between');
+  ok(T.addEdit(d0,20000,false).words===0,'a pasted draft isn’t written today');
+  ok(T.readDay({day:'2026-01-01',words:9},'2026-01-02').words===0&&T.readDay({day:'2026-01-02',words:'x',cut:-4},'2026-01-02').words===0,'a new day, or a damaged count, starts at nothing');
+  ok(T.pagesOf(360,0,0)===2&&T.pagesOf(300,3000,10)===1,'pages: by the screenplay’s own words to a page, or 180');
+  const {EditorState}=await import('@codemirror/state').catch(()=>({}));
+  if(EditorState){
+    const st=EditorState.create({doc:'one two\nthree'}),n=(ch,ev)=>{const tr=st.update({changes:ch,userEvent:ev});return [T.wordsChanged(tr),T.isTyped(tr)].join()};
+    ok(n({from:7,insert:' four'},'input.type')==='1,true'&&n({from:3,insert:'\n'},'input')==='0,true'&&n({from:0,to:13},'delete.cut')==='-3,false','an edit’s words: added, a line split, everything cut');
+    ok(n([{from:0,insert:'a '},{from:7,insert:' b'}],'input.type')==='2,true','two changes on one line are counted once');
+    ok(n({from:0,insert:'x y '},'input.paste')==='2,false'&&n({from:0,insert:'x '},'undo')==='1,false','a paste and an Undo aren’t typing');
+  }
+}
+
+section('Pictures in notes');
+{
+  const P=await M('pictures');
+  ok(JSON.stringify(P.notePicture('![Maya](../.binder/images/maya%20%281%29.png)'))==='{"alt":"Maya","title":"","name":"maya (1).png"}','a kept picture is known by its file’s name, spaces and brackets and all');
+  ok(P.notePicture('![x](<img/my map.png> "Map")').file==='img/my map.png'&&P.notePicture('![x](img/my map.png)').file==='img/my map.png','one kept beside the note, by its path');
+  ok(['![x](https://a.b/c.png)','![x](//a.b/c.png)','![x](/etc/c.png)','![x](C:/c.png)','![x](file:///c.png)','![x](notes.md)','see ![x](a.png)','![x](data:image/png;base64,AA)'].every(l=>P.notePicture(l)===null),'a web address, a full path, another kind of file, or a picture inside a sentence stays text');
+  ok(P.notePicture(P.notePictureLine('a [b]','../.binder/images/50% (x)#1.png')).name==='50% (x)#1.png','what’s written reads back');
+  ok(P.imageRefs('[[image: a.png]]\n\n![b](.binder/images/b.png)\n```\n![c](.binder/images/c.png)\n```\n![d](d.png)').map(x=>x.name+x.line).join()==='a.png1,b.png3'&&P.looseNames('![d](img/d.png)').join()==='d.png','every picture of a text is found, in a screenplay or a note; one in a code block isn’t one');
+  ok(P.renamePictures('[[image: a.png]]\r\n![Al](../.binder/images/a.png "T")\r\nx',{'a.png':'a 2.png'})==='[[image: a 2.png]]\r\n![Al](../.binder/images/a%202.png "T")\r\nx','a renamed picture is renamed in both, the words, title and line endings kept');
+  const mv=(t,...a)=>P.moveNotePictures(t,...a);
+  ok(mv('![a](../.binder/images/a.png)','Notes','Notes/Old/Er')==='![a](../../../.binder/images/a.png)'&&mv('![a](../../.bible/images/a.png)','Notes','')==='![a](../.bible/images/a.png)','a note that moves keeps leading to its pictures');
+  ok(mv('![m](img/m.png)','Notes','Notes/Sub')==='![m](../img/m.png)'&&mv('![m](img/m.png)','Notes/A','B/A',{carried:'Notes/A'})==='![m](img/m.png)','one beside the note too, unless it moved along in the same folder');
+  ok(mv('![a](../.binder/images/a.png)','Characters','Characters',{home:'bible'})==='![a](../.bible/images/a.png)'&&mv('![a](../.bible/images/a.png)','Characters','Characters',{home:'binder'})==='![a](../.binder/images/a.png)','a card that joins the Bible, or comes back from it, leads to the pictures there');
+  ok(P.within('Notes','../../x.png')===null&&P.within('Notes','../x.png')==='x.png','a path can’t lead out of the Binder');
+  ok(P.picturesForScreenplay('![a](../.binder/images/a.png)\n![w](https://x/y.png)')==='[[image: a.png]]\n![w](https://x/y.png)','a screenplay made from a note places its pictures the screenplay way');
 }
 
 section('Opening a PDF or laid-out text: this screenplay, exported and read back');

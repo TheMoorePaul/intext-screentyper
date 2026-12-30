@@ -690,10 +690,10 @@ try{
       await press('ArrowLeft','ArrowLeft',37,1);
       ok(/line two\s*\n\s*line one/.test(card)&&shut===shut0&&await js(`!document.getElementById('cardp').hidden&&document.getElementById('splash').classList.contains('closed')`),
         'Alt+↑ in the card moves the card’s line, not the screenplay’s scenes; Alt+← leaves the screenplay where it is ('+JSON.stringify([shut0,shut,card.slice(-40)])+')');
-      // right-click in the card: InText's menu, with the card's own items (no Force element, no pictures)
+      // right-click in the card: InText's menu, with the card's own items (no Force element; a picture can go in a card as in any note)
       await js(`(()=>{const l=[...document.querySelectorAll('#cardpEd .cm-line')].find(x=>x.textContent==='line one');const g=document.createRange();g.selectNodeContents(l);const r=g.getClientRects()[0];l.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,clientX:r.left+r.width/2,clientY:r.top+r.height/2}))})()`);await sleep(500);
       const cm=await js(`document.getElementById('ctx').hidden?[]:[...document.querySelectorAll('#ctx button')].map(b=>b.textContent)`);
-      ok(cm.some(x=>/^Undo/.test(x))&&!cm.some(x=>/Force element|Insert picture|Add comment/.test(x)),'right-click in the card opens InText’s menu for a note ('+cm.join('|')+')');
+      ok(cm.some(x=>/^Undo/.test(x))&&cm.some(x=>/^Insert picture here/.test(x))&&!cm.some(x=>/Force element|Add comment/.test(x)),'right-click in the card opens InText’s menu for a note ('+cm.join('|')+')');
       await js(`document.body.click()`);await sleep(200);await js(`window.intextBack&&!document.getElementById('ctx').hidden&&window.intextBack()`);await sleep(200);
       // the card changes on disk while it's open: one question, however much is typed meanwhile, and nothing else waits for it
       await sleep(1200);
@@ -1467,6 +1467,81 @@ try{
     await open('Shopping.txt',Buffer.from('eggs\nmilk\n   bread\n'));
     ok(await js(`!document.getElementById('splash').classList.contains('closed')||!!document.querySelector('.cm-content')`),'an ordinary .txt still opens as it is');
   }
+  }
+  // ---- Pictures in notes, character facts and Today, in a Binder of their own ----
+  {
+    const put=(p,text)=>js(`(async()=>{let d=await navigator.storage.getDirectory();const q=${JSON.stringify(p)}.split('/'),n=q.pop();for(const x of q)d=await d.getDirectoryHandle(x,{create:true});
+      let v=${JSON.stringify(text??null)};if(v===null){const c=document.createElement('canvas');c.width=40;c.height=30;c.getContext('2d').fillRect(0,0,40,30);v=await new Promise(r=>c.toBlob(r,'image/png'))}
+      const w=await (await d.getFileHandle(n,{create:true})).createWritable();await w.write(v);await w.close()})()`);
+    const get=p=>js(`(async()=>{try{let d=await navigator.storage.getDirectory();const q=${JSON.stringify(p)}.split('/'),n=q.pop();for(const x of q)d=await d.getDirectoryHandle(x);return await (await (await d.getFileHandle(n)).getFile()).text()}catch(e){return null}})()`);
+    const openRow=async rel=>{await js(`[...document.querySelectorAll('#list .fr')].find(r=>r.dataset.rel===${JSON.stringify(rel)}).click()`);await sleep(700)};
+    const key=async(k,vk,mod=0)=>{await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:k,code:k,windowsVirtualKeyCode:vk,modifiers:mod});await send('Input.dispatchKeyEvent',{type:'keyUp',key:k,code:k,windowsVirtualKeyCode:vk,modifiers:mod});await sleep(150)};
+    const pics=sel=>js(`[...document.querySelectorAll('${sel||'#ed'} .img-wrap')].map(w=>[w.dataset.name.split('/').pop(),!!w.querySelector('img[src^="blob:"]'),(w.querySelector('img')||{}).alt||w.textContent].join())`);
+    await put('Album/The Album.fountain','INT. DINER - DAY\n\nMaya wipes the counter.\n\nMAYA\nCome on, come on.\n\nBOB\nHey.\n\nEXT. LOT - DAY\n\nBob waits.\n\nMAYA\nThere you are.\n');
+    await put('Album/.binder/images/maya (1).png');await put('Album/.binder/images/spare.png');await put('Album/Notes/img/map.png');
+    await put('Album/.binder/images.json',JSON.stringify({'maya (1).png':{width:3,px:[40,30]},'spare.png':{width:2,px:[40,30]}}));
+    await put('Album/Characters/Maya.md','# Maya\n\n#character\n');
+    const note='# Look\n\n![Maya at the counter](../.binder/images/maya%20%281%29.png)\n\nbelow\n\n![](img/map.png)\n\n![web](https://example.org/x.png)\n\n![out](../../../x.png)\n\nlast\n';
+    await put('Album/Notes/Look.md',note);
+    await load();await js(`document.querySelector('#spRecent .rc[data-p$="/Album"]').click()`);await until(`document.getElementById('splash').classList.contains('closed')`);await sleep(900);
+    if(await seen(`!document.getElementById('bkd').hidden`,3000)){await js(`document.getElementById('bkX').click()`);await sleep(300)}
+    await until(`!document.getElementById('auditd').hidden`,6000);const au=await js(`document.getElementById('auditList').innerText`);
+    ok(/spare\.png/.test(au)&&/any screenplay or note/.test(au)&&!/maya \(1\)\.png/.test(au),'the Binder check calls a picture unused only when no note shows it either ('+au.replace(/\s+/g,' ').slice(0,160)+')');
+    await js(`document.getElementById('auditX').click()`);await sleep(400);
+    // Character facts
+    await infobar('c');
+    await js(`document.querySelector('#list [data-facts="MAYA"]').click()`);await sleep(200);
+    const facts=await js(`(document.querySelector('.cfacts')||{}).innerText`);
+    ok(/2 lines, 7 words \(88% of the dialogue\)/.test(facts)&&/First in/.test(facts)&&/BOB/.test(facts)&&await js(`document.activeElement.dataset.facts==='MAYA'&&document.activeElement.getAttribute('aria-expanded')==='true'&&[...document.querySelectorAll('.cfw .chips button')].map(b=>b.textContent).join()==='1,2'`),'a character’s scene count opens their facts: what they say, where they first appear, who they’re with ('+String(facts).replace(/\s+/g,' ')+')');
+    await js(`document.querySelector('#list [data-facts="MAYA"]').click()`);ok(await js(`!document.querySelector('.cfacts')`),'and closes them');
+    // Today
+    await js(`localStorage.removeItem('fountain:today');document.querySelector('.tabs [data-t="s"]').click()`);await sleep(300);
+    await js(`document.querySelector('#ed .cm-content').focus()`);await key('End',35,2);
+    for(const ch of '\n\nThree more words')await send('Input.insertText',{text:ch});await sleep(700);
+    ok(await js(`document.getElementById('tdW').textContent==='3 words'&&!document.getElementById('today').hidden`),'Today counts the words typed ('+await js(`document.getElementById('today').innerText`)+')');
+    await key('a',65,2);await key('Backspace',8);await sleep(600);const cut=await js(`document.getElementById('tdW').textContent`);await key('z',90,2);await sleep(600);
+    ok(cut==='0 words'&&await js(`document.getElementById('tdW').textContent==='3 words'`),'deleting everything takes it to 0, not below, and Undo brings today’s words back');
+    if(!(await js(`document.body.classList.contains('open')`)))await infobar('s');
+    await js(`document.getElementById('today').click()`);await sleep(200);await js(`[...document.querySelectorAll('#ctx button')].find(b=>/Set a target/.test(b.textContent)).click()`);await answer('300');
+    ok(await js(`document.getElementById('tdW').textContent==='3 words of 300'&&document.querySelector('#tdBar s').style.width==='1%'&&!document.getElementById('tdBar').hidden`),'a target shows beside it, with a thin bar');
+    await js(`document.querySelector('#lookd [data-m="today"]').click()`);const off=await js(`document.getElementById('today').hidden&&document.getElementById('tdS').textContent==='Off'`);await js(`document.querySelector('#lookd [data-m="today"]').click()`);
+    ok(off&&await js(`!document.getElementById('today').hidden`),'Settings › View › Today hides it, and shows it again');
+    // Pictures in notes
+    await infobar('f');await js(`(()=>{const r=[...document.querySelectorAll('#list .fr')].find(x=>x.dataset.rel==='Notes');if(!r.classList.contains('open'))r.click()})()`);await sleep(400);
+    await openRow('Notes/Look.md');await sleep(600);
+    let p=await pics();
+    ok(p.length===2&&p[0]==='maya (1).png,true,Maya at the counter'&&p[1]==='map.png,true,map.png','a note shows its pictures: one the Binder keeps and one beside the note ('+p.join(' | ')+')');
+    ok(await js(`/\\nweb\\n[\\s\\S]*\\nout\\n/.test(document.querySelector('#ed .cm-content').innerText)`)&&!openverseAsked.some(u=>/example\.org\/x/.test(u)),'a web address or a path out of the Binder stays text, and nothing is fetched');
+    ok(await js(`document.getElementById('today').hidden||getComputedStyle(document.getElementById('today')).display==='none'`),'Today is about screenplays: not in a note');
+    // the keyboard goes into a picture's line and out again
+    await js(`document.querySelector('#ed .cm-content').focus()`);await key('Home',36,2);await key('ArrowDown',40);await key('ArrowDown',40);
+    ok(await js(`/!\\[Maya at the counter\\]\\(\\.\\.\\/\\.binder/.test(document.querySelector('#ed .cm-content').innerText)`)&&(await pics()).length===1,'the arrow keys step into a picture: its line shows as written, to edit');
+    await key('ArrowDown',40);ok((await pics()).length===2,'and stepping off draws it again');
+    // insert the picture-menu way
+    const right=(sel)=>js(`(()=>{const l=document.querySelector(${JSON.stringify(sel)}),b=l.getBoundingClientRect();l.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,clientX:b.left+6,clientY:b.top+6}))})()`);
+    await right('#ed .img-wrap');await sleep(400);const im=await js(`[...document.querySelectorAll('#ctx button')].map(b=>b.textContent)`);
+    ok(im.some(x=>/✓ Medium/.test(x))&&im.includes('Replace picture…')&&im.includes('Remove from note'),'right-click a picture: its width, Replace picture and Remove from note ('+im.join('|')+')');
+    await js(`[...document.querySelectorAll('#ctx button')].find(b=>/Large/.test(b.textContent)).click()`);await sleep(500);
+    ok(/"maya \(1\)\.png":\{[^}]*"width":4/.test((await get('Album/.binder/images.json')).replace(/\s/g,'').replace('maya(1)','maya (1)')),'a width is kept with the Binder’s pictures');
+    await right('#ed .cm-line');await sleep(500);ok((await js(`[...document.querySelectorAll('#ctx button')].map(b=>b.textContent)`)).includes('Insert picture here…'),'a note’s menu offers Insert picture here…');
+    // choosing a file: the file box answered by the test
+    await js(`window.__click=HTMLInputElement.prototype.click;HTMLInputElement.prototype.click=function(){if(this.type!=='file')return window.__click.call(this);const i=this,c=document.createElement('canvas');c.width=50;c.height=20;c.getContext('2d').fillRect(0,0,50,20);
+      c.toBlob(b=>{const t=new DataTransfer();t.items.add(new File([b],'New One.png',{type:'image/png'}));i.files=t.files;i.dispatchEvent(new Event('change',{bubbles:true}))},'image/png')};[...document.querySelectorAll('#ctx button')].find(b=>b.textContent==='Insert picture here…').click()`);
+    ok(await seen(`[...document.querySelectorAll('#ed .img-wrap img')].some(i=>i.alt==='New One')`,6000),'Insert picture puts it in the note and shows it');
+    await js(`HTMLInputElement.prototype.click=window.__click`);await sleep(1500);
+    const saved=await get('Album/Notes/Look.md');ok(/!\[New One\]\(\.\.\/\.binder\/images\/New%20One\.(png|jpg)\)/.test(saved),'as ordinary Markdown, with the path to the file, so other apps show it too');
+    // moved a folder deeper: every path follows
+    await js(`document.querySelectorAll('.modal:not([hidden])').forEach(m=>m.hidden=true)`);await put('Album/Notes/Deep/x.md','x');
+    await js(`document.getElementById('bbRef').click()`);await sleep(700);
+    await js(`(()=>{const r=[...document.querySelectorAll('#list .fr')].find(x=>x.dataset.rel==='Notes/Look.md');(r.querySelector('.mo')||r.parentNode.querySelector('.mo')).click()})()`);await sleep(300);
+    await js(`[...document.querySelectorAll('#ctx button')].find(b=>/^Move to/.test(b.textContent)&&!/Binder/.test(b.textContent)).click()`);await until(`!document.getElementById('ask').hidden`);
+    await js(`[...document.querySelectorAll('#askL button')].find(b=>b.textContent==='Notes/Deep').click()`);await sleep(1500);
+    const mv=await get('Album/Notes/Deep/Look.md')||'';
+    ok(/\(\.\.\/\.\.\/\.binder\/images\/maya%20%281%29\.png\)/.test(mv)&&/\(\.\.\/img\/map\.png\)/.test(mv)&&(await pics()).length===3,'a note moved to another folder keeps its pictures, kept and beside it ('+JSON.stringify([mv,await pics(),await js(`document.getElementById('toast').textContent`)])+')');
+    // the health check: what a note shows isn't unused
+    await infobar('f');await js(`document.querySelector('#bbar button[id="bbSet"],#bbSet')?.click()`);await sleep(900);
+    const st=await js(`(document.getElementById('bsImgs')||{}).innerText`);ok(/maya \(1\)\.png\s*in 1 note/.test(st)&&/spare\.png\s*not used/.test(st),'Binder Settings counts the notes that show a picture ('+String(st).replace(/\s+/g,' ')+')');
+    await js(`document.querySelectorAll('.modal:not([hidden])').forEach(m=>m.hidden=true)`);
   }
   ok(await js(`window.__csp.length===0`),'still nothing blocked after using it (Binders, the Trash, the service worker)'+(await js(`window.__csp.join(', ')`).then(x=>x?': '+x:'')));
   // anything marked hidden really is hidden (a display rule in the stylesheet can override the hidden attribute; modals fade out instead)

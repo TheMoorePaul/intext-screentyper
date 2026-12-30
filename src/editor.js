@@ -1,4 +1,4 @@
-import {EditorState,RangeSetBuilder,StateField,StateEffect,Prec,Compartment} from '@codemirror/state';
+import {EditorState,Facet,RangeSetBuilder,StateField,StateEffect,Prec,Compartment} from '@codemirror/state';
 import {EditorView,Decoration,ViewPlugin,WidgetType,keymap,placeholder,tooltips,repositionTooltips,layer,RectangleMarker} from '@codemirror/view';
 import {history,undo,redo,defaultKeymap,indentWithTab} from '@codemirror/commands';
 // CodeMirror's own keys, less ⌘[ / ⌘] (Ctrl+[ / Ctrl+] elsewhere): indent and outdent. On a Mac those are InText's Back and
@@ -12,6 +12,7 @@ import {SCENE_COLOR,sceneColorIn,withSceneColor,COLORS} from './colors.js';
 import {cycleElement} from './tools.js';
 import {tokens,isMisspelled,setKnown,knownFrom} from './spell.js';
 import {mdBlocks,mdInline,mdSkip} from './markdown.js';
+import {notePicture} from './pictures.js';
 import {scan,rich} from './emphasis.js';
 import {scriptWords,suggest} from './complete.js';
 import {marginNotes,getSigner,addComment as addCommentAt} from './margins.js';
@@ -67,8 +68,8 @@ class DualWidget extends WidgetType{
 }
 
 // ---------- Pictures ----------
-// A picture line is  [[image: name.png]]. The file itself lives in .binder/images, so the widget asks the host (main.js) for a URL and
-// a width. Until the file has been read the host returns null and a small placeholder is shown instead.
+// A picture line is  [[image: name.png]] in a screenplay, ![words](…/.binder/images/name.png) in a note (pictures.js). The file
+// itself lives in .binder/images, so the widget asks the host (main.js) for a URL and a width (0: as large as it comes). Until the file has been read the host returns null and a small placeholder is shown instead.
 let imageHost={url:()=>null,width:()=>4};
 export const setImageHost=h=>{imageHost=h};
 // Dispatch this when a picture finished loading or its width changed, so the widgets are rebuilt.
@@ -114,21 +115,22 @@ class FlagWidget extends WidgetType{
   ignoreEvent(){return true}
 }
 class ImageWidget extends WidgetType{
-  constructor(name){super();this.name=name;this.url=imageHost.url(name);this.w=imageHost.width(name)}
+  // alt: what a note's picture line says it shows, for screen readers and while the picture is missing
+  constructor(name,alt){super();this.name=name;this.alt=alt||name;this.url=imageHost.url(name);this.w=imageHost.width(name)}
   // Same picture, same size, same loaded state: keep the existing DOM (otherwise the image would flash on every keystroke elsewhere).
-  eq(o){return o.name===this.name&&o.url===this.url&&o.w===this.w}
+  eq(o){return o.name===this.name&&o.alt===this.alt&&o.url===this.url&&o.w===this.w}
   toDOM(view){
     const w=document.createElement('div');w.className='img-wrap';w.dataset.name=this.name;
     if(this.url){
-      const i=document.createElement('img');i.src=this.url;i.alt=this.name;i.draggable=false;
+      const i=document.createElement('img');i.src=this.url;i.alt=this.alt;i.draggable=false;
       // 1 inch is 6em on the page (Courier is 10 characters to the inch at 0.6em each), so the stored width in inches maps straight to em.
-      i.style.width=(this.w*6)+'em';w.appendChild(i);
-    }else{w.className+=' img-missing';w.textContent='Picture: '+this.name}
+      if(this.w)i.style.width=(this.w*6)+'em';w.appendChild(i);
+    }else{w.className+=' img-missing';w.textContent='Picture: '+this.alt}
     // Same trick as the dual-dialogue widget: a tap puts the caret on the line, which swaps the widget for the editable [[image: ...]] text.
     w.addEventListener('mousedown',e=>{if(e.button!==0)return;e.preventDefault();view.dispatch({selection:{anchor:view.posAtDOM(w)}});view.focus()});
     return w;
   }
-  get estimatedHeight(){return this.w*96*0.66}
+  get estimatedHeight(){return (this.w||4)*96*0.66}
   ignoreEvent(){return true}
 }
 
@@ -174,7 +176,7 @@ function widgetDeco(spots,doc,sel,tf){
   for(const p of spots.pics){
     const l=doc.line(p.i+1);
     if(sel.from<=l.to&&sel.to>=l.from)continue;
-    out.push(Decoration.replace({widget:new ImageWidget(p.name),block:true}).range(l.from,l.to));
+    out.push(Decoration.replace({widget:new ImageWidget(p.name,p.alt),block:true}).range(l.from,l.to));
   }
   // a folded block can contain other widgets' lines: the fold wins
   const pre=tf&&tf.pre&&!(sel.from<=doc.lineAt(Math.max(0,tf.pre-1)).to)?doc.lineAt(Math.max(0,tf.pre-1)).to:-1;
@@ -200,9 +202,29 @@ const model=StateField.define({
 });
 // ---------- Markdown notes (.md / .txt) ----------
 // The second editor variant. It keeps the text exactly as typed and only styles standard Markdown; there is no Fountain parsing at all.
+// A note's pictures (a picture alone on its line) are drawn by the same widget as a screenplay's, and open up the same way: the
+// line shows as written while the caret is on it. pictureFile (createEditor's option) turns a path from the note into the
+// host's name for that file, or null when it leads outside the Binder; the line then stays as text.
+const pictureFile=Facet.define({combine:v=>v[0]||(()=>null)});
+function noteSpots(s,items){
+  const pics=[],file=s.facet(pictureFile);
+  items.forEach((it,i)=>{
+    if(it.type!=='p')return;                                 // (not in code, a list or a quote)
+    const t=s.doc.line(i+1).text,p=t.includes('](')&&notePicture(t);if(!p)return;
+    const name=p.name||file(p.file);if(name)pics.push({i,name,alt:p.alt||(p.name||p.file).split('/').pop()});
+  });
+  return {groups:[],pics};
+}
 const mdModel=StateField.define({
-  create:s=>({items:mdBlocks(s.doc.toJSON())}),
-  update:(v,tr)=>tr.docChanged?{items:mdBlocks(tr.newDoc.toJSON())}:v
+  create(s){const items=mdBlocks(s.doc.toJSON()),spots=noteSpots(s,items);return {items,spots,deco:widgetDeco(spots,s.doc,s.selection.main)}},
+  update(v,tr){
+    if(!tr.docChanged&&!tr.selection&&!tr.effects.some(e=>e.is(refreshImages)))return v;
+    const items=tr.docChanged?mdBlocks(tr.newDoc.toJSON()):v.items;
+    const spots=tr.docChanged?noteSpots({doc:tr.newDoc,facet:f=>tr.startState.facet(f)},items):v.spots;
+    // (most notes have no pictures: a caret move in one then costs nothing)
+    return {items,spots,deco:spots.pics.length?widgetDeco(spots,tr.newDoc,tr.newSelection.main):Decoration.none};
+  },
+  provide:f=>EditorView.decorations.from(f,v=>v.deco)
 });
 // Both editor variants answer getItems; callers only ever look at line types.
 export const getItems=s=>(s.field(model,false)||s.field(mdModel)).items;
@@ -619,9 +641,10 @@ function writerKeys(md){
   const bind=(id,run,extra)=>getKey(id)?[Object.assign({key:getKey(id),run,preventDefault:true},extra)]:[];
   const inPanel={scope:'editor search-panel'};
   const fountain=md?[]:[...bind('para',v=>{pastExtension(v);return newlines(enterBreaks(v.state))(v)}),...bind('lineBreak',newlines(1)),
-    ...bind('nextEl',cycle(1)),...bind('prevEl',cycle(-1)),{key:'ArrowDown',run:intoWidget(1)},{key:'ArrowUp',run:intoWidget(-1)}];
+    ...bind('nextEl',cycle(1)),...bind('prevEl',cycle(-1))];
+  const arrows=[{key:'ArrowDown',run:intoWidget(1)},{key:'ArrowUp',run:intoWidget(-1)}];
   const rest=searchKeymap.filter(b=>b.run!==openSearchPanel&&b.run!==findNext);
-  return keymap.of([...fountain,...bind('undo',undo),...bind('redo',redo),...bind('find',openSearchPanel,inPanel),
+  return keymap.of([...fountain,...arrows,...bind('undo',undo),...bind('redo',redo),...bind('find',openSearchPanel,inPanel),
     ...bind('findNext',findNext,inPanel),...bind('findPrev',findPrevious,inPanel),...rest,...(md?[indentWithTab]:[]),...editorDefaults]);
 }
 // Arrow up/down next to a dual-dialogue pair or a picture. CodeMirror moves over a widget as one block and lands on the line past
@@ -630,7 +653,7 @@ function writerKeys(md){
 const intoWidget=dir=>v=>{
   const r=v.state.selection.main;
   if(!r.empty||v.state.selection.ranges.length>1)return false;
-  const doc=v.state.doc,{spots}=v.state.field(model),next=v.moveVertically(r,dir>0);
+  const doc=v.state.doc,{spots}=v.state.field(model,false)||v.state.field(mdModel),next=v.moveVertically(r,dir>0);
   for(const [a,b] of [...spots.groups.map(g=>[g.a,g.b]),...spots.pics.map(p=>[p.i,p.i])]){
     const from=doc.line(a+1).from,end=doc.line(b+1).to;
     if(dir>0?!(r.head<from&&next.head>=from):!(r.head>end&&next.head<=end))continue;   // this move doesn't cross it
@@ -648,10 +671,10 @@ export function reloadKeys(v){v.dispatch({effects:keysComp.reconfigure(writerKey
 // The Find and replace bar's words in sentence case, like the rest of InText (CodeMirror's own are all lowercase)
 const FIND_WORDS=EditorState.phrases.of({'Find':'Find','next':'Next','previous':'Previous','all':'All','match case':'Match case',
   'regexp':'Regular expression','by word':'Whole words','Replace':'Replace with','replace':'Replace','replace all':'Replace all','close':'Close'});
-function buildState(doc,{onChange,onFocus,onBlur,onCaret,onRenamed,onFold},mode='fountain'){
+function buildState(doc,{onChange,onEdit,onFocus,onBlur,onCaret,onRenamed,onFold,pictureFile:picFile},mode='fountain'){
   const md=mode==='md';
   return EditorState.create({doc,extensions:[
-    md?mdModel:model,history(),
+    ...(md?[pictureFile.of(picFile||(()=>null)),mdModel]:[model]),history(),
     search({top:true}),findExtras(onRenamed),                // keep capitalization, finding a character (findcase.js)
     FIND_WORDS,
     ...(md?[]:completion),
@@ -668,7 +691,7 @@ function buildState(doc,{onChange,onFocus,onBlur,onCaret,onRenamed,onFold},mode=
     // CodeMirror hides a list whose line is inside these margins of the editor, and the editor doesn't scroll itself (#sc
     // around it does), so in a short screenplay every line is within 40px of an edge and the list never showed.
     EditorView.scrollMargins.of(v=>completionStatus(v.state)?null:{top:40,bottom:40}),
-    EditorView.updateListener.of(u=>{if(u.docChanged)onChange(u.state);if(onCaret&&(u.docChanged||u.selectionSet))onCaret(u.view)}),   // onCaret: Focus mode keeps the line centered
+    EditorView.updateListener.of(u=>{if(u.docChanged){if(onEdit)u.transactions.forEach(t=>{if(t.docChanged)onEdit(t)});onChange(u.state)}if(onCaret&&(u.docChanged||u.selectionSet))onCaret(u.view)}),   // onCaret: Focus mode keeps the line centered
     EditorView.domEventHandlers({focus:onFocus,blur:onBlur})
   ]});
 }

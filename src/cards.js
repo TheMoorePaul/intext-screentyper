@@ -2,6 +2,7 @@
 // itself, in a Characters or Scenes folder of the Binder (main.js makes the files; this works out what goes in them).
 // Plain functions on a parsed screenplay (parser.js), so they can be tested without the app around them.
 import {COLORS,colorKey} from './colors.js';
+import {countWords} from './today.js';
 
 // A cue as a person's name: (V.O.), (CONT'D) and the dual-dialogue ^ dropped, so MAYA and MAYA (V.O.) are one character.
 // The Characters tab (main.js analyze) uses this one too, so a card and the tab always agree on who's who.
@@ -61,6 +62,29 @@ export function charactersOf(items,aliases={}){
   // appears: every scene they're in, in script order; talks: the ones they speak in
   for(const c of by.values()){for(const n of c.scenes)c.seen.add(n);c.appears=scenes.map(s=>s.num).filter(n=>c.seen.has(n));c.talks=new Set(c.scenes);delete c.seen}
   return [...by.values()].sort((a,b)=>b.scenes.length-a.scenes.length||b.speeches-a.speeches||(a.name<b.name?-1:1));
+}
+// Character facts (the Characters tab, under a name): how much each character says and who they're with. name → {speeches, words,
+// share (their part of all the dialogue, 0-1), first: a scene, with: [{name, scenes}] most shared first}. Each scene is
+// {n: its place in the script, as the tab's scene notes count them, i: its line}. A scene counts as a character's when they
+// speak in it or its action names them (charactersOf), so two people sharing a silent scene do share it.
+const SPOKEN=/^(dia|lyric)$/,said=t=>String(t).replace(/\/\*[\s\S]*?\*\//g,'').replace(/\[\[.*?\]\]/g,'');
+export function characterFacts(items,aliases={}){
+  const canon=n=>{let k=0;while(aliases[n]&&k++<20)n=aliases[n];return n};
+  const list=charactersOf(items,aliases),out=new Map(),at=new Map();
+  scenesOf(items).forEach((s,k)=>{if(!at.has(s.num))at.set(s.num,{n:k+1,i:s.i})});
+  let who=null,all=0;const words=new Map();
+  items.forEach(it=>{
+    if(it.type==='char'){who=canon(cueName(it.text));return}
+    if(SPOKEN.test(it.type)){if(who){const n=countWords(said(it.text));all+=n;words.set(who,(words.get(who)||0)+n)}return}
+    if(it.type!=='par')who=null;                                     // (anything else ends the speech)
+  });
+  for(const c of list){
+    const mine=new Set(c.appears),w=words.get(c.name)||0;
+    out.set(c.name,{speeches:c.speeches,words:w,share:all?w/all:0,first:c.first?at.get(c.first.num):null,
+      with:list.filter(o=>o!==c).map(o=>({name:o.name,scenes:o.appears.filter(n=>mine.has(n)).map(n=>at.get(n))})).filter(o=>o.scenes.length)
+        .sort((a,b)=>b.scenes.length-a.scenes.length||(a.name<b.name?-1:1))});
+  }
+  return out;
 }
 // "1ˢ, 2, 4Aˢ": the scenes a character is in, with a small S (U+02E2, so it reads the same in any app) where they speak
 const SPEAKS='ˢ';
