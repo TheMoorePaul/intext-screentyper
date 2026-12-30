@@ -8,6 +8,30 @@ Versions before 0.15.0 were assigned afterwards, by retracing the project's revi
 delivered. Dates are local (Pacific time). Separate from the app version, three file formats carry their own version numbers:
 the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, format 1) and the Bible (`.bible/bible.json`, format 1).
 
+## [Unreleased]
+
+### Added
+- Pictures in notes: right-click in a note or a card › Insert picture here… adds one, kept in the Binder's (or the Bible's)
+  pictures and shown in place, with the same right-click menu to resize, replace or remove it. In the file it's ordinary
+  Markdown with the real path, so other Markdown apps show it too, and it follows the note when the note moves. Pictures a note
+  already points to elsewhere in its Binder show as well. One at a web address stays text: opening a note never fetches anything.
+- Characters tab: click a character's scene count for how many lines and words they say, their share of the dialogue, the scene
+  they're first in, and who they share scenes with.
+- Today: the words you've written today, and about how many pages, under the Scenes tab's numbers. Click it for a target. No
+  streaks, no history. Settings › View › Today hides it.
+- PDFs list their scenes as bookmarks, shown in a PDF reader's sidebar (with their numbers when scene numbers are printed).
+
+### Changed
+- A backup of a note keeps the pictures it shows, as a screenplay's does, and the Binder check, Binder Settings, Move or Copy to
+  Binder, Promote to Bible and copies taken from a Bible all follow pictures in notes and cards.
+- The full guide is a guide now (docs/GUIDE.md), arranged by what you're trying to do, and Help opens it. The README is short;
+  building, tests and releases moved to docs/BUILDING.md.
+- The export panel's code is in a file of its own (src/exports.js), out of main.js. Nothing about exporting changed.
+
+### Fixed
+- A character line with a direction and no name made a nameless character in the Characters tab.
+- The spelling checker underlined words inside a link's address in notes.
+
 ## [0.48.3] - 2026-12-29
 
 ### Changed

@@ -69,7 +69,11 @@ listed here first.
 
 ## Notes (`.md`, `.markdown`, `.txt`)
 
-Plain text, saved exactly as written. `#tags` in notes are just text.
+Plain text, saved exactly as written. `#tags` in notes are just text. A picture is an ordinary Markdown picture on a line of its
+own, with the path from the note to the file: `![Maya](../.binder/images/maya.png)` (`../.bible/images/` for a Bible's; spaces
+and brackets in a name are written `%20`, `%28`, `%29`). InText goes by the file's name, so a path that's out of date still
+shows. The one time InText changes a note by itself is when you move it: its pictures' paths are written again for its new
+folder, and nothing else.
 
 ## The `.binder` folder
 
@@ -92,7 +96,7 @@ Everything in it:
 | `styles/` | One JSON file per screenplay or note, named after its path in the Binder (`Archive__Draft.fountain.json`): `{"fonts": [{"from", "to", "font", "text"}], "sizes": [{"from", "to", "size", "text"}], "colors": [{"from", "to", "color", "text"}]}` (a note has only `colors`). `color` is one of the eight colors (`red`, `yellow`, `blue`, `green`, `orange`, `purple`, `grey`, `brown`); any other is dropped by the health check. `from`/`to` are character positions in the script; `text` is the text they covered, so InText can find it again if the file was edited elsewhere. `size` is a multiple of the page's text size (0.25 to 4). It may also hold `"roles": {"MAYA": "main"}`, the roles chosen in the Characters tab (`main`, `supporting`, `guest` or `extra`), and the answers about its title page: `"above": "fold"` or `"no"` (notes above the title page folded away, or left), `"notTitle": ["Title: …"]` (lines on their own that aren't the title page) and `"tpFixSkip"` (a title page to leave as it is). |
 | `fonts/`, `fonts.json` | Font files installed for this Binder, and the list: `[{"family", "file", "source", "pdfFile"?}]`. `source` is `{"type": "fontsource", "id"}`, `{"type": "google", "family"}` or `{"type": "file"}`. `pdfFile` is a TTF copy of a WOFF2 font, for the PDF. |
 | `cards/` | The lists Create Character Cards and Create Scene Cards keep (`<Binder>-charcards.md`, `<Title>-scncards.md`): Markdown lists of links to the cards (`../../Characters/Maya.md`) with a `#cards` tag. The Characters and Scenes folders in the Binder tab open them. A card's color in the grid is an HTML comment at the end of its line, `- [Maya](<../../Characters/Maya.md>) <!-- color: blue -->` (the same eight colors), so it moves with the line. |
-| `images/`, `images.json` | Pictures used with `[[image: name]]`, and `{"<name>": {"width": <inches, 0.5–6.5>, "px": [w, h]}}`. |
+| `images/`, `images.json` | Pictures used with `[[image: name]]` in screenplays and `![words](../.binder/images/name)` in notes, and `{"<name>": {"width": <inches, 0.5–6.5>, "px": [w, h]}}`. |
 | `dictionary.json` | Words the spell checker accepts in this Binder: `["word", ...]`. |
 | `repaired/` | Damaged items the health check set aside (see below). Only there if something was ever repaired. |
 | `migrated <date>/` | Copies of the old files, made before a format upgrade. Only there after an upgrade. |
