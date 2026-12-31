@@ -1,4 +1,4 @@
-import {EditorState,Facet,RangeSetBuilder,StateField,StateEffect,Prec,Compartment} from '@codemirror/state';
+import {EditorState,Annotation,Transaction,Facet,RangeSetBuilder,StateField,StateEffect,Prec,Compartment} from '@codemirror/state';
 import {EditorView,Decoration,ViewPlugin,WidgetType,keymap,placeholder,tooltips,repositionTooltips,layer,RectangleMarker} from '@codemirror/view';
 import {history,undo,redo,defaultKeymap,indentWithTab} from '@codemirror/commands';
 // CodeMirror's own keys, less ⌘[ / ⌘] (Ctrl+[ / Ctrl+] elsewhere): indent and outdent. On a Mac those are InText's Back and
@@ -13,6 +13,7 @@ import {cycleElement} from './tools.js';
 import {tokens,isMisspelled,setKnown,knownFrom} from './spell.js';
 import {mdBlocks,mdInline,mdSkip} from './markdown.js';
 import {notePicture} from './pictures.js';
+import {diffLines} from './diff.js';
 import {scan,rich} from './emphasis.js';
 import {scriptWords,suggest} from './complete.js';
 import {marginNotes,getSigner,addComment as addCommentAt} from './margins.js';
@@ -691,7 +692,7 @@ function buildState(doc,{onChange,onEdit,onFocus,onBlur,onCaret,onRenamed,onFold
     // CodeMirror hides a list whose line is inside these margins of the editor, and the editor doesn't scroll itself (#sc
     // around it does), so in a short screenplay every line is within 40px of an edge and the list never showed.
     EditorView.scrollMargins.of(v=>completionStatus(v.state)?null:{top:40,bottom:40}),
-    EditorView.updateListener.of(u=>{if(u.docChanged){if(onEdit)u.transactions.forEach(t=>{if(t.docChanged)onEdit(t)});onChange(u.state)}if(onCaret&&(u.docChanged||u.selectionSet))onCaret(u.view)}),   // onCaret: Focus mode keeps the line centered
+    EditorView.updateListener.of(u=>{if(u.docChanged){if(onEdit)u.transactions.forEach(t=>{if(t.docChanged&&!t.annotation(fromOutside))onEdit(t)});onChange(u.state)}if(onCaret&&(u.docChanged||u.selectionSet))onCaret(u.view)}),   // onCaret: Focus mode keeps the line centered
     EditorView.domEventHandlers({focus:onFocus,blur:onBlur})
   ]});
 }
@@ -706,4 +707,29 @@ export function createEditor(parent,o){
 }
 
 // Swap in another script or note (and the editor variant it needs). setState doesn't fire the update listener, so callers refresh anything derived from the text.
+// Changes made elsewhere, merged into the open text (main.js applyMerged). Only what differs is replaced, word for word inside a
+// line, so the caret, the scroll and collapsed scenes stay where they are. It isn't part of the undo history: Undo takes back your
+// own typing, never a co-writer's (Backups has the version from before). onEdit isn't told, as you didn't write it (Today).
+const fromOutside=Annotation.define();
+export function mergeIn(v,text){
+  const doc=v.state.doc,changes=[];let from=0,del=[],add=[];
+  const flush=()=>{
+    if(!del.length&&!add.length)return;
+    if(del.length&&add.length){
+      const a=del.join('\n'),b=add.join('\n');let s=0;while(s<a.length&&s<b.length&&a[s]===b[s])s++;
+      let e=0;while(e<a.length-s&&e<b.length-s&&a[a.length-1-e]===b[b.length-1-e])e++;
+      changes.push({from:from+s,to:from+a.length-e,insert:b.slice(s,b.length-e)});
+    }else if(del.length){const to=from+del.join('\n').length;changes.push(to<doc.length?{from,to:to+1}:{from:Math.max(0,from-1),to})}
+    else changes.push(from<=doc.length?{from,insert:add.join('\n')+'\n'}:{from:doc.length,insert:'\n'+add.join('\n')});
+    if(del.length)from+=del.join('\n').length+1;
+    del=[];add=[];
+  };
+  for(const o of diffLines(doc.toJSON(),text.split('\n'))){
+    if(o.t==='='){flush();from+=o.text.length+1;continue}
+    if(o.t==='-'){del.push(o.text);continue}
+    add.push(o.text);
+  }
+  flush();
+  if(changes.length)v.dispatch({changes,annotations:[fromOutside.of(true),Transaction.addToHistory.of(false)]});
+}
 export function resetDoc(v,doc,mode='fountain'){v.md=mode==='md';v.setState(buildState(doc,v.opts,mode))}

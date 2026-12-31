@@ -463,7 +463,7 @@
       <div class="lbl">Find and focus</div>
       <p><kbd data-k="find"></kbd> finds and replaces (“keep capitalization” renames ROY and Roy alike). <b>Focus mode</b> (⋯ › Focus mode<span class="hl-kfocus">, or <kbd data-k="focus"></kbd></span>) dims everything but the line you’re writing.</p>
       <div class="lbl hl-files">Backups</div>
-      <p class="hl-files">⋯ › <b>Compare with a backup…</b> shows what changed since any backup, and can restore it. If a file changes somewhere else while you write, InText asks which version to keep, can show you what’s different, and puts the other one in Backups. A sync service’s conflict copy is marked <b>!</b> in the Binder tab: click that to compare it with the original. <b>Backups</b>, at the bottom of the Binder tab, lists every backup in the Binder; how many are kept is set in Binder Settings (the gear beside it). Restoring a screenplay’s backup brings back its fonts, text sizes and pictures as they were.</p>
+      <p class="hl-files">⋯ › <b>Compare with a backup…</b> shows what changed since any backup, and can restore it. If a file changes somewhere else while you write, InText merges the two and asks only about places you both changed; both versions go to Backups. A sync service’s conflict copy is marked <b>!</b> in the Binder tab: click that to compare it with the original, or merge them. <b>Backups</b>, at the bottom of the Binder tab, lists every backup in the Binder; how many are kept is set in Binder Settings (the gear beside it). Restoring a screenplay’s backup brings back its fonts, text sizes and pictures as they were.</p>
       <div class="lbl">Exporting</div>
       <p>⋯ › <b>Export…</b>: a PDF (with the scenes as bookmarks, and a watermark if you like), emailing the PDF, Final Draft (FDX), Word (.docx), text laid out like the pages, <b>Sides</b> (a PDF of the scenes you choose, with their scene numbers), a Carbon Copy, or the Fountain text. <b>Yeet Binder</b> packs a screenplay with its fonts, pictures and styling for another InText user.</p>
     </section>
@@ -613,8 +613,15 @@
 <div id="cmpd" class="modal" hidden><div class="dlg" role="dialog" aria-labelledby="cmpH">
   <h2 id="cmpH">Compare With a Backup</h2>
   <div class="cmpbar"><span id="cmpBk"><label for="cmpSel">Backup</label> <select id="cmpSel"></select></span><span id="cmpWho" class="cmpwho" hidden></span><span id="cmpStat" class="cmpstat"></span></div>
+  <p id="cmpNote" class="askm" hidden></p>
   <div id="cmpOut" class="cmpout" tabindex="0"></div>
   <div class="dbtns"><button id="cmpAll" hidden>‹ All backups</button><span class="grow"></span><button id="cmpRestore">Restore this backup…</button><button id="cmpX" class="pri">Done</button><span id="cmpActs" hidden></span></div>
+</div></div>
+<!-- Merging two versions: the places both changed (mergebox.js). Everything only one side changed is merged already -->
+<div id="mgd" class="modal" hidden><div class="dlg" role="dialog" aria-labelledby="mgH" aria-describedby="mgM">
+  <h2 id="mgH"></h2><p id="mgM" class="askm"></p>
+  <div id="mgList" class="mglist"></div>
+  <div class="dbtns"><button id="mgWhole">Choose a whole version…</button><span class="grow"></span><button id="mgX">Cancel</button><button id="mgOk" class="pri">Merge</button></div>
 </div></div>
 <!-- Choosing a folder in the Android app and the web app (main.js browseFolder): Android's system picker doesn't give folder
      paths, and a browser's own storage has no picker at all -->

@@ -9,6 +9,7 @@ delivered. Dates are local (Pacific time). Separate from the app version, three 
 the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, format 1) and the Bible (`.bible/bible.json`, format 1).
 
 ## [Unreleased]
+> **The Kuleshov Update:** two versions of a screenplay put together into one, pictures in notes, character facts, a quiet count of today's words, and scene bookmarks in PDFs.
 
 ### Added
 - Pictures in notes: right-click in a note or a card › Insert picture here… adds one, kept in the Binder's (or the Bible's)
@@ -19,10 +20,14 @@ the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, fo
   they're first in, and who they share scenes with.
 - Today: the words you've written today, and about how many pages, under the Scenes tab's numbers. Click it for a target. No
   streaks, no history. Settings › View › Today hides it.
-- When a file changed outside InText while you had unsaved changes, See what's different… shows their version and yours together,
-  with the choices along the bottom. Cards have it too.
-- A sync service's conflict copy can be compared with its original: click its ! in the Binder tab, Compare… in the Binder check,
-  or ⋯ › Compare with the original…. Then keep the original, or Use the copy… (the original's old text goes to Backups).
+- Merging: when a file changes outside InText while you have unsaved changes, the two versions are put together, and only what you
+  both changed (the same paragraph, speech or title page field) is asked about: Mine, Theirs or Both. Screenplays, notes and
+  cards. Your cursor stays where it was, and Undo takes back only your own typing. Both versions go to Backups first.
+- Fonts, text sizes, text colors, roles and picture widths changed on two devices are merged too. Before, the last one to save won.
+- Unsaved writing restored after a crash or from offline is merged with whatever the file became meanwhile.
+- A sync service's conflict copy can be compared with its original (click its ! in the Binder tab, Compare… in the Binder check, or
+  ⋯ › Compare with the original…) and merged into it, or take its place.
+- Choosing between two whole versions, See what's different… shows them together first.
 - PDFs list their scenes as bookmarks, shown in a PDF reader's sidebar (with their numbers when scene numbers are printed).
 
 ### Changed

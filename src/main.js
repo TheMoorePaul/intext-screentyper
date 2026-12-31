@@ -5,12 +5,14 @@ import {EditorView} from '@codemirror/view';
 import {undo,redo} from '@codemirror/commands';
 import {pageCount,parse} from './parser.js';
 import {flag} from './tools.js';
-import {setSigner,closeOverlays,setShowFlags,createEditor,getItems,resetDoc,setTitleFlags,getPreamble,applyFont,getFontMarks,setFontMarks,applySize,getSizeMarks,setSizeMarks,applyColor,getColorMarks,setColorMarks,refreshSpell,setImageHost,refreshImages,openFind,addComment,reloadKeys,findCharacter,toggleScene,collapseAll,expandAll,getCollapsed,setCollapsed,findTag} from './editor.js';
+import {mergeIn,setSigner,closeOverlays,setShowFlags,createEditor,getItems,resetDoc,setTitleFlags,getPreamble,applyFont,getFontMarks,setFontMarks,applySize,getSizeMarks,setSizeMarks,applyColor,getColorMarks,setColorMarks,refreshSpell,setImageHost,refreshImages,openFind,addComment,reloadKeys,findCharacter,toggleScene,collapseAll,expandAll,getCollapsed,setCollapsed,findTag} from './editor.js';
 import {mdTags} from './markdown.js';
 import {ACTIONS,getKey,setKey,resetKey,resetAll,isCustom,onKeysChange,fromEvent,matches,defKey,clashes,isMac,display as keyText} from './keys.js';
 import {runTime,sectionEighths,secLevel,moveScene} from './scenes.js';
 import {backupTime} from './diff.js';
-import {CONFLICT,compareHtml,originalName,sameText} from './versions.js';
+import {CONFLICT,compareHtml,lf,originalName,sameText} from './versions.js';
+import {commonBackup,mergeKeys,mergeMarks,mergeTexts,sharedLines} from './merge.js';
+import {askClashes} from './mergebox.js';
 import {isNight} from './sun.js';
 import {locSetting,saveLocSetting,currentLocation,describe as describeLoc,fromSystem,lookUp,MODES as LOC_MODES} from './location.js';
 import {renameShelfItem,duplicateShelfItem,trashShelfItem,canShowInFolder,isDesktopApp,showInFolder,showInFolderLabel,isNative,fileSize,caseOnly,binderTrash,emptyBinderTrash,fileTime,isTauri,isWeb,pickFile,pickFolder,saveAs,writeText,readText,exists,ensureDir,renameFile,readTree as readTreeRaw,removePath,trashMovedLoose,trashName,copyFile,readBytes,writeBytes,appConfigPath,documentPath,pathKind,listDir,appWindow,readJson,writeJson,join,baseName,isAndroid,ANDROID_STORAGE,setFolderBrowser,makeBibleFolder,copyFolder,trashMovedBinder,acrossDrives,leaveBibleFolder,trashBible} from './native.js';
@@ -257,8 +259,11 @@ $('mgo').onclick=function(){
 /* ---------- Menu ---------- */
 // A new message replaces the one showing, and gets its own full time on screen (an older message's timer can't cut it short)
 var toastT,recentProblems=[];       // the last few error messages, for Report a problem
-function toast(t,ms){
-  if(/couldn’t|could not|can’t|failed|error|not available/i.test(t)){recentProblems.push(new Date().toTimeString().slice(0,5)+' '+t);if(recentProblems.length>5)recentProblems.shift()}var el=$('toast');el.textContent=t;el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(function(){el.classList.remove('on')},ms||1600)}
+// act: {label, run}, a button in the message (See what came in)
+function toast(t,ms,act){
+  if(/couldn’t|could not|can’t|failed|error|not available/i.test(t)){recentProblems.push(new Date().toTimeString().slice(0,5)+' '+t);if(recentProblems.length>5)recentProblems.shift()}var el=$('toast');el.textContent=t;el.classList.toggle('act',!!act);
+  if(act){var tb=document.createElement('button');tb.textContent=act.label;tb.onclick=function(){el.classList.remove('on');act.run()};el.appendChild(tb)}
+  el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(function(){el.classList.remove('on')},ms||1600)}
 // Closing also resets the two-step 'New script' confirmation so a stale tap can't wipe the script.
 function closeMenu(){$('menu').hidden=true;confirmNew=false;document.querySelector('[data-m="new"]').textContent='New screenplay'}
 $('bMenu').onclick=function(e){e.stopPropagation();$('menu').hidden=!$('menu').hidden};
@@ -1523,7 +1528,13 @@ function pruneStore(){
    cut, a full disk), the next time that file opens InText finds the copy and offers it back. */
 var journalT,retryT,saveFailed=false;
 function journalKey(p){return 'fountain:unsaved:'+(p||filePath)}
-function journal(){if(native&&filePath&&dirty)store(journalKey(),JSON.stringify({t:composeText(),at:Date.now()}))}
+// b: the text the edits started from. If the file has changed by the time they're restored (written offline, or a crash with a
+// co-writer at work), the two can then be merged. It doubles the size, so when there's no room for both, the edits alone.
+function journal(){
+  if(!native||!filePath||!dirty)return;
+  var j={t:composeText(),at:Date.now()};
+  if(store(journalKey(),JSON.stringify(Object.assign({b:diskText},j)))===null)store(journalKey(),JSON.stringify(j));
+}
 function clearJournal(p){if(store(journalKey(p)))store(journalKey(p),'')}
 // A save that fails (full disk, the folder went away, no permission) is said once, clearly, and tried again every 15 seconds; the
 // journal keeps the text meanwhile. When a save works again, it says so.
@@ -1546,6 +1557,8 @@ async function checkUnsaved(p,disk){
     {label:'Keep the file as it is (the unsaved text is kept in Backups)',value:'keep'}]});
   if(p!==filePath)return;                                      // another file was opened meanwhile: ask again next time
   if(c==='restore'){
+    // the file has changed since these were written: the next save finds that, and merges the two (resolveConflict)
+    if(typeof j.b==='string'&&!sameText(j.b,disk))diskText=j.b;
     var s=isNoteName(fileRel)?{meta:{},blocks:[],body:norm(j.t)}:splitMeta(norm(j.t));
     if(!mdMode){takeMeta(s);setMetaInputs()}
     view.dispatch({changes:{from:0,to:view.state.doc.length,insert:s.body}});    // one change, so Undo takes it back
@@ -1570,8 +1583,9 @@ async function flush(){
     // Shared binders (Dropbox, iCloud, Syncthing...): if the file differs from what we last read or wrote, someone else saved it.
     // Never overwrite that silently.
     if(await exists(filePath)){
-      var disk=await readText(filePath);
-      if(disk!==diskText&&!(await resolveConflict(disk)))return;
+      // Looked at again after each merge or answer, until it's the version that was dealt with: another device may have saved
+      // meanwhile, and writing over that one would lose it.
+      for(var disk=await readText(filePath);disk!==diskText;disk=await readText(filePath))if(!(await resolveConflict(disk)))return;
     }
     // Gone: deleted, renamed or moved outside InText (the Finder, Explorer, a sync service). Writing it now would quietly bring
     // a deleted file back, or leave a second copy under the old name. Asked first (resolveMissing).
@@ -1628,14 +1642,61 @@ async function whichWins(title,name,mine,theirs){
     if(ch)return ch;
   }
 }
-// The file changed on disk while we hold unsaved edits. Returns true when the save may go ahead (over the other version).
+// The file changed on disk while we hold unsaved edits. What each side changed since diskText, the version both started from, is
+// merged (merge.js); only the places both changed are asked about. Returns true when the save may go ahead: the other version is
+// then in what's on the Writing Desk, or was turned down, and diskText is that version.
 async function resolveConflict(disk){
-  if(sameText(disk,composeText()))return true;                // both sides made the same change: nothing to choose between
-  var path=filePath,choice=await whichWins('This '+(mdMode?'note':'screenplay')+' changed outside InText','',composeText,disk);
+  var mine=composeText();
+  if(sameText(disk,mine)){diskText=disk;return true}          // both sides made the same change: nothing to choose between
+  // (text above the title page, folded away: the file isn't in the order a merge expects, so one version is chosen whole)
+  if(!mdMode&&getPreamble(view))return wholeVersion(disk);
+  var path=filePath,m=mergeTexts(diskText,mine,disk,mdMode),picks=[],kind=mdMode?'note':'screenplay';
+  if(m.clashes.length){
+    picks=await askClashes({title:'This '+kind+' changed outside InText',intro:clashIntro(m),clashes:m.clashes,mine:'Mine',theirs:'Theirs',whole:true});
+    if(!picks){dirty=true;return false}
+    if(picks==='whole')return wholeVersion(disk);
+    // (the panel may have been open a while: another version by now is a new question)
+    var now=await readText(path).catch(function(){return disk});if(now!==disk)return resolveConflict(now);
+  }
+  await keepBoth(path,disk,mine,m.clashes.length>0);
+  if(composeText()!==mine)return resolveConflict(disk);       // typed during that: merged with it
+  var text=m.text(picks),styles=applyMerged(text,disk);diskText=disk;await styles;
+  // Two people writing at once can merge every few seconds: said once a minute, not each time
+  if(m.clashes.length||Date.now()-mergeSaid>60000){
+    mergeSaid=Date.now();
+    var n=m.theirs+picks.filter(function(p){return p!=='mine'}).length,after=composeText();
+    toast(n?'Merged '+n+(n===1?' change':' changes')+' made outside InText.':'Kept your version of what clashed.',7000,n?{label:'See',run:function(){
+      showVersions({title:'What Came In',from:'your version',to:'the merged one',a:mine,b:after,acts:[]})}}:null);
+  }
+  return true;
+}
+var mergeSaid=0,mergeKept={};
+function clashIntro(m){
+  var n=m.clashes.length,rest=m.mine+m.theirs;
+  return (n===1?'You both changed the same place':'You both changed the same '+n+' places')+' since the version you started from. '+(rest?'Everything else is merged already. ':'')+'Choose what stays; both versions are kept in Backups.';
+}
+// Before a merge both versions go to Backups. A merge with nothing to choose loses nothing, and two people writing at once make
+// one every few seconds, so for those it's at most every five minutes for each file, or Backups would fill with them.
+async function keepBoth(path,theirs,mine,asked){
+  if(!asked&&Date.now()-(mergeKept[path]||0)<300000)return;
+  await keepVersion(theirs);await keepVersion(mine,styleNow());mergeKept[path]=Date.now();
+}
+// The merged text on the Writing Desk (editor.js mergeIn: the caret stays, Undo is yours), with its title page, and the fonts,
+// sizes and colors of both versions on their words
+// disk: the other version, when its styling is on disk with it (a conflict copy's isn't)
+function applyMerged(text,disk){
+  var body=function(t){return mdMode?lf(t):splitMeta(t).body},was={body:view.state.doc.toString(),marks:marksNow()},s=mdMode?{body:text}:splitMeta(text);
+  mergeIn(view,s.body);
+  if(!mdMode){takeMeta(s);setMetaInputs()}
+  return mergeStyles(was,disk==null?null:body(disk));
+}
+// One whole version instead: what this question was before InText could merge
+async function wholeVersion(disk){
+  var path=filePath,choice=await whichWins('Choose a whole version','',composeText,disk);
   if(!choice){dirty=true;return false}
   // (the question may have been open a while: what's on disk now is the other version)
   disk=await readText(path).catch(function(){return disk});
-  if(choice==='mine'){await keepVersion(disk);toast('Saved your version. The other one is in Backups.',5000);return true}
+  if(choice==='mine'){await keepVersion(disk);diskText=disk;toast('Saved your version. The other one is in Backups.',5000);return true}
   if(choice==='theirs'){await keepVersion(composeText(),styleNow());reloadFrom(disk);toast('This is the version on disk. Yours is in Backups.',5000);return false}
   var rel=await uniqueRel(dirOf(fileRel),scriptBase()+' (my version '+stamp()+')',extOf(fileRel));
   await writeText(absPath(rel),composeText());
@@ -1666,7 +1727,8 @@ async function checkExternal(){
   if(!native||!filePath||dirty||ioBusy||moving||taking)return;
   if(!(await exists(filePath))){if(await resolveMissing())await flush();return}     // gone while InText was in the background (saved at once if asked)
   var disk=await readText(filePath);
-  if(disk===diskText||dirty||ioBusy||taking)return;
+  if(dirty||ioBusy||taking)return;
+  if(disk===diskText)return checkStyles();
   taking=true;
   try{if(await takeDisk(disk))toast('Updated: this '+(mdMode?'note':'screenplay')+' was changed outside InText. The version you had is in Backups.',5000)}
   finally{taking=false}
@@ -1830,16 +1892,56 @@ async function backupExtras(dir,names){
 // One small file per screenplay or note in the Binder's .binder/styles folder: {fonts:[{from,to,font,text}],
 // sizes:[{from,to,size,text}], colors:[{from,to,color,text}]}. The file itself never holds any of it, so a screenplay reads the
 // same in any other Fountain app and a note in any Markdown app. (A note has only text colors: no fonts or sizes.)
-async function saveStyles(){
+// The file is shared as the text is, so it's merged the same way: styleSeen is what it held when last read or written here, and the
+// text its marks were on. If it holds something else now, another device changed it.
+// always: write it even when nothing is styled (a role or an answer was just put in styleExtra)
+var styleSeen={json:'null',d:null,body:''};
+function marksNow(){return {fonts:mdMode?[]:getFontMarks(view),sizes:mdMode?[]:getSizeMarks(view),colors:getColorMarks(view)}}
+async function saveStyles(always){
   if(!native||!filePath)return;
-  var marks=getFontMarks(view),sz=getSizeMarks(view),tc=getColorMarks(view),p=styleFile(fileRel);
+  await mergeStyles();
+  var m=marksNow(),p=styleFile(fileRel),d=Object.assign({},styleExtra,m);
   // anything else in the file (written by a newer InText) is written back untouched
-  if(marks.length||sz.length||tc.length||styleExtra.authors){await ensureDir(bpath('styles'));await writeJson(p,Object.assign({},styleExtra,{fonts:marks,sizes:sz,colors:tc}))}
-  else if(await exists(p))await writeJson(p,Object.assign({},styleExtra,{fonts:[],sizes:[],colors:[]}));     // emptied, not removed: nothing is deleted behind the writer's back
+  if(always||m.fonts.length||m.sizes.length||m.colors.length||styleExtra.authors){await ensureDir(bpath('styles'));await writeJson(p,d)}
+  else if(await exists(p))await writeJson(p,d);              // emptied, not removed: nothing is deleted behind the writer's back
+  else return;
+  seeStyles(d);
+}
+function seeStyles(d){styleSeen={json:JSON.stringify(d),d:d,body:view.state.doc.toString()}}
+// Fonts, sizes, text colors, roles and the rest that another device changed, merged with what's here (merge.js mergeMarks: both
+// sides' are kept, and yours where both styled the same words). was: the text and marks from before a merge replaced some of the
+// text; theirs: the text their marks are on, when it isn't what's on the Writing Desk.
+async function mergeStyles(was,theirs){
+  var path=filePath,d=await readJson(styleFile(fileRel),null),body=view.state.doc.toString();
+  if(path!==filePath)return;
+  var changed=d&&typeof d==='object'&&!Array.isArray(d)&&JSON.stringify(d)!==styleSeen.json;     // (gone or unreadable: ours is written again)
+  if(!changed&&!was)return;
+  if(!changed)d=styleSeen.d||{};
+  var B=styleSeen.d||{},mine=was||{body:body,marks:marksNow()},put={fonts:setFontMarks,sizes:setSizeMarks,colors:setColorMarks},keyOf={fonts:'font',sizes:'size',colors:'color'};
+  var list=function(v){return Array.isArray(v)?v:[]};
+  Object.keys(put).forEach(function(k){
+    if(mdMode&&k!=='colors')return;
+    put[k](view,mergeMarks(keyOf[k],{body:styleSeen.body,marks:list(B[k])},{body:mine.body,marks:mine.marks[k]},{body:changed?(theirs==null?body:theirs):styleSeen.body,marks:list(d[k])},body));
+  });
+  if(changed){
+    var rest=function(o){var x=Object.assign({},o);delete x.fonts;delete x.sizes;delete x.colors;return x};
+    styleExtra=mergeKeys(rest(B),styleExtra,rest(d));loadRoles();
+  }
+  // their marks are taken in: what's here now is ahead of the file, and the next look compares with this one
+  styleSeen={json:JSON.stringify(changed?d:styleSeen.d),d:changed?d:styleSeen.d,body:changed&&theirs!=null?theirs:styleSeen.body};
+  if(changed&&theirs==null)styleSeen.body=body;
+}
+// Nothing in the text changed, but another device may have styled some of it
+async function checkStyles(){
+  var path=filePath,d=await readJson(styleFile(fileRel),null);
+  if(!d||path!==filePath||dirty||ioBusy||JSON.stringify(d)===styleSeen.json)return;
+  await mergeStyles();if(tab==='c')renderDrawer();
 }
 var styleExtra={};       // fields in the open file's styles that this version doesn't use (kept as they are)
 async function loadStyles(){
-  var d=native&&filePath?await readJson(styleFile(fileRel),null):null;
+  var path=filePath,d=native&&path?await readJson(styleFile(fileRel),null):null;
+  if(path!==filePath)return;                                  // (another file was opened meanwhile, and loads its own)
+  seeStyles(d);
   styleExtra={};if(d&&typeof d==='object'&&!Array.isArray(d))Object.keys(d).forEach(function(k){if(k!=='fonts'&&k!=='sizes'&&k!=='colors')styleExtra[k]=d[k]});
   if(!mdMode){setFontMarks(view,d&&d.fonts);setSizeMarks(view,d&&d.sizes)}
   setColorMarks(view,d&&d.colors);
@@ -2052,7 +2154,7 @@ document.addEventListener('visibilitychange',function(){if(document.hidden)saveP
 window.addEventListener('pagehide',savePos);
 function setScript(rel,text,auto){
   if(filePath)savePos();                                    // the one being left
-  fileRel=rel;filePath=absPath(rel);autoNamed=auto;dirty=false;lastBackup=backedText=null;diskText=text;fileEol=/\r\n/.test(text)?'\r\n':'\n';
+  fileRel=rel;filePath=absPath(rel);autoNamed=auto;dirty=false;lastBackup=backedText=null;diskText=text;styleSeen={json:'null',d:null,body:''};fileEol=/\r\n/.test(text)?'\r\n':'\n';
   var note=isNoteName(rel);closeTitlePanel();
   if(cardp&&(cardp.b!==binder||cardp.rel===rel))closeCardPanel().catch(failed);   // one file is never open twice
   // A note is just text: no title page to split off and nothing hidden from the editor.
@@ -4979,7 +5081,7 @@ async function openCardPanel(rel,side){
   if(!mobile)c.view.focus();                                // (on a phone, no keyboard until the writer taps into the card)
 }
 // Save the open card if it has changes. If its file changed outside InText meanwhile (a sync service, another device),
-// nothing is overwritten without asking: the same three choices a screenplay offers.
+// the two are merged as a screenplay's are, and only what both changed is asked about.
 async function flushCard(){
   var c=cardp;if(!c||!c.dirty||c.asking)return;              // (while its question is open, typing waits in the panel)
   clearTimeout(c.t);c.dirty=false;
@@ -4987,29 +5089,53 @@ async function flushCard(){
   try{
     var disk=await exists(c.path)?await readText(c.path):null;
     if(disk!==null&&disk!==c.disk&&disk!==text){
-      // The question is asked once, and nothing waits for the answer: the screenplay goes on saving (flush calls this),
-      // and what's typed in the card meanwhile is saved once it's answered, by the rule chosen.
-      c.asking=true;c.dirty=true;
-      var mineNow=function(){var t=c.view&&cardp===c?c.view.state.doc.toString():text.replace(/\r\n/g,'\n');return c.eol!=='\n'?t.replace(/\n/g,c.eol):t};
-      // the version not chosen, in the card's own backups (its Binder's, or the Bible's)
-      var keep=async function(t){if(!t.trim())return;var d=c.bibleSide?bibleBackupDir(c.bible):join(join(c.b,'.binder'),'backups');await ensureDir(d);await writeText(join(d,await freeBackup(d,c.rel)),t)};
-      whichWins('This card changed outside InText',baseName(c.rel),mineNow,disk).then(async function(ch){
-        c.asking=false;
-        var now=mineNow(),there=await readText(c.path).catch(function(){return disk});
-        if(ch==='mine'){await keep(there);c.disk=there;c.dirty=true;return flushCard()}
-        if(ch==='theirs'||ch==='both'){
-          if(ch==='both'&&c.b===binder&&!c.bibleSide){var rel=await uniqueRel(dirOf(c.rel),baseName(c.rel).replace(/\.md$/i,'')+' (mine)','.md');await writeText(absPath(rel),now);tree=await scanTree();renderDrawer();toast('Your version is kept as “'+baseName(rel)+'”.',4000)}
-          else{await keep(now);toast('Your version of the card is in Backups.',4000)}
-          c.disk=there;c.dirty=false;if(cardp===c)resetDoc(c.view,there.replace(/\r\n?/g,'\n'),'md');
-        }
-        // (no answer: asked again at the next save)
-      }).catch(function(e){c.asking=false;failed(e)});
-      return;
+      var m=mergeTexts(c.disk,text,disk,true);
+      if(m.clashes.length){askCard(c,m,text,disk);return}
+      await keepCard(c,disk,text,false);
+      if(cardp===c){
+        // (with anything typed meanwhile)
+        mergeIn(c.view,mergeTexts(c.disk,c.view.state.doc.toString(),disk,true).text());text=c.view.state.doc.toString();
+      }else text=m.text();
+      if(c.eol!=='\n')text=text.replace(/\r?\n/g,c.eol);
+      c.disk=disk;c.dirty=false;clearTimeout(c.t);
+      if(m.theirs&&Date.now()-mergeSaid>60000){mergeSaid=Date.now();toast('Merged changes made to “'+baseName(c.rel)+'” outside InText.',4000)}
     }
     // a Bible card's first change this time it's open: what it said before goes to the Bible's backups first
     if(c.bibleSide&&!c.backedUp&&disk!==null){var bbd=bibleBackupDir(bible);await ensureDir(bbd);await writeText(join(bbd,backupName(c.rel)),disk);c.backedUp=true;thinBibleBackups(bible).catch(function(){})}
     await writeText(c.path,text);c.disk=text;
   }catch(e){c.dirty=true;throw e}
+}
+// Both versions of a card, in its own backups (its Binder's, or the Bible's); as often as a screenplay's (keepBoth)
+async function keepCard(c,theirs,mine,asked){
+  if(!asked&&Date.now()-(mergeKept[c.path]||0)<300000)return;
+  await keepCardText(c,theirs);await keepCardText(c,mine);mergeKept[c.path]=Date.now();
+}
+async function keepCardText(c,t){
+  if(!t.trim())return;
+  var d=c.bibleSide?bibleBackupDir(c.bible):join(join(c.b,'.binder'),'backups');await ensureDir(d);await writeText(join(d,await freeBackup(d,c.rel)),t);
+}
+// What both changed in a card. Asked once, and nothing waits for the answer: the screenplay goes on saving (flush calls
+// flushCard), and what's typed in the card meanwhile is saved once it's answered, by the choice made.
+function askCard(c,m,text,disk){
+  c.asking=true;c.dirty=true;
+  var open=function(){return cardp===c},mineNow=function(){var t=open()?c.view.state.doc.toString():lf(text);return c.eol!=='\n'?t.replace(/\n/g,c.eol):t};
+  var title='This card changed outside InText';
+  askClashes({title:title,intro:'“'+baseName(c.rel)+'”: '+clashIntro(m).replace(/^You/,'you'),clashes:m.clashes,mine:'Mine',theirs:'Theirs',whole:true}).then(async function(p){
+    var ch=p==='whole'?await whichWins(title,baseName(c.rel),mineNow,disk):p;
+    c.asking=false;if(!ch)return;                             // (no answer: asked again at the next save)
+    var now=mineNow(),there=await readText(c.path).catch(function(){return disk});
+    if(Array.isArray(ch)){
+      var again=mergeTexts(c.disk,now,there,true);
+      if(JSON.stringify(again.clashes)!==JSON.stringify(m.clashes)){c.dirty=true;return flushCard()}      // the places changed meanwhile: asked anew
+      await keepCard(c,there,now,true);
+      if(open()){mergeIn(c.view,again.text(ch));c.disk=there;c.dirty=true;return flushCard()}
+      return writeText(c.path,c.eol!=='\n'?again.text(ch).replace(/\n/g,c.eol):again.text(ch));
+    }
+    if(ch==='mine'){await keepCardText(c,there);c.disk=there;c.dirty=true;return flushCard()}
+    if(ch==='both'&&c.b===binder&&!c.bibleSide){var rel=await uniqueRel(dirOf(c.rel),baseName(c.rel).replace(/\.md$/i,'')+' (mine)','.md');await writeText(absPath(rel),now);tree=await scanTree();renderDrawer();toast('Your version is kept as “'+baseName(rel)+'”.',4000)}
+    else{await keepCardText(c,now);toast('Your version of the card is in Backups.',4000)}
+    c.disk=there;c.dirty=false;if(open())resetDoc(c.view,lf(there),'md');
+  }).catch(function(e){c.asking=false;c.dirty=true;failed(e)});
 }
 async function closeCardPanel(){
   var c=cardp;if(!c)return;
@@ -5234,9 +5360,16 @@ function refreshImagesUi(){[view,cardp&&cardp.view].forEach(function(v){if(v)v.d
 function dropImgUrl(n){if(imgUrls[n])URL.revokeObjectURL(imgUrls[n]);delete imgUrls[n]}
 async function loadImages(){
   Object.keys(imgUrls).forEach(function(k){if(imgUrls[k])URL.revokeObjectURL(imgUrls[k])});imgUrls={};
-  images=native&&binder?await readJson(bpath('images.json'),{}):{};
+  images=native&&binder?await readJson(bpath('images.json'),{}):{};imagesSeen=JSON.stringify(images);
 }
-async function saveImages(){await ensureDir(bpath());await writeJson(bpath('images.json'),images)}
+var imagesSeen='{}';                                       // images.json as last read or written here
+// Shared like the rest: widths and pictures another device added meanwhile are kept, picture by picture
+async function saveImages(){
+  await ensureDir(bpath());
+  var d=await readJson(bpath('images.json'),null);
+  if(d&&typeof d==='object'&&!Array.isArray(d)&&JSON.stringify(d)!==imagesSeen)images=mergeKeys(JSON.parse(imagesSeen),images,d);
+  await writeJson(bpath('images.json'),images);imagesSeen=JSON.stringify(images);
+}
 // A picture's name in a Binder's images folder (dir): the name it came with, or "<name> 2", "<name> 3"... if that's taken by a
 // different picture. The very same picture already there (byte for byte) is reused rather than stored twice. The one place
 // this is decided: Insert and Replace picture, importing a pack, moving a screenplay to another Binder.
@@ -5485,13 +5618,14 @@ function drawCompare(a,b,none,same){
 var cmpDone=null;                                           // set while two versions are showing; a backup's own controls are hidden
 function cmpMode(two){
   $('cmpBk').hidden=two;$('cmpWho').hidden=!two;$('cmpRestore').hidden=two;$('cmpActs').hidden=!two;if(two)$('cmpAll').hidden=true;
-  if(!two){$('cmpH').textContent='Compare With a Backup';$('cmpX').textContent='Done';$('cmpX').classList.add('pri')}
+  if(!two){$('cmpH').textContent='Compare With a Backup';$('cmpX').textContent='Done';$('cmpX').classList.add('pri');$('cmpNote').hidden=true}
 }
 function showVersions(o){
   return new Promise(function(res){
     cmpMode(true);
     $('cmpH').textContent=o.title;$('cmpX').textContent=o.back||'Done';$('cmpX').classList.toggle('pri',!o.back);
     $('cmpWho').innerHTML='<span class="cmpl del"><i>−</i>only in '+esc(o.from)+'</span><span class="cmpl add"><i>+</i>only in '+esc(o.to)+'</span>';
+    $('cmpNote').textContent=o.note||'';$('cmpNote').hidden=!o.note;
     drawCompare(o.a,o.b,'No differences','The two are the same, word for word.');
     $('cmpActs').innerHTML=o.acts.map(function(a){return '<button data-act="'+esc(a.value)+'"'+(a.pri?' class="pri"':'')+'>'+esc(a.label)+'</button>'}).join('');
     cmpDone=res;$('cmpd').hidden=false;
@@ -5532,25 +5666,50 @@ async function compareCopy(copy){
   await flush();if(dirty)return;
   var a=await readDoc(absPath(copy)),b=await readDoc(absPath(orig)),same=sameText(a,b);
   var ch=await showVersions({title:'Compare Two Versions',from:'the copy',to:'“'+baseName(orig).replace(/\.[^.]+$/,'')+'”',a:a,b:b,
-    acts:[{label:'Open the copy',value:'open'},{label:'Move the copy to '+trashName+'…',value:'trash'}].concat(same?[]:[{label:'Use the copy…',value:'use'}])});
+    acts:[{label:'Open the copy',value:'open'},{label:'Move the copy to '+trashName+'…',value:'trash'}].concat(same?[]:[{label:'Use the copy…',value:'use'},{label:'Merge…',value:'merge'}])});
   if(ch==='open')return openScript(copy);
   if(ch==='trash')return deleteItem(copy,false);
   if(ch==='use')return useCopy(copy,orig);
+  if(ch==='merge')return mergeCopy(copy,orig,a,b);
 }
 // The copy's version was the right one: the original takes its text (keeping its name, and its fonts and colors wherever their words
 // still are), and the copy, now the same, goes to the Trash.
 async function useCopy(copy,orig){
   if(!await ask({title:'Use the copy’s version?',message:'“'+baseName(orig)+'” becomes what’s in the copy. What it says now goes to Backups first, and the copy goes to the '+trashName+'.',ok:'Use the copy'}))return;
-  var text=await readDoc(absPath(copy));
+  await replaceOriginal(copy,orig,await readDoc(absPath(copy)),false);
+}
+// The original takes another text, and the copy goes to the Trash. merged: the text has both in it, so what's already on the
+// Writing Desk stays in place, and the copy's own text is kept in Backups too.
+async function replaceOriginal(copy,orig,text,merged){
   if(fileRel!==orig)await openScript(orig);
   if(fileRel!==orig)return;                                   // (it couldn't be opened, and said why)
   await loadStyles();                                         // its fonts and colors, before the text they sit on is replaced
   await keepVersion(composeText(),styleNow());
-  await putBack(text,null);dirty=true;await flush();
+  if(merged){await keepVersion(await readDoc(absPath(copy)));await applyMerged(text,null)}else await putBack(text,null);
+  dirty=true;await flush();
   if(dirty)return;                                            // not saved (it changed again, and the question was canceled): the copy stays
   await removePath(absPath(copy));
   tree=await scanTree();renderDrawer();
-  toast('“'+baseName(orig)+'” is the copy’s version now. What it said before is in Backups.',6000);
+  toast('“'+baseName(orig)+'” '+(merged?'has both versions now. Each is in Backups as it was.':'is the copy’s version now. What it said before is in Backups.'),6000);
+}
+// The two together. What they grew from is looked for in Backups (merge.js commonBackup); without it, whatever is in only one of
+// them is kept. Either way the result is shown first, since a sync service's copy doesn't say what it came from.
+async function mergeCopy(copy,orig,a,b){
+  var note=isNoteName(orig),base=backupBaseOf(orig),ext=extOf(orig),dir=bpath('backups'),list=[],texts=[];
+  for(var e of await listDir(dir).catch(function(){return []})){var t=e.dir?null:backupTime(e.name,base,ext);if(t)list.push({name:e.name,time:t})}
+  list.sort(function(x,y){return y.time-x.time});
+  for(var l of list.slice(0,60))texts.push(await readDoc(join(dir,l.name)).catch(function(){return ''}));
+  var at=commonBackup(texts,b,a,note),m=mergeTexts(at<0?sharedLines(b,a):texts[at],b,a,note),picks=[];
+  var from=at<0?'No backup from before the two went separate ways was found, so everything that’s in only one of them is kept.':'Going by the backup from '+whenText(list[at].time)+', from before the two went separate ways.';
+  if(m.clashes.length){
+    picks=await askClashes({title:'Merge the Copy',intro:from+' '+(m.clashes.length===1?'One place differs':m.clashes.length+' places differ')+' in both. Choose what stays; you’ll see the result before anything is saved.',clashes:m.clashes,mine:'Original',theirs:'Copy'});
+    if(!picks)return;
+  }
+  var text=m.text(picks);
+  if(await showVersions({title:'Check the Merged Version',from:'“'+baseName(orig).replace(/\.[^.]+$/,'')+'” now',to:'the merged version',a:b,b:text,back:'Cancel',note:m.clashes.length?'':from,
+    acts:[{label:'Use the merged version',value:'use',pri:true}]})!=='use')return;
+  if(await readDoc(absPath(orig))!==b||await readDoc(absPath(copy))!==a){toast('One of the two changed meanwhile. Compare them again.',5000);return}
+  await replaceOriginal(copy,orig,text,true);
 }
 $('cmpRestore').onclick=async function(){
   var b=cmpList[+$('cmpSel').value];if(!b)return;
@@ -6310,8 +6469,7 @@ function titleChecks(src){
 async function saveTitleAnswers(ex){
   if(!rolesHere()){store('fountain:titleans',JSON.stringify(ex));return}
   Object.assign(styleExtra,ex);
-  await ensureDir(bpath('styles'));
-  await writeJson(styleFile(fileRel),Object.assign({},styleExtra,{roles:roles,fonts:getFontMarks(view),sizes:getSizeMarks(view),colors:getColorMarks(view)}));
+  styleExtra.roles=Object.assign({},roles);await saveStyles(true);
 }
 // The repair panel
 function showRepair(r){
@@ -6400,8 +6558,7 @@ function loadRoles(){
 async function saveRoles(){
   if(!rolesHere()){store('fountain:roles',JSON.stringify(roles));return}
   styleExtra.roles=Object.assign({},roles);
-  await ensureDir(bpath('styles'));
-  await writeJson(styleFile(fileRel),Object.assign({},styleExtra,{fonts:getFontMarks(view),sizes:getSizeMarks(view),colors:getColorMarks(view)}));
+  await saveStyles(true);
 }
 // Gives a character a role (or none); their card's Role line follows (syncCardRole)
 function setRole(name,role){

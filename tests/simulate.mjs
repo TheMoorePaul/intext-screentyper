@@ -218,6 +218,7 @@ const commentsStub=await import(pathToFileURL(path.join(root,'src/comments.js'))
 const parserStub=await import(pathToFileURL(path.join(root,'src/parser.js')).href);
 const picsStub=await import(pathToFileURL(path.join(root,'src/pictures.js')).href);   // picture lines, in screenplays and notes
 const versStub=await import(pathToFileURL(path.join(root,'src/versions.js')).href);   // two versions of a file
+const mergeStub=await import(pathToFileURL(path.join(root,'src/merge.js')).href);   // merging two versions of a file
 const readCount={};          // how often each file was read (backups needn't re-read unchanged pictures)
 const limitsStub=await import(pathToFileURL(path.join(root,'src/limits.js')).href);   // the safety limits, as they are
 const ctx=vm.createContext(Object.assign({
@@ -227,7 +228,10 @@ const ctx=vm.createContext(Object.assign({
   esc:s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'),store:(()=>{const m=new Map();return (k,v)=>v===undefined?(m.has(k)?m.get(k):null):void m.set(k,v)})(),
   toast:(t)=>toasts.push(t),save:(n,d)=>saved.push(n),showCtx(){},ask:async o=>{asked.push(o.title);return answers.length?answers.shift():null},
   ...cardsStub,...colorsStub,findComments:commentsStub.findComments,setCommentColors(){},recolor:{of:()=>null},commentInitials:t=>{const m=/^([\p{L}\p{N}.\-]{1,6}): /u.exec(t||'');return m?m[1]:''},
-  getItems:st=>parserStub.parse(String(st&&st.doc!=null?st.doc.toString():'').split('\n')),...tpStub,...auditStub,...picsStub,...versStub,getPreamble:()=>null,setTitleFlags(){},setShowFlags(){},wireShelf(){},chooseBinder:async(name,list)=>{asked.push('move:'+name+':'+list.length);const a=answers.length?answers.shift():null;return a===null||a===undefined?null:typeof a==='object'?a:{to:a,copy:false}},   // (the panel answers {to, copy})
+  getItems:st=>parserStub.parse(String(st&&st.doc!=null?st.doc.toString():'').split('\n')),...tpStub,...auditStub,...picsStub,...versStub,...mergeStub,loadRoles(){},titleChecks(){},
+  // the merge panel (mergebox.js): the next answer is the list of choices, 'whole', or null; one choice stands for every place
+  askClashes:async o=>{asked.push(o.title);ctx.__clash=o;const a=answers.length?answers.shift():null;return a==='whole'||!a?a:Array.isArray(a)?a:o.clashes.map(()=>a)},
+  mergeIn:(v,t)=>{docText=t},getPreamble:()=>null,setTitleFlags(){},setShowFlags(){},wireShelf(){},chooseBinder:async(name,list)=>{asked.push('move:'+name+':'+list.length);const a=answers.length?answers.shift():null;return a===null||a===undefined?null:typeof a==='object'?a:{to:a,copy:false}},   // (the panel answers {to, copy})
   isNative:()=>true,isTauri:()=>true,isWeb:()=>false,pickFolder:async()=>tmp,pickFile:async()=>null,saveAs:async(o,data)=>{const p=path.join(tmp,'..',o.name);fs.writeFileSync(p,data);saved.push(p);return p},
   getKey:keysM.getKey,keyText:keysM.display,matches:keysM.matches,
   diffLines:diffM.diffLines,wordDiff:diffM.wordDiff,hunks:diffM.hunks,diffStats:diffM.stats,backupTime:diffM.backupTime,
@@ -323,14 +327,22 @@ ok(!JSON.stringify(tr).includes('.binder'),'.binder never shows in the Scripts t
 const p=path.join(tmp,'Archive/SunsetNights.fountain');
 const theirs=fs.readFileSync(p,'utf8').replace('Paul Moore','Pat Writer');fs.writeFileSync(p,theirs);
 await call('checkExternal()');ok(C("meta.Author")==='Pat Writer'&&toasts.some(t=>/outside InText/.test(t)),'an outside change is picked up when nothing is unsaved');
-docText+='\nMY EDIT.\n';await call('sync();queueSave()');
-fs.writeFileSync(p,theirs.replace('Pat Writer','Sam Other'));
-answers.push('both');await call('flush()');await sleep(20);
-ok(asked.includes('This screenplay changed outside InText'),'unsaved edits plus an outside change ask what to do');
-ok(ls('Archive').some(f=>/my version/.test(f))&&fs.readFileSync(p,'utf8').includes('Sam Other')&&C('meta.Author')==='Sam Other','"Keep both" saved my version as a copy and loaded theirs');
-docText+='\nEDIT TWO.\n';await call('sync();queueSave()');fs.writeFileSync(p,fs.readFileSync(p,'utf8')+'\nOUTSIDE.\n');
-answers.push(null);await call('flush()');ok(C('dirty')===true&&!fs.readFileSync(p,'utf8').includes('EDIT TWO'),'cancelling keeps my edits and writes nothing');
-answers.push('mine');await call('flush()');ok(fs.readFileSync(p,'utf8').includes('EDIT TWO')&&!fs.readFileSync(p,'utf8').includes('OUTSIDE.'),'"Keep mine" overwrites');
+// changed on both sides, in different places: merged, and said so
+docText+='\nMY EDIT.\n';await call('sync();queueSave()');fs.writeFileSync(p,theirs.replace('Pat Writer','Sam Other'));let n00=asked.length;
+await call('flush()');await sleep(20);{const t=fs.readFileSync(p,'utf8');
+ok(asked.length===n00&&/MY EDIT/.test(t)&&/Sam Other/.test(t)&&C('meta.Author')==='Sam Other'&&/MY EDIT/.test(docText)&&C('dirty')===false&&toasts.some(x=>/^Merged 1 change made outside InText/.test(x)),'my line and their author: both are in the file and on the Writing Desk, with nothing asked');}
+// the same place on both sides: asked, place by place
+const mineTheirs=async(a,b)=>{await call('flush()');const was=fs.readFileSync(p,'utf8');docText=docText.replace(/MY EDIT[^\n]*/,a);await call('sync();queueSave()');fs.writeFileSync(p,was.replace(/MY EDIT[^\n]*/,b))};
+await mineTheirs('MY EDIT, my way.','MY EDIT, their way.');n00=asked.length;answers.push(null);await call('flush()');
+ok(asked.slice(n00).join()==='This screenplay changed outside InText'&&ctx.__clash.clashes.length===1&&ctx.__clash.clashes[0].mine.join()==='MY EDIT, my way.'&&ctx.__clash.clashes[0].theirs.join()==='MY EDIT, their way.','the same line changed on both sides is asked about, by itself');
+ok(C('dirty')===true&&/their way/.test(fs.readFileSync(p,'utf8')),'cancelling keeps my edits and writes nothing');
+answers.push('both');await call('flush()');ok(/MY EDIT, my way\.\n\nMY EDIT, their way\./.test(fs.readFileSync(p,'utf8'))&&C('dirty')===false,'Both: mine, then theirs, as two paragraphs');
+docText=docText.replace(/\nMY EDIT, their way\.\n/,'');await call('sync();queueSave()');
+await mineTheirs('MY EDIT A.','MY EDIT B.');answers.push('theirs');await call('flush()');ok(/MY EDIT B\./.test(docText)&&!/MY EDIT A\./.test(fs.readFileSync(p,'utf8')),'Theirs takes that place and leaves the rest');
+// a whole version, as before
+await mineTheirs('MY EDIT C.','MY EDIT D.');answers.push('whole','both');await call('flush()');await sleep(20);
+ok(ls('Archive').some(f=>/my version/.test(f))&&fs.readFileSync(p,'utf8').includes('MY EDIT D.')&&/MY EDIT D\./.test(docText),'Choose a whole version › Keep both saved my version as a copy and loaded theirs');
+await mineTheirs('MY EDIT E.','OUTSIDE.');answers.push('whole','mine');await call('flush()');ok(/MY EDIT E/.test(fs.readFileSync(p,'utf8'))&&!fs.readFileSync(p,'utf8').includes('OUTSIDE.'),'"Keep mine" overwrites');
 // the version that loses is always in Backups, however it lost
 {
   const bdir=path.join(tmp,'.binder/backups'),kept=re=>fs.readdirSync(bdir).filter(f=>/^Archive - SunsetNights /.test(f)&&re.test(fs.readFileSync(path.join(bdir,f),'utf8')));
@@ -340,10 +352,10 @@ answers.push('mine');await call('flush()');ok(fs.readFileSync(p,'utf8').includes
   const other=fs.readFileSync(p,'utf8').replace(/SAVED BUT NOT BACKED UP\./,'THEIR LINE.');fs.writeFileSync(p,other);
   await call('checkExternal()');await sleep(40);
   ok(/THEIR LINE/.test(docText)&&kept(/SAVED BUT NOT BACKED UP/).length===1&&kept(/THEIR LINE/).length===1,'nothing unsaved, changed elsewhere: theirs is loaded, and mine is in Backups beside it, though both were made in the same second');
-  await typed('MY LOST LINE.');fs.writeFileSync(p,other+'\nTHEIRS AGAIN.\n');answers.push('theirs');await call('flush()');await sleep(40);
+  await typed('MY LOST LINE.');fs.writeFileSync(p,other+'\nTHEIRS AGAIN.\n');answers.push('whole','theirs');await call('flush()');await sleep(40);
   ok(/THEIRS AGAIN/.test(docText)&&!/MY LOST LINE/.test(docText)&&kept(/MY LOST LINE/).length===1&&C('dirty')===false,'"Use the version on disk" keeps the unsaved changes it discards');
   // see the difference first, decide there
-  await typed('SEEN FIRST.');fs.writeFileSync(p,other+'\nTHEIRS THIRD.\n');answers.push('see');
+  await typed('SEEN FIRST.');fs.writeFileSync(p,fs.readFileSync(p,'utf8')+'\nTHEIRS THIRD.\n');answers.push('whole','see');
   const fl=call('flush()');await sleep(60);
   ok(!el('cmpd').hidden&&el('cmpH').textContent==='Their Version and Yours'&&/THEIRS THIRD/.test(el('cmpOut').innerHTML.replace(/<[^>]*>/g,''))&&/SEEN FIRST/.test(el('cmpOut').innerHTML.replace(/<[^>]*>/g,''))&&el('cmpBk').hidden&&el('cmpRestore').hidden&&el('cmpAll').hidden,'See what’s different… shows both versions, without the backup controls');
   answers.push('see');await call('closeCompare()');await sleep(60);ok(!el('cmpd').hidden,'going back asks again (nothing is chosen by leaving)');
@@ -353,7 +365,7 @@ answers.push('mine');await call('flush()');ok(fs.readFileSync(p,'utf8').includes
   await typed('BOTH OF US.');const n0=asked.length;await call('stampDraft()');fs.writeFileSync(p,(await call('composeText()')).replace(/\r?\n/g,'\r\n'));await call('flush()');
   ok(asked.length===n0&&C('dirty')===false&&/BOTH OF US/.test(fs.readFileSync(p,'utf8')),'the same words saved elsewhere (with other line endings) ask nothing');
   // Reload, with the question canceled: the edits stay
-  await typed('STILL MINE.');fs.writeFileSync(p,other);answers.push(null);await call('reloadDoc()');ok(/STILL MINE/.test(docText)&&C('dirty')===true,'Reload, then Cancel: my edits are still on the Writing Desk');
+  await typed('STILL MINE.');fs.writeFileSync(p,fs.readFileSync(p,'utf8')+'\nNOT MINE.\n');answers.push(null);await call('reloadDoc()');ok(/STILL MINE/.test(docText)&&C('dirty')===true,'Reload, then Cancel: my edits are still on the Writing Desk');
   answers.push('mine');await call('flush()');
   // a version that can't be kept is never replaced
   await typed('NOT KEPT.');await call('flush()');fs.writeFileSync(p,other+'\nFULL DISK.\n');const wt=ctx.writeText;ctx.writeText=async(q,t)=>{if(/backups/.test(q))throw new Error('disk full');return wt(q,t)};
@@ -370,7 +382,6 @@ answers.push('mine');await call('flush()');ok(fs.readFileSync(p,'utf8').includes
   fs.writeFileSync(cp,orig+'\nONLY IN THE COPY.\n');await call('refreshScripts()');
   const menu=C('rowMenu('+JSON.stringify(cc)+',false)').map(i=>i.label);
   ok(menu.includes('Compare with the original…')&&!C('rowMenu("Archive/SunsetNights.fountain",false)').some(i=>/original/.test(i.label)),'its menu offers Compare with the original…; the original’s own doesn’t');
-  if(!ctx.titleChecks)ctx.titleChecks=()=>{};if(!ctx.loadRoles)ctx.loadRoles=()=>{};                    // (drawn in the Characters tab: not part of this harness)
   let cmp=call('compareCopy('+JSON.stringify(cc)+')');await sleep(60);
   ok(!el('cmpd').hidden&&/cmpl del"><i>−<\/i><span>.*ONLY IN THE COPY/.test(el('cmpOut').innerHTML),'the two are shown side by side');
   answers.push(null);await call("pickVersion('use')");await cmp;ok(fs.existsSync(cp)&&fs.readFileSync(p,'utf8')===orig,'Use the copy… asks first; canceling changes nothing');
@@ -2614,6 +2625,52 @@ console.log('\nThe Shelf\'s menu');
   const rs=fs.readFileSync(path.join(root,'src-tauri/src/lib.rs'),'utf8');
   ok(/A Bible goes to the Trash by Delete Bible/.test(rs)&&/fn duplicates_never_write_over/.test(rs)&&/create_new\(true\)/.test(rs),'the app checks each step too: a Bible isn\'t trashed whole, and a copy never writes over anything');
   fs.rmSync(sh,{recursive:true,force:true});
+}
+
+section('Merging two versions (merge.js)');
+{
+  const X=mergeStub,B='INT. DINER - NIGHT\n\nRain on the windows.\n\nMAYA\n(quiet)\nWe close at four.\n\nBOB\nHey.\n\nEXT. LOT - DAY\n\nA car idles.\n\nIt leaves.\n';
+  const mg=(a,b,base=B,note)=>X.mergeTexts(base,a,b,note),R=(a,b)=>B.replace(a,b);
+  let m=mg(R('Rain on','Snow on'),R('A car','A truck'));
+  ok(!m.clashes.length&&m.mine===1&&m.theirs===1&&m.text()===B.replace('Rain on','Snow on').replace('A car','A truck'),'different places: both, exactly');
+  m=mg(R('(quiet)','(loud)'),R('We close at four.','We never close.'));
+  ok(m.clashes.length===1&&m.clashes[0].where==='INT. DINER - NIGHT'&&m.clashes[0].mine.join('|')==='MAYA|(loud)|We close at four.'&&m.clashes[0].theirs.join('|')==='MAYA|(quiet)|We never close.','one speech changed by both, on different lines: a clash, shown whole, with its scene (never a speech nobody wrote)');
+  ok(m.text(['mine'])===R('(quiet)','(loud)')&&m.text(['theirs'])===R('We close at four.','We never close.'),'settled either way, the rest is untouched');
+  m=mg(R('Hey.\n','Hey.\n\nMine is new.\n'),R('Hey.\n','Hey.\n\nTheirs is new.\n'));
+  ok(m.clashes.length===1&&m.text(['both'])===R('Hey.\n','Hey.\n\nMine is new.\n\nTheirs is new.\n'),'both added a paragraph in the same gap: which comes first is asked; Both keeps each apart');
+  m=mg(R('Hey.','Hey!'),R('Hey.\n','Hey.\n\nTheirs is new.\n'));ok(!m.clashes.length&&m.text()===R('Hey.\n','Hey!\n\nTheirs is new.\n'),'a new paragraph after one I changed isn’t a clash');
+  m=mg(R('\n\nBOB\nHey.',''),R('Hey.','Hey there.'));ok(m.clashes.length===1&&!m.clashes[0].mine.some(l=>l.trim())&&m.text(['theirs'])===R('Hey.','Hey there.'),'I cut a speech they changed: asked, and theirs can come back');
+  const lot='EXT. LOT - DAY\n\nA car idles.\n\nIt leaves.\n';m=mg(lot+'\n'+B.replace('\n'+lot,''),R('A car','A truck'));ok(m.clashes.length===1&&/A truck/.test(m.text(['theirs'])),'I moved a scene they changed: asked, and their change can’t vanish silently');
+  m=mg(R('Hey.','Hey you.'),R('Hey.','Hey you.'));ok(!m.clashes.length&&m.text()===R('Hey.','Hey you.'),'the same change twice is one change');
+  ok(mg(R('We close at four.','We close.\n  \nAt four.'),R('Rain','Snow')).text().includes('We close.\n  \nAt four.'),'two spaces keep a speech together');
+  m=mg(R(/\n/g,'\r\n'),R('Rain','Snow'));ok(!m.clashes.length&&m.text()===R('Rain','Snow'),'line endings alone are never a change');
+  // title pages
+  const T='Title: Diner\nCredit: Written by\nAuthor: Paul\nDraft date: 1/2/2026\nContact:\n    a@b.c\n\n'+B;
+  m=mg(T.replace('Diner','The Diner').replace('1/2/2026','1/3/2026'),T.replace('Paul','Paul & Jane').replace('1/2/2026','1/4/2026').replace('Credit: Written by','Subtitle: Pilot\nCredit: Written by'),T);
+  ok(!m.clashes.length&&m.text().startsWith('Title: The Diner\nSubtitle: Pilot\nCredit: Written by\nAuthor: Paul & Jane\nDraft date: 1/3/2026\nContact:\n    a@b.c\n\nINT. DINER'),'title pages merge field by field, a new one in its place; two draft dates never clash');
+  m=mg(T.replace('Diner','A'),T.replace('Diner','B'),T);ok(m.clashes.length===1&&m.clashes[0].field==='Title'&&m.text(['theirs']).startsWith('Title: B\n')&&m.text(['mine']).startsWith('Title: A\n'),'the same field changed by both is asked');
+  m=mg(T.replace(/Contact:\n.*\n/,''),T,T);ok(!/Contact/.test(m.text()),'a field one side took out is out');
+  // notes
+  const N='# List\n\n- one\n- two\n- three\n\nText.\n';m=mg(N.replace('one','ONE'),N.replace('two','TWO'),N,true);ok(!m.clashes.length&&m.text()===N.replace('one','ONE').replace('two','TWO'),'in a note each list item stands by itself');
+  ok(mg('Title: x\n\na',"Title: x\n\nb",'Title: x\n\nc',true).clashes.length===1,'and a note has no title page');
+  // many edits on both sides of a long script: nothing is ever lost, and it's the same whichever side is mine
+  const long=[];for(let i=0;i<400;i++)long.push('INT. ROOM '+i+' - DAY','','Action number '+i+' goes here.','','MAYA','Line '+i+'.','');
+  let seed=5;const rnd=n=>{seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return (seed>>>0)%n},edit=tag=>{const x=long.slice(),t=[];for(const i of [...new Set([...Array(25)].map(()=>rnd(400)*7+2))].sort((a,b)=>b-a)){t.push(tag+i+'.');if(rnd(2))x[i]=tag+i+'.';else x.splice(i+1,0,'',tag+i+'.')}return {x:x.join('\n'),t}};
+  let lost=0,uneven=0;for(let k=0;k<60;k++){const a=edit('AA'),b=edit('BB'),L=long.join('\n'),r=mg(a.x,b.x,L),t=r.text(r.clashes.map(()=>'both'));if([...a.t,...b.t].some(z=>!t.includes(z)))lost++;if(!r.clashes.length&&mg(b.x,a.x,L).text()!==t)uneven++}
+  ok(!lost&&!uneven,'60 merges of 25 edits a side on a 400-scene script: no edit lost, and the same whoever is “mine”');
+  // fonts, sizes, colors
+  const K=(body,...w)=>({body,marks:w.map(([t,font])=>({from:body.indexOf(t),to:body.indexOf(t)+t.length,text:t,font}))}),out=B.replace('Rain on','Snow falls on');
+  const M=(b,a,t)=>X.mergeMarks('font',b,a,t,out).map(x=>out.slice(x.from,x.to)+'='+x.font).join();
+  ok(M(K(B),K(out,['A car','Lora']),K(B,['It leaves','Inter']))==='A car=Lora,It leaves=Inter','fonts added on both sides are both there, on their words');
+  ok(M(K(B,['A car','Lora'],['Hey','Lora']),K(out,['Hey','Lora']),K(B,['A car','Lora']))==='','one either side took off is off');
+  ok(M(K(B,['A car','Lora']),K(out,['A car','Mono']),K(B,['A car','Inter']))==='A car=Mono','the same words styled two ways: mine');
+  ok(M(K(B,['A car','Lora']),K(out,['A car','Lora']),K(B,['A car','Inter']))==='A car=Inter','changed only by them: theirs');
+  ok(JSON.stringify(X.mergeKeys({MAYA:'lead',BOB:'x'},{MAYA:'lead',BOB:'guest'},{MAYA:'main',JO:'extra',BOB:'x'}))==='{"MAYA":"main","BOB":"guest","JO":"extra"}'&&JSON.stringify(X.mergeKeys({a:{width:1,px:[1,2]}},{a:{width:3,px:[1,2]}},{a:{width:1,px:[5,6]}}))==='{"a":{"width":3,"px":[5,6]}}','roles and picture widths merge one by one');
+  // what a conflict copy grew from
+  const v0=B.replace('Rain on','Sun on'),v1=B,o1=R('A car','A truck'),o2=o1.replace('Hey.','Hey, you.'),c1=R('We close at four.','We never close.');
+  ok(X.commonBackup([o1,v1,v0],o2,c1)===1,'the starting point is the newest backup from before the split, not the original’s own later one');
+  ok(X.commonBackup([o1],o2,c1)===-1&&X.commonBackup([],o2,c1)===-1,'a backup with nothing older to check it by isn’t trusted');
+  m=mg(o2,c1,X.sharedLines(o2,c1));ok(m.text(m.clashes.map(()=>'both')).includes('A truck')&&m.text(m.clashes.map(()=>'both')).includes('We never close.'),'with none, what’s in only one of them is kept');
 }
 
 section('PDF bookmarks');

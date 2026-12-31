@@ -447,19 +447,37 @@ A synced folder, a co-writer in a shared Binder, or InText on another device can
 looks when you come back to its window and every 15 seconds, and asks before saving over a change it finds.
 
 - **You had nothing unsaved:** the new version loads, with a word saying so. The version you had goes to Backups first.
-- **You had unsaved changes:** InText asks which should win. **See what's different…** shows the two together, theirs in red and
-  yours in green, with the same choices along the bottom: keep yours, use theirs, or keep both (yours is saved as
-  "… (my version …)" beside it). Cancel, and your changes stay as they are and it asks again at the next save.
-- **Whichever version loses goes to Backups.** (After Keep both there's nothing to back up: both are files.)
+- **You had unsaved changes:** InText merges the two. It knows the version you both started from, so it can tell what each of you
+  changed since. Changes in different places all go in, with a word saying so; **See** shows what came in. Your cursor stays
+  where it was, and Undo takes back your own typing, not theirs.
+- **You both changed the same place:** only that is asked about: **Mine**, **Theirs** or **Both**. "The same place" means the same
+  paragraph, speech or title page field, or two new paragraphs in the same spot. If you change how Maya says a line while
+  someone else changes the line, you're asked, because putting the two together would make a speech neither of you wrote.
+  Cutting or moving a scene the other person changed asks too.
+- **Cancel,** and your changes stay unsaved on the Writing Desk; it asks again at the next save. **Choose a whole version…** keeps
+  yours, takes theirs, or keeps both, with yours saved as "… (my version …)" beside it.
 
-Cards work the same way. InText doesn't merge two versions: it shows you what differs, and you decide. Fonts, text sizes, text
-colors and picture widths are kept beside the text, and there the last device to save wins.
+Both versions go to Backups before a merge. When two people write at once, with nothing to ask about, that's at most every five
+minutes for each file, or Backups would fill up in an afternoon.
+
+Notes and cards merge the same way (in a note, each list item counts by itself). So do fonts, text sizes, text colors, character
+roles and picture widths; where you both styled the same words differently, yours stays. Writing done offline, or left unsaved in
+a crash, is merged too when you restore it. If the file has text above its title page, InText doesn't merge it, and asks for a
+whole version.
+
+This isn't live co-writing. InText merges when it saves and finds a change; it doesn't show someone else's typing as it happens.
 
 **Conflict copies.** When two devices save at once, Dropbox, Syncthing, Nextcloud and others keep both, one under a longer name
 ("Pilot (Pat's conflicted copy …)"). The Binder tab marks it **!** and the Binder check lists it. Click the **!**, press
-**Compare…** in the check, or choose **Compare with the original…** in its ⋯ menu to see the two together. Then keep the original
-and move the copy to the Trash, or **Use the copy…**: the original takes the copy's text, what it said goes to Backups, and the
-copy goes to the Trash. It works for the copies Keep both makes, too. The original has to be beside the copy, under its old name.
+**Compare…** in the check, or choose **Compare with the original…** in its ⋯ menu to see the two together. Then:
+
+- **Merge…** puts the two together. InText looks in Backups for the version both came from. If there isn't one, it keeps whatever
+  is in only one of them, and asks where they differ. You see the result before anything is saved.
+- **Use the copy…** gives the original the copy's text.
+- **Move the copy to the Trash…** keeps the original as it is.
+
+Merge and Use the copy put what the original said in Backups, and the copy in the Trash. It works for the copies Keep both makes,
+too. The original has to be beside the copy, under its old name.
 
 ### Compare with a backup
 

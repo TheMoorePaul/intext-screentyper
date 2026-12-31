@@ -13,8 +13,8 @@ folders and `.fountain`, `.md` and `.txt` files in a volume you can back up, ope
 - **The same Binders everywhere** you sign in.
 - **Keep writing when the connection drops.** InText holds on to your changes in the browser and saves them as soon as the
   server answers again. This works even if you reload the page or the server restarts meanwhile: when you open the screenplay,
-  InText offers the unsaved changes back. If the file changed elsewhere in the meantime (another device), it asks which to
-  keep, and keeping both is one of the choices.
+  InText offers the unsaved changes back. If the file changed elsewhere in the meantime (another device), the two are merged,
+  and it asks only about places both changed.
 - **Install it** from the browser's menu to have it in your dock or on your home screen.
 - **Safe saving, nothing lost**: every save is written to a hidden `.Name.saving` file and then swapped in, so a crash never
   leaves a half-written screenplay. Removing a file moves it to the Trash (`.intext-trash` in the volume). ⋯ › Restore from

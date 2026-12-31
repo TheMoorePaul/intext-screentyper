@@ -697,15 +697,17 @@ try{
       await js(`document.body.click()`);await sleep(200);await js(`window.intextBack&&!document.getElementById('ctx').hidden&&window.intextBack()`);await sleep(200);
       // the card changes on disk while it's open: one question, however much is typed meanwhile, and nothing else waits for it
       await sleep(1200);
-      await js(`navigator.storage.getDirectory().then(d=>d.getDirectoryHandle('Pilot')).then(d=>d.getDirectoryHandle('Characters')).then(d=>d.getFileHandle('Waitress.md')).then(f=>f.createWritable()).then(async w=>{await w.write('# Waitress\\n\\nChanged on another device.\\n');await w.close()})`);
+      await js(`navigator.storage.getDirectory().then(d=>d.getDirectoryHandle('Pilot')).then(d=>d.getDirectoryHandle('Characters')).then(d=>d.getFileHandle('Waitress.md')).then(async f=>{const t=(await (await f.getFile()).text()).trimEnd();const w=await f.createWritable();await w.write(t+' (changed on another device)\\n');await w.close()})`);
       await js(`document.querySelector('#cardpEd .cm-content').focus()`);await press('End','End',35,2);
-      await send('Input.insertText',{text:'\nmine A'});await sleep(1500);
-      const asked1=await js(`!document.getElementById('ask').hidden&&document.getElementById('askT').textContent==='This card changed outside InText'`);
+      await send('Input.insertText',{text:' mine A'});await sleep(1500);
+      const asked1=await js(`!document.getElementById('mgd').hidden&&document.getElementById('mgH').textContent==='This card changed outside InText'`);
       await js(`document.querySelector('#cardpEd .cm-content').focus()`);await press('End','End',35,2);await send('Input.insertText',{text:' and B'});await sleep(1500);
-      await js(`[...document.querySelectorAll('#ask button')].find(b=>b.textContent==='Keep my version (replace theirs)').click()`);await sleep(1800);
-      const again=await js(`!document.getElementById('ask').hidden&&document.getElementById('askT').textContent==='This card changed outside InText'`);
+      // (what was typed since changed the place asked about: it's asked anew, once)
+      await js(`document.querySelector('#mgList input[value="mine"]').click();document.getElementById('mgOk').click()`);await sleep(1200);
+      await js(`(()=>{const i=document.querySelector('#mgList input[value="mine"]');if(i){i.click();document.getElementById('mgOk').click()}})()`);await sleep(1800);
+      const again=await js(`!document.getElementById('mgd').hidden`);
       const disk=await fileIn('Characters','Waitress.md');
-      ok(asked1&&!again&&/mine A and B/.test(disk)&&!/another device/.test(disk),'a card changed elsewhere asks once; Keep my version saves everything typed meanwhile ('+JSON.stringify([asked1,again])+')');
+      ok(asked1&&!again&&/mine A and B/.test(disk)&&!/another device/.test(disk),'a card changed elsewhere asks about the place both changed; Mine saves everything typed meanwhile ('+JSON.stringify([asked1,again])+')');
       // the window gets smaller: the panel moves back inside it
       await js(`(()=>{const p=document.getElementById('cardp');p.style.right='auto';p.style.left=(innerWidth-p.offsetWidth-10)+'px'})()`);
       const W=await js('innerWidth'),H=await js('innerHeight');
@@ -1558,23 +1560,72 @@ try{
     ok(listed,'the Binder check lists the conflict copy, with Compare… beside it');
     await js(`document.querySelector('#auditList .cmpgo').click()`);await until(`!document.getElementById('cmpd').hidden`);
     const shown=await js(`({t:document.getElementById('cmpH').textContent,o:document.getElementById('cmpOut').innerText,b:[...document.querySelectorAll('#cmpd .dbtns button')].filter(b=>b.offsetParent).map(b=>b.textContent),a:document.getElementById('auditd').hidden,s:document.getElementById('cmpStat').textContent})`);
-    ok(shown.t==='Compare Two Versions'&&/We never close/.test(shown.o)&&/We close at four/.test(shown.o)&&shown.a&&/^Done\|Open the copy\|Move the copy to .*Trash…\|Use the copy…$/.test(shown.b.join('|')),'it opens the copy and the original side by side ('+JSON.stringify([shown.s,shown.b])+')');
+    ok(shown.t==='Compare Two Versions'&&/We never close/.test(shown.o)&&/We close at four/.test(shown.o)&&shown.a&&/^Done\|Open the copy\|Move the copy to .*Trash…\|Use the copy…\|Merge…$/.test(shown.b.join('|')),'it opens the copy and the original side by side ('+JSON.stringify([shown.s,shown.b])+')');
     await press('Use the copy');await until(`!document.getElementById('ask').hidden`);await press('Use the copy');await sleep(1800);
     ok(/We never close/.test(await get('Clash/Clash.fountain'))&&await get('Clash/'+copy)===null&&(await backups()).some(t=>/We close at four/.test(t))&&await js(`/We never close/.test(document.querySelector('#ed .cm-content').innerText)`),'Use the copy: the original takes its text, the old text is in Backups, the copy is in the Trash');
-    // changed elsewhere while there are unsaved edits
-    await js(`document.querySelector('#ed .cm-content').focus()`);await put('Clash/Clash.fountain',base.replace('A car idles.','A truck idles.'));
-    await send('Input.insertText',{text:'MY EDIT '});await until(`!document.getElementById('ask').hidden`);
-    await press('See what');await until(`!document.getElementById('cmpd').hidden`);await sleep(300);
-    const two=await js(`({t:document.getElementById('cmpH').textContent,o:document.getElementById('cmpOut').innerText,b:[...document.querySelectorAll('#cmpd .dbtns button')].filter(b=>b.offsetParent).map(b=>b.textContent),w:document.getElementById('cmpWho').innerText})`);
-    ok(two.t==='Their Version and Yours'&&/A truck idles/.test(two.o)&&/MY EDIT/.test(two.o)&&two.b.join('|')==='‹ Back|Keep both|Use theirs|Keep mine','a conflict: See what’s different… shows theirs and yours, and the choices with them ('+JSON.stringify(two.b)+')');
-    await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await sleep(400);
-    ok(await js(`document.getElementById('cmpd').hidden&&!document.getElementById('ask').hidden`),'Escape goes back to the question, which stays');
+    // changed elsewhere while there are unsaved edits, in another place: merged
+    const ed=()=>js(`document.querySelector('#ed .cm-content').innerText`),keyz=async(k,vk,mod=0)=>{await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:k,code:k,windowsVirtualKeyCode:vk,modifiers:mod});await send('Input.dispatchKeyEvent',{type:'keyUp',key:k,code:k,windowsVirtualKeyCode:vk,modifiers:mod});await sleep(150)};
+    const now=()=>get('Clash/Clash.fountain');
+    await js(`document.querySelector('#ed .cm-content').focus()`);await keyz('Home',36,2);await keyz('End',35);
+    await put('Clash/Clash.fountain',(await now()).replace('A car idles.','A truck idles.').replace('Rain on','Heavy rain on'));
+    await send('Input.insertText',{text:' MINE'});await sleep(1900);
+    let f=await now();
+    ok(/NIGHT MINE/.test(f)&&/A truck idles/.test(f)&&/Heavy rain/.test(f)&&/A truck idles/.test(await ed())&&await js(`document.getElementById('mgd').hidden&&document.getElementById('ask').hidden`)&&/^Merged 2 changes made outside InText/.test(await js(`document.getElementById('toast').textContent`)),'changes in different places are merged, with a word and nothing asked');
+    ok((await backups()).some(t=>/NIGHT MINE/.test(t)&&/A car idles/.test(t))&&(await backups()).some(t=>!/MINE/.test(t)&&/A truck idles/.test(t)),'both versions are in Backups as they were');
+    await js(`document.querySelector('#toast button').click()`);await sleep(300);
+    ok(await js(`!document.getElementById('cmpd').hidden&&document.getElementById('cmpH').textContent==='What Came In'&&/truck/.test(document.getElementById('cmpOut').innerText)&&!/MINE/.test(document.querySelector('#cmpOut .add').innerText)`),'See shows what came in');
+    await js(`document.getElementById('cmpX').click()`);await sleep(200);
+    await send('Input.insertText',{text:'!'});await sleep(200);const at=/NIGHT MINE!/.test(await ed());await keyz('z',90,2);await keyz('z',90,2);await sleep(1500);
+    ok(at&&!/MINE/.test(await ed())&&/A truck idles/.test(await now())&&/Heavy rain/.test(await now()),'the cursor stayed where I was writing, and Undo takes back my words, not theirs');
+    // the same place: the panel
+    await js(`document.querySelector('#ed .cm-content').focus()`);await keyz('Home',36,2);await keyz('End',35);
+    await put('Clash/Clash.fountain',(await now()).replace('INT. DINER - NIGHT','INT. DINER - LATER THAT NIGHT').replace('We never close.','We never, ever close.'));
+    await send('Input.insertText',{text:', STILL'});await until(`!document.getElementById('mgd').hidden`);await sleep(300);
+    const pn=await js(`({t:document.getElementById('mgH').textContent,m:document.getElementById('mgM').textContent,n:document.querySelectorAll('#mgList fieldset').length,x:document.getElementById('mgList').innerText,b:document.getElementById('mgOk').textContent,d:document.getElementById('mgOk').disabled})`);
+    ok(pn.t==='This screenplay changed outside InText'&&pn.n===1&&/NIGHT, STILL/.test(pn.x)&&/LATER THAT NIGHT/.test(pn.x)&&pn.b==='1 to choose'&&pn.d&&/Everything else is merged already/.test(pn.m),'a place both changed: only that is asked, and Merge waits for a choice ('+JSON.stringify([pn.b,pn.m])+')');
+    await keyz('Escape',27);ok(await js(`document.getElementById('mgd').hidden`)&&/STILL/.test(await ed())&&!/STILL/.test(await now()),'Escape leaves my edit unsaved, and writes nothing');
+    await send('Input.insertText',{text:' HERE'});await until(`!document.getElementById('mgd').hidden`);
+    await js(`document.querySelector('#mgList input[value="mine"]').click()`);ok(await js(`document.getElementById('mgOk').textContent==='Merge'&&!document.getElementById('mgOk').disabled`),'choosing makes Merge ready');
+    await js(`document.getElementById('mgOk').click()`);await sleep(1500);f=await now();
+    ok(/NIGHT, STILL HERE/.test(f)&&!/LATER/.test(f)&&/never, ever/.test(f)&&/never, ever/.test(await ed()),'Mine there, and their other change is in');
+    // one whole version instead
+    await put('Clash/Clash.fountain',f.replace('STILL HERE','THEIRS'));await js(`document.querySelector('#ed .cm-content').focus()`);await keyz('Home',36,2);await keyz('End',35);await send('Input.insertText',{text:' MY EDIT'});await until(`!document.getElementById('mgd').hidden`);
+    await press('Choose a whole');await until(`!document.getElementById('ask').hidden`);await press('See what');await until(`!document.getElementById('cmpd').hidden`);await sleep(200);
+    const two=await js(`({t:document.getElementById('cmpH').textContent,b:[...document.querySelectorAll('#cmpd .dbtns button')].filter(b=>b.offsetParent).map(b=>b.textContent)})`);
+    ok(two.t==='Their Version and Yours'&&two.b.join('|')==='‹ Back|Keep both|Use theirs|Keep mine','Choose a whole version… still offers one or the other, or both ('+JSON.stringify(two.b)+')');
+    await keyz('Escape',27);await sleep(300);ok(await js(`document.getElementById('cmpd').hidden&&!document.getElementById('ask').hidden`),'Escape goes back to the question, which stays');
     await press('See what');await until(`!document.getElementById('cmpd').hidden`);await press('Use theirs');await sleep(1500);
-    ok(/A truck idles/.test(await get('Clash/Clash.fountain'))&&!/MY EDIT/.test(await get('Clash/Clash.fountain'))&&(await backups()).some(t=>/MY EDIT/.test(t))&&await js(`!/MY EDIT/.test(document.querySelector('#ed .cm-content').innerText)`),'Use theirs loads it, and my unsaved words are in Backups');
+    ok(/THEIRS/.test(await now())&&!/MY EDIT/.test(await now())&&(await backups()).some(t=>/MY EDIT/.test(t))&&!/MY EDIT/.test(await ed()),'Use theirs loads it, and my unsaved words are in Backups');
+    // fonts and colors set on another device, the text unchanged
+    const body=(await now()).replace(/^[\s\S]*?(?=INT\. DINER)/,''),x=body.indexOf('truck'),sf='Clash/.binder/styles/'+await js(`navigator.storage.getDirectory().then(d=>d.getDirectoryHandle('Clash')).then(()=>'Clash.fountain.json')`);
+    await put(sf,JSON.stringify({roles:{MAYA:'main'},fonts:[],sizes:[],colors:[{from:x,to:x+5,color:'blue',text:'truck'}]}));await js(`window.dispatchEvent(new Event('focus'))`);
+    ok(await seen(`[...document.querySelectorAll('#ed .tc-blue')].some(e=>e.textContent==='truck')`,5000),'a text color set on another device appears by itself');
+    // …and with my own styling and text unsaved at the same time
+    const y=body.indexOf('Heavy');await put(sf,JSON.stringify({roles:{MAYA:'main'},fonts:[],sizes:[],colors:[{from:y,to:y+5,color:'red',text:'Heavy'},{from:x,to:x+5,color:'blue',text:'truck'}]}));
+    await js(`document.querySelector('#ed .cm-content').focus()`);await keyz('Home',36,2);await keyz('End',35);await send('Input.insertText',{text:' AGAIN'});await sleep(1700);
+    const sj=JSON.parse(await get(sf));ok(sj.colors.map(c=>c.text+c.color).sort().join()==='Heavyred,truckblue'&&sj.roles.MAYA==='main'&&await js(`!!document.querySelector('#ed .tc-red')`),'a save keeps the styling another device added ('+JSON.stringify(sj.colors)+')');
+    // written offline: InText closed before it could save, and the file changed meanwhile
+    f=await now();await js(`localStorage.setItem('fountain:unsaved:'+[...document.querySelectorAll('#x')].length+'','');(()=>{const k='fountain:unsaved:/web/Clash/Clash.fountain';localStorage.setItem(k,JSON.stringify({b:${JSON.stringify(f)},t:${JSON.stringify(f.replace('It leaves.','It leaves.').replace('A truck idles.','A truck idles. OFFLINE.'))},at:Date.now()}))})()`);
+    await put('Clash/Clash.fountain',f.replace('Heavy rain','No rain'));await js(`window.intextTestPath=1`);await load();
+    await js(`document.querySelector('#spRecent .rc[data-p$="/Clash"]').click()`);const offer=await seen(`!document.getElementById('ask').hidden&&/Unsaved changes found/.test(document.getElementById('askT').textContent)`,8000);
+    if(offer)await press('Restore my');await sleep(2200);f=await now();
+    ok(offer&&/OFFLINE/.test(f)&&/No rain/.test(f),'unsaved changes restored after the file changed elsewhere are merged with it');
     // changed elsewhere with nothing unsaved: loaded quietly, mine kept
     await js(`document.querySelector('#ed .cm-content').focus()`);await send('Input.insertText',{text:'JUST SAVED '});await sleep(1800);
-    await put('Clash/Clash.fountain',base.replace('A car idles.','A bus idles.'));await js(`window.dispatchEvent(new Event('focus'))`);
+    await put('Clash/Clash.fountain',(await now()).replace('A truck idles.','A bus idles.'));await js(`window.dispatchEvent(new Event('focus'))`);
     ok(await seen(`/A bus idles/.test(document.querySelector('#ed .cm-content').innerText)`,5000)&&(await sleep(500),(await backups()).some(t=>/JUST SAVED/.test(t))),'a change picked up by itself leaves the version you had in Backups');
+    // a conflict copy merged with its original, from the backup they both grew from
+    f=await now();const grew=f.replace('never, ever close','never close, slowly');
+    const stampB=(d)=>{const z=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+' '+z(d.getHours())+'-'+z(d.getMinutes())+'-'+z(d.getSeconds())};
+    await js(`(async()=>{let d=await navigator.storage.getDirectory();for(const x of ['Clash','.binder'])d=await d.getDirectoryHandle(x);await d.removeEntry('backups',{recursive:true});await d.getDirectoryHandle('backups',{create:true})})()`);
+    await put('Clash/.binder/backups/Clash '+stampB(new Date(Date.now()-9e6))+'.fountain',f.replace('A bus idles.','Nothing.'));await put('Clash/.binder/backups/Clash '+stampB(new Date(Date.now()-8e6))+'.fountain',f);
+    const cp2='Clash/Clash.sync-conflict-20261231-013000-ABCDEFG.fountain';await put(cp2,f.replace('A bus idles.','A tram idles.'));await put('Clash/Clash.fountain',grew);
+    await js(`window.dispatchEvent(new Event('focus'))`);await sleep(1200);await infobar('f');await js(`document.getElementById('bbRef').click()`);await sleep(900);
+    await js(`document.querySelector('#list .fr.conflict .cfl').click()`);await until(`!document.getElementById('cmpd').hidden`);await press('Merge');await sleep(700);
+    const rv=await js(`({h:document.getElementById('cmpH').textContent,n:document.getElementById('cmpNote').textContent,o:document.getElementById('cmpOut').innerText})`);
+    ok(rv.h==='Check the Merged Version'&&/^Going by the backup from/.test(rv.n)&&/A tram idles/.test(rv.o)&&!/−\s*[^\n]*slowly/.test(rv.o),'Merge… finds the backup the two grew from, and shows the result before saving ('+rv.n+')');
+    ok(!/tram/.test(await now()),'nothing is saved yet');await press('Use the merged');await sleep(2000);f=await now();
+    ok(/A tram idles/.test(f)&&/never close, slowly/.test(f)&&await get(cp2)===null,'the original has both, and the copy is in the Trash');
   }
   ok(await js(`window.__csp.length===0`),'still nothing blocked after using it (Binders, the Trash, the service worker)'+(await js(`window.__csp.join(', ')`).then(x=>x?': '+x:'')));
   // anything marked hidden really is hidden (a display rule in the stylesheet can override the hidden attribute; modals fade out instead)
