@@ -9,7 +9,8 @@ import {setSigner,closeOverlays,setShowFlags,createEditor,getItems,resetDoc,setT
 import {mdTags} from './markdown.js';
 import {ACTIONS,getKey,setKey,resetKey,resetAll,isCustom,onKeysChange,fromEvent,matches,defKey,clashes,isMac,display as keyText} from './keys.js';
 import {runTime,sectionEighths,secLevel,moveScene} from './scenes.js';
-import {diffLines,wordDiff,hunks,stats as diffStats,backupTime} from './diff.js';
+import {backupTime} from './diff.js';
+import {CONFLICT,compareHtml,originalName,sameText} from './versions.js';
 import {isNight} from './sun.js';
 import {locSetting,saveLocSetting,currentLocation,describe as describeLoc,fromSystem,lookUp,MODES as LOC_MODES} from './location.js';
 import {renameShelfItem,duplicateShelfItem,trashShelfItem,canShowInFolder,isDesktopApp,showInFolder,showInFolderLabel,isNative,fileSize,caseOnly,binderTrash,emptyBinderTrash,fileTime,isTauri,isWeb,pickFile,pickFolder,saveAs,writeText,readText,exists,ensureDir,renameFile,readTree as readTreeRaw,removePath,trashMovedLoose,trashName,copyFile,readBytes,writeBytes,appConfigPath,documentPath,pathKind,listDir,appWindow,readJson,writeJson,join,baseName,isAndroid,ANDROID_STORAGE,setFolderBrowser,makeBibleFolder,copyFolder,trashMovedBinder,acrossDrives,leaveBibleFolder,trashBible} from './native.js';
@@ -1231,7 +1232,7 @@ var dictBase={binder:new Set(),central:new Set()},dictGone={binder:new Set(),cen
 
 function failed(e){toast((e&&e.message)||String(e),6000)}
 // Local date and time safe for file names (no colons, which Windows forbids): 2026-12-07 14-30-05
-function stamp(){var d=new Date(),p=function(n){return String(n).padStart(2,'0')};return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+'-'+p(d.getMinutes())+'-'+p(d.getSeconds())}
+function stamp(d){d=d||new Date();var p=function(n){return String(n).padStart(2,'0')};return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+'-'+p(d.getMinutes())+'-'+p(d.getSeconds())}
 // Characters no OS accepts in a file name taken out, and any dots or spaces it starts with: a name like ".hidden" makes a
 // hidden file, which the Binder (like the Finder) doesn't list, so the screenplay would vanish and the Binder check would
 // then take its backups for leftovers
@@ -1550,10 +1551,9 @@ async function checkUnsaved(p,disk){
     view.dispatch({changes:{from:0,to:view.state.doc.length,insert:s.body}});    // one change, so Undo takes it back
     queueSave();toast('Restored your unsaved changes',3000);
   }else if(c==='keep'){
-    var dir=bpath('backups');await ensureDir(dir);
-    // named like any backup (backupName), so Compare With a Backup lists it and the structure audit knows whose it is. It used
+    // named like any backup (keepVersion), so Compare With a Backup lists it and the structure audit knows whose it is. It used
     // to say "unsaved" in its name, which neither of them understood (both still read those older names: diff.js, audit.js).
-    await writeText(join(dir,backupName(fileRel)),j.t);
+    await keepVersion(j.t);
     clearJournal(p);toast('Kept the unsaved text in Backups (Compare With a Backup can show it)',4000);
   }
 }
@@ -1605,28 +1605,52 @@ async function resolveMissing(){
 }
 // Closes a file that's gone, after keeping its text in Backups, and opens another one (or the Shelf for a loose screenplay)
 async function closeGone(){
-  try{await ensureDir(bpath('backups'));await writeText(join(bpath('backups'),backupName(fileRel)),composeText())}catch(e){}
+  try{await keepVersion(composeText(),styleNow())}catch(e){dirty=true;failed(e);return}     // (it can't be kept: the file stays open)
   clearTimeout(saveT);clearTimeout(renameT);dirty=false;clearJournal();fileRel=filePath=null;
   tree=await scanTree();
   if(loose){showSplash();return}
   var all=flatRels(tree);if(all.length)await openScript(all[0]);else{await newScriptIn('');offerTitlePage(fileRel)}
 }
-// The file changed on disk while we hold unsaved edits. Three ways out; canceling keeps the edits and asks again at the next save.
-async function resolveConflict(disk){
-  var choice=await ask({title:'This '+(mdMode?'note':'screenplay')+' changed outside InText',message:'Another app, person or sync service saved a different version. Which should win?',choices:[
-    {label:'Keep my version (replace theirs)',value:'mine'},
-    {label:'Use the version on disk (discard my unsaved changes)',value:'theirs'},
-    {label:'Keep both (save mine as a separate copy)',value:'both'}]});
-  if(choice==='mine')return true;
-  if(choice==='theirs'){reloadFrom(disk);return false}
-  if(choice==='both'){
-    var rel=await uniqueRel(dirOf(fileRel),scriptBase()+' (my version '+stamp()+')',extOf(fileRel));
-    await writeText(absPath(rel),composeText());
-    reloadFrom(disk);tree=await scanTree();renderDrawer();
-    toast('Your version was saved as “'+baseName(rel)+'”',5000);
-    return false;
+// Two versions of one file, and only one can stay in it. What each choice leaves behind goes to Backups first (keepVersion), so
+// no answer here can cost anyone their work. mine(): this side's text as it is now, theirs: the version on disk.
+// Resolves to 'mine', 'theirs' or 'both', or null (canceled: the edits stay unsaved, and it's asked again at the next save).
+async function whichWins(title,name,mine,theirs){
+  for(;;){
+    var ch=await ask({title:title,message:'Another app, person or sync service saved a different version'+(name?' of “'+name+'”':'')+'. Which should win? The other one is kept in Backups.',choices:[
+      {label:'See what’s different…',value:'see'},
+      {label:'Keep my version (replace theirs)',value:'mine'},
+      {label:'Use the version on disk (discard my unsaved changes)',value:'theirs'},
+      {label:'Keep both (save mine as a separate copy)',value:'both'}]});
+    if(ch!=='see')return ch;
+    // decided there, or back to the question
+    ch=await showVersions({title:'Their Version and Yours',from:'theirs',to:'yours',a:theirs,b:mine(),back:'‹ Back',
+      acts:[{label:'Keep both',value:'both'},{label:'Use theirs',value:'theirs'},{label:'Keep mine',value:'mine',pri:true}]});
+    if(ch)return ch;
   }
-  dirty=true;return false;
+}
+// The file changed on disk while we hold unsaved edits. Returns true when the save may go ahead (over the other version).
+async function resolveConflict(disk){
+  if(sameText(disk,composeText()))return true;                // both sides made the same change: nothing to choose between
+  var path=filePath,choice=await whichWins('This '+(mdMode?'note':'screenplay')+' changed outside InText','',composeText,disk);
+  if(!choice){dirty=true;return false}
+  // (the question may have been open a while: what's on disk now is the other version)
+  disk=await readText(path).catch(function(){return disk});
+  if(choice==='mine'){await keepVersion(disk);toast('Saved your version. The other one is in Backups.',5000);return true}
+  if(choice==='theirs'){await keepVersion(composeText(),styleNow());reloadFrom(disk);toast('This is the version on disk. Yours is in Backups.',5000);return false}
+  var rel=await uniqueRel(dirOf(fileRel),scriptBase()+' (my version '+stamp()+')',extOf(fileRel));
+  await writeText(absPath(rel),composeText());
+  reloadFrom(disk);tree=await scanTree();renderDrawer();
+  toast('Your version was saved as “'+baseName(rel)+'”',5000);
+  return false;
+}
+// The version on disk takes the place of what's on the Writing Desk, with nothing unsaved. What was here may be newer than the
+// last timed backup, so it's kept first, unless the last backup already says the same. False: something was typed or another file
+// was opened meanwhile, and nothing was replaced.
+async function takeDisk(disk){
+  var path=filePath;
+  if(!sameText(disk,diskText)&&!sameText(backedText,diskText))await keepVersion(diskText,styleNow());
+  if(dirty||path!==filePath)return false;
+  reloadFrom(disk);return true;
 }
 // Show the on-disk text in the editor, keeping the caret where it was.
 function reloadFrom(disk){
@@ -1637,11 +1661,15 @@ function reloadFrom(disk){
 }
 // Run when the window regains focus and every few seconds: pick up changes made outside InText (a collaborator's sync, another editor).
 // With unsaved edits nothing happens here; flush() notices the difference at the next save and asks.
+var taking=false;                                          // (the focus check and the timer can come together)
 async function checkExternal(){
-  if(!native||!filePath||dirty||ioBusy||moving)return;
+  if(!native||!filePath||dirty||ioBusy||moving||taking)return;
   if(!(await exists(filePath))){if(await resolveMissing())await flush();return}     // gone while InText was in the background (saved at once if asked)
   var disk=await readText(filePath);
-  if(disk!==diskText&&!dirty&&!ioBusy){reloadFrom(disk);toast('Updated: this '+(mdMode?'note':'screenplay')+' was changed outside InText',4000)}
+  if(disk===diskText||dirty||ioBusy||taking)return;
+  taking=true;
+  try{if(await takeDisk(disk))toast('Updated: this '+(mdMode?'note':'screenplay')+' was changed outside InText. The version you had is in Backups.',5000)}
+  finally{taking=false}
 }
 // Scripts the app created are named from their title. This waits for a pause in typing (a title is written letter by letter,
 // and renaming on every letter would be silly), never overwrites an existing file, and leaves files you named yourself alone.
@@ -1664,7 +1692,26 @@ function scheduleBackups(){clearInterval(bkTimer);bkTimer=setInterval(function()
 // itself, so these copies are the only way back to an earlier version.
 // The one place a backup's name is made: "<path, folders joined with ' - '> <YYYY-MM-DD HH-MM-SS><ext>" (diff.js backupTime and
 // audit.js backupOwner read it back)
-function backupName(rel){return backupBaseOf(rel)+' '+stamp()+extOf(rel)}
+function backupName(rel,d){return backupBaseOf(rel)+' '+stamp(d)+extOf(rel)}
+// A backup's name goes down to the second. Two in one second (the version kept as another one loads, and that one's own first
+// backup) must not share it, or the second would replace the first: it takes the next free second.
+async function freeBackup(dir,rel){
+  for(var t=Date.now();;t+=1000){var n=backupName(rel,new Date(t));if(!(await exists(join(dir,n))))return n}
+}
+// Where the open file's backups go, and its name there (a Bible note's are in the Bible's own, .bible/backups, as
+// "Bible Notes/Show Rules <time>.md")
+function backupSpot(){var bn=bibleNoteHere();return {bible:bn,dir:bn?bibleBackupDir(bible):bpath('backups'),rel:bn?BIBLE_NOTES+'/'+fileRel:fileRel}}
+// Keeps one version of the open file's text in Backups, whether or not it's the one on the Writing Desk. st: its styling (styleNow),
+// when it is. A version that can't be kept is an error, not a shrug: the caller mustn't go on to replace it.
+async function keepVersion(text,st){
+  if(!native||!binder||!filePath||!String(text).trim())return;
+  var to=backupSpot();await ensureDir(to.dir);
+  var name=await freeBackup(to.dir,to.rel);await writeText(join(to.dir,name),text);
+  // the text first: a styling file is never there without its backup (backupExtras sweeps one whose backup is gone)
+  if(st)await writeSide(to.dir,name,st).catch(function(e){console.warn('backup styling',e)});
+  if(to.bible)thinBibleBackups(bible).catch(function(){});
+}
+var backedText=null;                                       // the text of the open file's last backup
 // orig: the file exactly as it was read, for the backup made as it opens. A backup is otherwise what InText has understood of
 // it; if InText ever misread something, that first backup still holds every line of the file as it was.
 async function backup(orig){
@@ -1674,12 +1721,7 @@ async function backup(orig){
   // a change of font, text size or picture width alone is worth a backup too (the text is then the same as the last one)
   var sig=t+(st?'\u0000'+JSON.stringify([st.fonts,st.sizes,st.images,st.colors]):'');
   if(sig===lastBackup)return;
-  // (a Bible note: in the Bible's own backups, .bible/backups, as "Bible Notes/Show Rules <time>.md")
-  var bn=bibleNoteHere(),dir=bn?bibleBackupDir(bible):bpath('backups'),name=backupName(bn?BIBLE_NOTES+'/'+fileRel:fileRel);await ensureDir(dir);
-  await writeText(join(dir,name),t);
-  if(bn)thinBibleBackups(bible).catch(function(){});
-  // the text first: a styling file is never there without its backup (backupExtras sweeps one whose backup is gone)
-  if(st)await writeSide(dir,name,st).catch(function(e){console.warn('backup styling',e)});
+  await keepVersion(t,st);backedText=t;
   lastBackup=sig;
 }
 
@@ -2010,7 +2052,7 @@ document.addEventListener('visibilitychange',function(){if(document.hidden)saveP
 window.addEventListener('pagehide',savePos);
 function setScript(rel,text,auto){
   if(filePath)savePos();                                    // the one being left
-  fileRel=rel;filePath=absPath(rel);autoNamed=auto;dirty=false;lastBackup=null;diskText=text;fileEol=/\r\n/.test(text)?'\r\n':'\n';
+  fileRel=rel;filePath=absPath(rel);autoNamed=auto;dirty=false;lastBackup=backedText=null;diskText=text;fileEol=/\r\n/.test(text)?'\r\n':'\n';
   var note=isNoteName(rel);closeTitlePanel();
   if(cardp&&(cardp.b!==binder||cardp.rel===rel))closeCardPanel().catch(failed);   // one file is never open twice
   // A note is just text: no title page to split off and nothing hidden from the editor.
@@ -2344,12 +2386,13 @@ async function sortNotes(moves){
 // Several screenplays at the top of the Binder: offer to move all but the newest into Old Drafts. "Not now" asks next time;
 // "Keep them here" stops asking until the screenplays at the top change. Nothing happens if their times can't be told.
 // Not in a Series Binder (its episodes sit at the top on purpose). An Untitled screenplay, not yet named, doesn't count: it's
-// someone starting something, not the newest draft of what's there. "Keep them here" means for good (Binder Settings can offer
+// someone starting something, not the newest draft of what's there. Nor does a conflict copy beside its
+// original: it's another version of the same draft, and being newer it would have sent the original away. "Keep them here" means for good (Binder Settings can offer
 // it again); before, it lasted only until the screenplays at the top changed.
 async function offerOldDrafts(){
   if(loose||!binder)return;
   var b=binder;if((await kindOf(b))==='series'||b!==binder)return;
-  var roots=flatRels(tree).filter(function(r){return r.indexOf('/')<0&&/\.fountain$/i.test(r)&&!/^Untitled( \d+)?\.fountain$/i.test(r)});
+  var roots=flatRels(tree).filter(function(r){return r.indexOf('/')<0&&/\.fountain$/i.test(r)&&!/^Untitled( \d+)?\.fountain$/i.test(r)&&!originalOf(r)});
   if(roots.length<2)return;
   var key=roots.slice().sort().join('\n'),kept=store('fountain:keepdrafts:'+b);if(kept==='*'||kept===key)return;
   var times=await Promise.all(roots.map(function(r){return fileTime(absPath(r))}));
@@ -3328,7 +3371,7 @@ async function trashTogether(dir,names,label,b,home){
 }
 async function auditBinder(){
   if(loose||!binder||!tree)return [];
-  var b=binder,F=[],rels=flatRels(tree),have=new Set(rels),add=function(group,id,text,fix){F.push({group:group,id:id,text:text,fix:fix||null})};
+  var b=binder,F=[],rels=flatRels(tree),have=new Set(rels),add=function(group,id,text,fix,copy){F.push({group:group,id:id,text:text,fix:fix||null,copy:copy||null})};
   var nm=function(r){return '“'+baseName(r).replace(SCRIPTX,'')+'”'},list=function(a){return a.slice(0,4).join(', ')+(a.length>4?' and '+(a.length-4)+' more':'')};
   // -- card lists
   var listed={characters:new Set(),scenes:new Set()};
@@ -3425,7 +3468,7 @@ async function auditBinder(){
     });
   });
   rels.filter(function(x){return CONFLICT.test(baseName(x))}).forEach(function(x){
-    add('Folders and names','conflict:'+x,nm(x)+' looks like a copy a sync service made when two versions clashed. Compare it with the original and keep what you need; InText leaves it alone.')});
+    add('Folders and names','conflict:'+x,nm(x)+' looks like a copy a sync service made when two versions clashed. '+(originalOf(x)?'Compare it with the original, then keep the one that’s right.':'Its original isn’t beside it: open it, and keep what you need.'),null,originalOf(x)?x:null)});
   // -- in the notes
   for(var ns2 in notePics)notePics[ns2].forEach(function(m){if(!images[m.name]&&bibleImgNames.indexOf(m.name)<0&&inames.indexOf(m.name)<0)add('In the notes','notepic:'+ns2+':'+m.name,nm(ns2)+', line '+m.line+': the picture “'+m.name+'” isn’t in this Binder. Put it back, or remove the line.')});
   // -- in the screenplays
@@ -3478,7 +3521,7 @@ async function runAudit(){
     var fs=F.map(function(f,i){return [f,i]}).filter(function(x){return x[0].group===g});if(!fs.length)return '';
     return '<h3>'+esc(g)+'</h3>'+fs.map(function(x){var f=x[0],i=x[1];
       return f.fix?'<label class="afix"><input type="checkbox" data-i="'+i+'" checked><span>'+esc(f.text)+'</span></label>'
-        :'<div class="anote"><span aria-hidden="true">i</span><span>'+esc(f.text)+'</span></div>'}).join('');
+        :'<div class="anote"><span aria-hidden="true">i</span><span>'+esc(f.text)+(f.copy?' <button class="cmpgo" data-copy="'+esc(f.copy)+'">Compare…</button>':'')+'</span></div>'}).join('');
   }).join('');
   auditCount();
   await new Promise(function(res){auditDone=res;$('auditd').hidden=false});
@@ -3491,6 +3534,13 @@ function auditCount(){
   $('auditX').textContent=boxes.length?'Leave it':'OK';
 }
 $('auditList').addEventListener('change',auditCount);
+// Compare… beside a conflict copy. The check closes without marking anything as left (what's still there is listed again the next
+// time the Binder opens), but what comes after it, such as the Old Drafts offer, waits until the comparing is done.
+$('auditList').addEventListener('click',function(e){
+  var b=e.target.closest('.cmpgo');if(!b)return;
+  var after=auditDone;auditDone=null;$('auditd').hidden=true;
+  compareCopy(b.dataset.copy).catch(failed).then(function(){if(after)after()});
+});
 function closeAudit(){$('auditd').hidden=true;var d=auditDone;auditDone=null;if(d)d()}
 $('auditX').onclick=function(){
   store('fountain:auditleft:'+binder,JSON.stringify(auditFound.map(function(f){return f.id})));closeAudit();
@@ -3841,9 +3891,6 @@ var ICON_NOTE='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 1.5h6l3
 var ICON_CARDS_BACK='<path d="M4.5 2.5h9v7" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" opacity=".55"/>';
 var ICON_CHARCARDS='<svg viewBox="0 0 16 16" aria-hidden="true">'+ICON_CARDS_BACK+'<rect x="1.5" y="4.5" width="10" height="9" rx=".8" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="6.5" cy="7.6" r="1.6" fill="currentColor"/><path d="M3.6 12.6c.4-1.8 1.6-2.6 2.9-2.6s2.5.8 2.9 2.6" fill="currentColor"/></svg>';
 var ICON_SCNCARDS='<svg viewBox="0 0 16 16" aria-hidden="true">'+ICON_CARDS_BACK+'<rect x="1.5" y="4.5" width="10" height="9" rx=".8" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="4" y="7" width="5" height="4" fill="currentColor"/><path d="M2.9 6.6v.8M2.9 8.6v.8M2.9 10.6v.8M10.1 6.6v.8M10.1 8.6v.8M10.1 10.6v.8" stroke="currentColor" stroke-width=".9"/></svg>';
-// Names sync services give the copy they make when two versions clash: Dropbox and Nextcloud ("conflicted copy"), Syncthing
-// (".sync-conflict-"), Resilio and others ("(conflict)", ".conflict")
-var CONFLICT=/conflicted copy|\.sync-conflict-\d|\(conflict(ed)?\)|\.conflict\b/i;
 function fileIcon(name){var n=isNoteName(name);return '<span class="ficon '+(n?'note':'script')+'" title="'+(n?'Note':'Screenplay')+'">'+(n?ICON_NOTE:ICON_SCRIPT)+'</span>'}
 function treeHtml(nodes,depth){
   return nodes.map(function(n){
@@ -3862,7 +3909,7 @@ function treeHtml(nodes,depth){
       return '<div class="fr dir'+(open?' open':'')+'"'+a+' data-dir="1" style="'+pad+'"><span class="tg"></span><span class="ficon dir">'+ICON_FOLDER+'</span><span class="fn">'+esc(n.name)+'</span><button class="mo" aria-label="Actions">⋯</button></div>'
         +'<div class="kids'+(open?' open':'')+'"><div class="ki">'+treeHtml(n.children,depth+1)+'</div></div>';
     }
-    var cf=CONFLICT.test(n.name)?'<span class="cfl" title="A sync service made this copy when two versions clashed. Open it and compare, then keep what you need.">!</span>':'';
+    var cf=CONFLICT.test(n.name)?'<span class="cfl" title="A sync service made this copy when two versions clashed. Click to compare it with the original.">!</span>':'';
     return '<div class="fr'+(n.rel===fileRel?' cur':'')+(cf?' conflict':'')+'"'+a+' style="'+pad+'"><span class="tg"></span>'+fileIcon(n.name)+'<span class="fn">'+esc(isNoteName(n.name)?n.name:n.name.replace(/\.fountain$/i,''))+'</span>'+cf+'<button class="mo" aria-label="Actions for '+esc(n.name)+'">⋯</button></div>';
   }).join('');
 }
@@ -4153,7 +4200,7 @@ function rowMenu(rel,isDir){
   return isDir
     ?cardsOpen.concat([{label:'New screenplay here',run:go('newscript')},{label:'New note here',run:go('newnote')},{label:'New folder here',run:go('newfolder')},{sep:1},{label:'Rename…',run:go('rename')},{label:'Move to…',run:go('move')},{sep:1},{label:'Delete…',run:go('delete')}])
     :loose?[{label:'Rename…',run:go('rename')},{label:'Move or copy to Binder…',run:go('tobinder')},{sep:1},{label:'Delete…',run:go('delete')}]
-    :[{label:'Open',run:go('open')},{label:'Rename…',run:go('rename')},{label:'Duplicate',run:go('duplicate')}].concat(isNoteName(rel)?[{label:'Make a screenplay copy',run:go('toscreenplay')}]:[],[{label:'Move to…',run:go('move')},{label:'Move or copy to Binder…',run:go('tobinder')},{sep:1},{label:'Delete…',run:go('delete')}]);
+    :[{label:'Open',run:go('open')}].concat(originalOf(rel)?[{label:'Compare with the original…',run:function(){compareCopy(rel).catch(failed)}}]:[],[{label:'Rename…',run:go('rename')},{label:'Duplicate',run:go('duplicate')}],isNoteName(rel)?[{label:'Make a screenplay copy',run:go('toscreenplay')}]:[],[{label:'Move to…',run:go('move')},{label:'Move or copy to Binder…',run:go('tobinder')},{sep:1},{label:'Delete…',run:go('delete')}]);
 }
 // Clicks inside the Binder tab. Returns true when the click was one of ours.
 function treeClick(e){
@@ -4187,6 +4234,7 @@ function treeClick(e){
   if(row.classList.contains('ro'))return true;              // a folder row in the All binders view: display only
   var rel=row.dataset.rel,isDir=!!row.dataset.dir;
   if(e.target.closest('.mo')){var r=e.target.getBoundingClientRect();showCtx(r.left,r.bottom,rowMenu(rel,isDir));return true}
+  if(e.target.closest('.cfl')&&originalOf(rel)){compareCopy(rel).catch(failed);return true}
   // a card folder: a click opens its grid, a double-click unfolds its cards (dblclick, below). A mouse click waits a beat in
   // case it's the first of two, so a double-click doesn't open the grid on the way; Enter (a click with no mouse, e.detail 0)
   // and a tap of a finger or pen open it at once (the click says what made it; older browsers don't: a phone counts as a tap).
@@ -4919,7 +4967,7 @@ async function openCardPanel(rel,side){
   await closeCardPanel();
   if(fileRel===rel&&!onBible){view.focus();return}         // it's the file the editor is showing: nothing to float
   var path=onBible?bibleCardPath(rel):absPath(rel),text=await readDoc(path);
-  var c={b:binder,rel:rel,path:path,disk:text,eol:/\r\n/.test(text)?'\r\n':'\n',dirty:false,t:0,bibleSide:onBible};
+  var c={b:binder,rel:rel,path:path,disk:text,eol:/\r\n/.test(text)?'\r\n':'\n',dirty:false,t:0,bibleSide:onBible,bible:bible};
   // the title bar says what kind of card it is; the card's own first heading already says whose (or which scene)
   var nm=baseName(rel).replace(/\.md$/i,''),kd=rel.indexOf(CARD_FOLDERS.characters+'/')===0?'Character Card':rel.indexOf(CARD_FOLDERS.scenes+'/')===0?'Scene Card':nm;
   $('cardpT').textContent=kd+(onBible?' · Bible':'');$('cardpT').title=nm;$('cardp').setAttribute('aria-label',kd+(onBible?' in the Bible':'')+': '+nm);$('cardp').hidden=false;placeCardPanel();
@@ -4942,16 +4990,17 @@ async function flushCard(){
       // The question is asked once, and nothing waits for the answer: the screenplay goes on saving (flush calls this),
       // and what's typed in the card meanwhile is saved once it's answered, by the rule chosen.
       c.asking=true;c.dirty=true;
-      ask({title:'This card changed outside InText',message:'Another app, person or sync service saved a different version of “'+baseName(c.rel)+'”. Which should win?',choices:[
-        {label:'Keep my version (replace theirs)',value:'mine'},
-        {label:'Use the version on disk (discard my unsaved changes)',value:'theirs'},
-        {label:'Keep both (save mine as a separate copy)',value:'both'}]}).then(async function(ch){
+      var mineNow=function(){var t=c.view&&cardp===c?c.view.state.doc.toString():text.replace(/\r\n/g,'\n');return c.eol!=='\n'?t.replace(/\n/g,c.eol):t};
+      // the version not chosen, in the card's own backups (its Binder's, or the Bible's)
+      var keep=async function(t){if(!t.trim())return;var d=c.bibleSide?bibleBackupDir(c.bible):join(join(c.b,'.binder'),'backups');await ensureDir(d);await writeText(join(d,await freeBackup(d,c.rel)),t)};
+      whichWins('This card changed outside InText',baseName(c.rel),mineNow,disk).then(async function(ch){
         c.asking=false;
-        var now=c.view&&cardp===c?c.view.state.doc.toString():text.replace(/\r\n/g,'\n');if(c.eol!=='\n')now=now.replace(/\n/g,c.eol);
-        if(ch==='mine'){c.disk=await readText(c.path).catch(function(){return disk});c.dirty=true;return flushCard()}
+        var now=mineNow(),there=await readText(c.path).catch(function(){return disk});
+        if(ch==='mine'){await keep(there);c.disk=there;c.dirty=true;return flushCard()}
         if(ch==='theirs'||ch==='both'){
-          if(ch==='both'&&c.b===binder){var rel=await uniqueRel(dirOf(c.rel),baseName(c.rel).replace(/\.md$/i,'')+' (mine)','.md');await writeText(absPath(rel),now);tree=await scanTree();renderDrawer();toast('Your version is kept as “'+baseName(rel)+'”.',4000)}
-          c.disk=disk;c.dirty=false;if(cardp===c)resetDoc(c.view,disk.replace(/\r\n?/g,'\n'),'md');
+          if(ch==='both'&&c.b===binder&&!c.bibleSide){var rel=await uniqueRel(dirOf(c.rel),baseName(c.rel).replace(/\.md$/i,'')+' (mine)','.md');await writeText(absPath(rel),now);tree=await scanTree();renderDrawer();toast('Your version is kept as “'+baseName(rel)+'”.',4000)}
+          else{await keep(now);toast('Your version of the card is in Backups.',4000)}
+          c.disk=there;c.dirty=false;if(cardp===c)resetDoc(c.view,there.replace(/\r\n?/g,'\n'),'md');
         }
         // (no answer: asked again at the next save)
       }).catch(function(e){c.asking=false;failed(e)});
@@ -5374,7 +5423,7 @@ async function openCompare(pick){
   if(!cmpList.length){toast('No backups of this '+(mdMode?'note':'screenplay')+' yet. InText makes one every '+backupMinutes()+' minutes while you write.',5000);return}
   $('cmpSel').innerHTML=cmpList.map(function(b,i){return '<option value="'+i+'">'+esc(whenText(b.time))+'</option>'}).join('');
   var at=Math.max(0,cmpList.findIndex(function(b){return b.name===pick}));$('cmpSel').value=String(at);
-  $('cmpAll').hidden=!pick;
+  cmpMode(false);$('cmpAll').hidden=!pick;
   $('cmpd').hidden=false;await showCompare(at);
 }
 /* --- Backups (the bottom left of the Binder tab) ---
@@ -5423,44 +5472,93 @@ $('cmpAll').onclick=function(){closeCompare();openBackupList().catch(failed)};
 async function showCompare(i){
   var b=cmpList[i];if(!b)return;
   var old=(await readText(join(bpath('backups'),b.name))).replace(/\r\n/g,'\n'),now=composeText().replace(/\r\n/g,'\n');
-  var ops=diffLines(old.split('\n'),now.split('\n')),st=diffStats(ops);
-  $('cmpStat').textContent=!st.add&&!st.del?'No changes since then':(st.del?'−'+st.del+' ':'')+(st.add?'+'+st.add:'')+' lines';
-  if(!st.add&&!st.del){$('cmpOut').innerHTML='<div class="cmpsame">This '+(mdMode?'note':'screenplay')+' is the same as that backup.</div>';return}
-  var h=hunks(ops,3),html=[];
-  // a removed line right before an added one is shown as one edited line: the changed words are marked in each
-  for(var k=0;k<h.length;k++){
-    var o=h[k];
-    if(o.t==='skip'){html.push('<div class="cmpskip">⋯ '+o.n+' unchanged line'+(o.n===1?'':'s')+'</div>');continue}
-    if(o.t==='-'&&h[k+1]&&h[k+1].t==='+'){
-      var w=wordDiff(o.text,h[k+1].text);
-      html.push('<div class="cmpl del"><i>−</i><span>'+w.filter(function(x){return x.t!=='+'}).map(function(x){return x.t==='-'?'<mark>'+esc(x.text)+'</mark>':esc(x.text)}).join('')+'</span></div>');
-      html.push('<div class="cmpl add"><i>+</i><span>'+w.filter(function(x){return x.t!=='-'}).map(function(x){return x.t==='+'?'<mark>'+esc(x.text)+'</mark>':esc(x.text)}).join('')+'</span></div>');
-      k++;continue;
-    }
-    html.push('<div class="cmpl'+(o.t==='-'?' del':o.t==='+'?' add':'')+'"><i>'+(o.t==='-'?'−':o.t==='+'?'+':'')+'</i><span>'+(esc(o.text)||'&nbsp;')+'</span></div>');
-  }
-  $('cmpOut').innerHTML=html.join('');$('cmpOut').scrollTop=0;
+  drawCompare(old,now,'No changes since then','This '+(mdMode?'note':'screenplay')+' is the same as that backup.');
 }
+// The changes from one text to another, in the Compare screen (versions.js compareHtml)
+function drawCompare(a,b,none,same){
+  var r=compareHtml(a,b);
+  $('cmpStat').textContent=r.html?(r.del?'−'+r.del+' ':'')+(r.add?'+'+r.add:'')+' lines':none;
+  $('cmpOut').innerHTML=r.html||'<div class="cmpsame">'+esc(same)+'</div>';$('cmpOut').scrollTop=0;
+}
+/* The same screen for two versions that aren't a backup and now: a file changed outside InText, or a sync service's copy and its
+   original. from and to say whose each is; acts are the ways out, along the bottom. Resolves to the one pressed, or null. */
+var cmpDone=null;                                           // set while two versions are showing; a backup's own controls are hidden
+function cmpMode(two){
+  $('cmpBk').hidden=two;$('cmpWho').hidden=!two;$('cmpRestore').hidden=two;$('cmpActs').hidden=!two;if(two)$('cmpAll').hidden=true;
+  if(!two){$('cmpH').textContent='Compare With a Backup';$('cmpX').textContent='Done';$('cmpX').classList.add('pri')}
+}
+function showVersions(o){
+  return new Promise(function(res){
+    cmpMode(true);
+    $('cmpH').textContent=o.title;$('cmpX').textContent=o.back||'Done';$('cmpX').classList.toggle('pri',!o.back);
+    $('cmpWho').innerHTML='<span class="cmpl del"><i>−</i>only in '+esc(o.from)+'</span><span class="cmpl add"><i>+</i>only in '+esc(o.to)+'</span>';
+    drawCompare(o.a,o.b,'No differences','The two are the same, word for word.');
+    $('cmpActs').innerHTML=o.acts.map(function(a){return '<button data-act="'+esc(a.value)+'"'+(a.pri?' class="pri"':'')+'>'+esc(a.label)+'</button>'}).join('');
+    cmpDone=res;$('cmpd').hidden=false;
+  });
+}
+function pickVersion(v){var d=cmpDone;cmpDone=null;closeCompare();if(d)d(v)}
+$('cmpActs').onclick=function(e){var b=e.target.closest('[data-act]');if(b)pickVersion(b.dataset.act)};
 $('cmpSel').onchange=function(){showCompare(+this.value).catch(failed)};
-function closeCompare(){$('cmpd').hidden=true;$('cmpOut').innerHTML='';view.focus()}
+function closeCompare(){$('cmpd').hidden=true;$('cmpOut').innerHTML='';view.focus();var d=cmpDone;cmpDone=null;if(d)d(null)}
 $('cmpX').onclick=closeCompare;
 $('cmpd').addEventListener('click',function(e){if(e.target===this)closeCompare()});
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('cmpd').hidden)closeCompare()});
+// Puts another version's text on the Writing Desk in place of the open file's, as one change (Undo takes it back). side: that
+// version's styling, if it was kept. Returns the pictures and fonts put back in the Binder with it.
+async function putBack(text,side){
+  // fonts and text sizes: replacing the whole text would drop them all (and the next save would write that), so they're put
+  // back afterwards wherever their words are found again, as after a sync (editor.js markSet put)
+  var keepF=getFontMarks(view),keepS=getSizeMarks(view),keepC=getColorMarks(view);
+  if(mdMode)view.dispatch({changes:{from:0,to:view.state.doc.length,insert:text.replace(/\r\n/g,'\n')}});
+  else{var s=splitMeta(text.replace(/\r\n/g,'\n'));takeMeta(s);setMetaInputs();view.dispatch({changes:{from:0,to:view.state.doc.length,insert:s.body}})}
+  // a backup with its styling (0.40 on) brings back its fonts, text sizes and pictures; an older one keeps today's
+  var back=[];
+  if(side&&typeof side==='object'){back=await restoreSide(bpath('backups'),side);setFontMarks(view,side.fonts||[]);setSizeMarks(view,side.sizes||[]);setColorMarks(view,side.colors||[])}
+  else{setFontMarks(view,keepF);setSizeMarks(view,keepS);setColorMarks(view,keepC)}
+  return back;
+}
+/* --- A copy and its original ---
+   When two versions clash, a sync service leaves one beside the other under a longer name, and InText's own Keep both does the
+   same. The copy's ⋯ menu, its ! mark and the Binder check all open the two here: see what differs, then keep the one that's
+   right. Nothing is decided by itself. */
+// The file a copy in this Binder was made from, or null (not a copy, or its original isn't beside it any more)
+function originalOf(rel){
+  var n=originalName(baseName(rel)),d=dirOf(rel),o=n&&(d?d+'/':'')+n;
+  return o&&flatRels(tree||[]).indexOf(o)>-1?o:null;
+}
+async function compareCopy(copy){
+  var orig=originalOf(copy);if(!orig)return;
+  await flush();if(dirty)return;
+  var a=await readDoc(absPath(copy)),b=await readDoc(absPath(orig)),same=sameText(a,b);
+  var ch=await showVersions({title:'Compare Two Versions',from:'the copy',to:'“'+baseName(orig).replace(/\.[^.]+$/,'')+'”',a:a,b:b,
+    acts:[{label:'Open the copy',value:'open'},{label:'Move the copy to '+trashName+'…',value:'trash'}].concat(same?[]:[{label:'Use the copy…',value:'use'}])});
+  if(ch==='open')return openScript(copy);
+  if(ch==='trash')return deleteItem(copy,false);
+  if(ch==='use')return useCopy(copy,orig);
+}
+// The copy's version was the right one: the original takes its text (keeping its name, and its fonts and colors wherever their words
+// still are), and the copy, now the same, goes to the Trash.
+async function useCopy(copy,orig){
+  if(!await ask({title:'Use the copy’s version?',message:'“'+baseName(orig)+'” becomes what’s in the copy. What it says now goes to Backups first, and the copy goes to the '+trashName+'.',ok:'Use the copy'}))return;
+  var text=await readDoc(absPath(copy));
+  if(fileRel!==orig)await openScript(orig);
+  if(fileRel!==orig)return;                                   // (it couldn't be opened, and said why)
+  await loadStyles();                                         // its fonts and colors, before the text they sit on is replaced
+  await keepVersion(composeText(),styleNow());
+  await putBack(text,null);dirty=true;await flush();
+  if(dirty)return;                                            // not saved (it changed again, and the question was canceled): the copy stays
+  await removePath(absPath(copy));
+  tree=await scanTree();renderDrawer();
+  toast('“'+baseName(orig)+'” is the copy’s version now. What it said before is in Backups.',6000);
+}
 $('cmpRestore').onclick=async function(){
   var b=cmpList[+$('cmpSel').value];if(!b)return;
   if(!await ask({title:'Restore the backup from '+whenText(b.time)+'?',message:'The '+(mdMode?'note':'screenplay')+' goes back to that version. What’s there now is saved as a backup first, so you can come back to it here.',ok:'Restore'}))return;
   try{
     lastBackup=null;await backup();                              // what's there now, kept
     var text=await readText(join(bpath('backups'),b.name)),side=await readJson(sidePath(bpath('backups'),b.name),null);   // (a note's has only its text colors)
-    // fonts and text sizes: replacing the whole text would drop them all (and the next save would write that), so they're put
-    // back afterwards wherever their words are found again, as after a sync (editor.js markSet put)
-    var keepF=getFontMarks(view),keepS=getSizeMarks(view),keepC=getColorMarks(view);
-    if(mdMode)view.dispatch({changes:{from:0,to:view.state.doc.length,insert:text.replace(/\r\n/g,'\n')}});
-    else{var s=splitMeta(text.replace(/\r\n/g,'\n'));takeMeta(s);setMetaInputs();view.dispatch({changes:{from:0,to:view.state.doc.length,insert:s.body}})}
-    // a backup with its styling (0.40 on) brings back its fonts, text sizes and pictures; an older one keeps today's
-    var back=[];
-    if(side&&typeof side==='object'){back=await restoreSide(bpath('backups'),side);setFontMarks(view,side.fonts||[]);setSizeMarks(view,side.sizes||[]);setColorMarks(view,side.colors||[])}
-    else{setFontMarks(view,keepF);setSizeMarks(view,keepS);setColorMarks(view,keepC)}
+    var back=await putBack(text,side);
     queueSave();closeCompare();
     toast('Restored the backup from '+whenText(b.time)+(side?(mdMode?', with its text colors':', with its fonts, text sizes, colors and pictures'):'')+(back.length?' ('+back.join(', ')+' put back in the Binder)':'')+'. Undo, or Compare With a Backup, brings the newer text back.',6000);
   }catch(err){failed(err)}
@@ -5571,13 +5669,13 @@ if(!tauri&&window.history&&history.pushState){
 async function reloadDoc(){
   if(!$('splash').classList.contains('closed')){showSplash();return}
   if(!filePath)return;
-  await flush();
+  await flush();if(dirty)return;                             // (a conflict question was canceled: the edits stay)
   if(!loose)tree=await scanTree();
   var text=await readText(filePath);
   // the same as what's on screen (the usual case): nothing to reload, so undo and the cursor stay as they are
   if(text===composeText()||text.replace(/\r\n/g,'\n')===composeText().replace(/\r\n/g,'\n')){diskText=text;renderDrawer();toast(baseName(fileRel)+' is up to date.',2000);return}
-  navBusy=true;try{reloadFrom(text)}finally{navBusy=false}   // changed elsewhere: read again, the cursor where it was
-  renderDrawer();toast('Reloaded '+baseName(fileRel)+' (it was changed outside InText).',3000);
+  navBusy=true;try{if(!(await takeDisk(text)))return}finally{navBusy=false}   // changed elsewhere: read again, the cursor where it was
+  renderDrawer();toast('Reloaded '+baseName(fileRel)+' (it was changed outside InText). The version you had is in Backups.',4000);
 }
 function showShelfTab(){
   if(!$('splash').classList.contains('closed')||!native)return;   // the start page is the Shelf already

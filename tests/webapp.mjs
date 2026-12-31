@@ -1543,6 +1543,39 @@ try{
     const st=await js(`(document.getElementById('bsImgs')||{}).innerText`);ok(/maya \(1\)\.png\s*in 1 note/.test(st)&&/spare\.png\s*not used/.test(st),'Binder Settings counts the notes that show a picture ('+String(st).replace(/\s+/g,' ')+')');
     await js(`document.querySelectorAll('.modal:not([hidden])').forEach(m=>m.hidden=true)`);
   }
+  // ---- Two versions of one file: a conflict, and a sync service's copy ----
+  {
+    const put=(p,text)=>js(`(async()=>{let d=await navigator.storage.getDirectory();const q=${JSON.stringify(p)}.split('/'),n=q.pop();for(const x of q)d=await d.getDirectoryHandle(x,{create:true});const w=await (await d.getFileHandle(n,{create:true})).createWritable();await w.write(${JSON.stringify(text)});await w.close()})()`);
+    const get=p=>js(`(async()=>{try{let d=await navigator.storage.getDirectory();const q=${JSON.stringify(p)}.split('/'),n=q.pop();for(const x of q)d=await d.getDirectoryHandle(x);return await (await (await d.getFileHandle(n)).getFile()).text()}catch(e){return null}})()`);
+    const backups=()=>js(`(async()=>{let d=await navigator.storage.getDirectory();for(const x of ['Clash','.binder','backups'])d=await d.getDirectoryHandle(x);const o=[];for await(const [n,h] of d.entries())if(h.kind==='file')o.push(await (await h.getFile()).text());return o})()`);
+    const press=t=>js(`(()=>{const b=[...document.querySelectorAll('.modal:not([hidden]) button,#ctx button')].find(b=>b.textContent.startsWith(${JSON.stringify(t)}));if(b)b.click();return !!b})()`);
+    const base='INT. DINER - NIGHT\n\nRain on the windows.\n\nMAYA\nWe close at four.\n\nEXT. LOT - DAY\n\nA car idles.\n',copy="Clash (Pat's conflicted copy 2026-12-30).fountain";
+    await put('Clash/Clash.fountain',base);await put('Clash/'+copy,base.replace('We close at four.','We never close.'));await put('Clash/.binder/binder.json','{"app":"InText","version":1,"kind":"feature","backups":{"mode":"age","days":30}}');
+    await load();await js(`localStorage.setItem('fountain:last:'+[...document.querySelectorAll('#spRecent .rc')].map(r=>r.dataset.p).find(p=>/\\/Clash$/.test(p)),'Clash.fountain');document.querySelector('#spRecent .rc[data-p$="/Clash"]').click()`);
+    await until(`document.getElementById('splash').classList.contains('closed')`);
+    // the Binder check lists the copy, with a way to compare it
+    const listed=await seen(`!document.getElementById('auditd').hidden&&!!document.querySelector('#auditList .cmpgo')`,8000);
+    ok(listed,'the Binder check lists the conflict copy, with Compare… beside it');
+    await js(`document.querySelector('#auditList .cmpgo').click()`);await until(`!document.getElementById('cmpd').hidden`);
+    const shown=await js(`({t:document.getElementById('cmpH').textContent,o:document.getElementById('cmpOut').innerText,b:[...document.querySelectorAll('#cmpd .dbtns button')].filter(b=>b.offsetParent).map(b=>b.textContent),a:document.getElementById('auditd').hidden,s:document.getElementById('cmpStat').textContent})`);
+    ok(shown.t==='Compare Two Versions'&&/We never close/.test(shown.o)&&/We close at four/.test(shown.o)&&shown.a&&/^Done\|Open the copy\|Move the copy to .*Trash…\|Use the copy…$/.test(shown.b.join('|')),'it opens the copy and the original side by side ('+JSON.stringify([shown.s,shown.b])+')');
+    await press('Use the copy');await until(`!document.getElementById('ask').hidden`);await press('Use the copy');await sleep(1800);
+    ok(/We never close/.test(await get('Clash/Clash.fountain'))&&await get('Clash/'+copy)===null&&(await backups()).some(t=>/We close at four/.test(t))&&await js(`/We never close/.test(document.querySelector('#ed .cm-content').innerText)`),'Use the copy: the original takes its text, the old text is in Backups, the copy is in the Trash');
+    // changed elsewhere while there are unsaved edits
+    await js(`document.querySelector('#ed .cm-content').focus()`);await put('Clash/Clash.fountain',base.replace('A car idles.','A truck idles.'));
+    await send('Input.insertText',{text:'MY EDIT '});await until(`!document.getElementById('ask').hidden`);
+    await press('See what');await until(`!document.getElementById('cmpd').hidden`);await sleep(300);
+    const two=await js(`({t:document.getElementById('cmpH').textContent,o:document.getElementById('cmpOut').innerText,b:[...document.querySelectorAll('#cmpd .dbtns button')].filter(b=>b.offsetParent).map(b=>b.textContent),w:document.getElementById('cmpWho').innerText})`);
+    ok(two.t==='Their Version and Yours'&&/A truck idles/.test(two.o)&&/MY EDIT/.test(two.o)&&two.b.join('|')==='‹ Back|Keep both|Use theirs|Keep mine','a conflict: See what’s different… shows theirs and yours, and the choices with them ('+JSON.stringify(two.b)+')');
+    await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await sleep(400);
+    ok(await js(`document.getElementById('cmpd').hidden&&!document.getElementById('ask').hidden`),'Escape goes back to the question, which stays');
+    await press('See what');await until(`!document.getElementById('cmpd').hidden`);await press('Use theirs');await sleep(1500);
+    ok(/A truck idles/.test(await get('Clash/Clash.fountain'))&&!/MY EDIT/.test(await get('Clash/Clash.fountain'))&&(await backups()).some(t=>/MY EDIT/.test(t))&&await js(`!/MY EDIT/.test(document.querySelector('#ed .cm-content').innerText)`),'Use theirs loads it, and my unsaved words are in Backups');
+    // changed elsewhere with nothing unsaved: loaded quietly, mine kept
+    await js(`document.querySelector('#ed .cm-content').focus()`);await send('Input.insertText',{text:'JUST SAVED '});await sleep(1800);
+    await put('Clash/Clash.fountain',base.replace('A car idles.','A bus idles.'));await js(`window.dispatchEvent(new Event('focus'))`);
+    ok(await seen(`/A bus idles/.test(document.querySelector('#ed .cm-content').innerText)`,5000)&&(await sleep(500),(await backups()).some(t=>/JUST SAVED/.test(t))),'a change picked up by itself leaves the version you had in Backups');
+  }
   ok(await js(`window.__csp.length===0`),'still nothing blocked after using it (Binders, the Trash, the service worker)'+(await js(`window.__csp.join(', ')`).then(x=>x?': '+x:'')));
   // anything marked hidden really is hidden (a display rule in the stylesheet can override the hidden attribute; modals fade out instead)
   const shown=await js(`[...document.querySelectorAll('[hidden]')].filter(e=>!e.classList.contains('modal')&&!e.closest('.modal[hidden]')&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden').map(e=>e.id||e.className)`);

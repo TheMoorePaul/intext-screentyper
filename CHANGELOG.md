@@ -19,6 +19,10 @@ the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, fo
   they're first in, and who they share scenes with.
 - Today: the words you've written today, and about how many pages, under the Scenes tab's numbers. Click it for a target. No
   streaks, no history. Settings › View › Today hides it.
+- When a file changed outside InText while you had unsaved changes, See what's different… shows their version and yours together,
+  with the choices along the bottom. Cards have it too.
+- A sync service's conflict copy can be compared with its original: click its ! in the Binder tab, Compare… in the Binder check,
+  or ⋯ › Compare with the original…. Then keep the original, or Use the copy… (the original's old text goes to Backups).
 - PDFs list their scenes as bookmarks, shown in a PDF reader's sidebar (with their numbers when scene numbers are printed).
 
 ### Changed
@@ -29,6 +33,13 @@ the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, fo
 - The export panel's code is in a file of its own (src/exports.js), out of main.js. Nothing about exporting changed.
 
 ### Fixed
+- When two versions of a file clash, the one that isn't kept always goes to Backups first. Before, a version loaded from outside
+  InText could replace up to 30 minutes of saved writing that no backup had yet, and Keep my version and Use the version on disk
+  kept nothing of the other side.
+- Two backups made in the same second no longer share a name, which let the second replace the first.
+- Reload, after canceling the question about a changed file, no longer loads the other version anyway.
+- The same change made in two places no longer asks which to keep.
+- The Old Drafts offer doesn't count a conflict copy as the newest draft, and so doesn't offer to move its original away.
 - A character line with a direction and no name made a nameless character in the Characters tab.
 - The spelling checker underlined words inside a link's address in notes.
 

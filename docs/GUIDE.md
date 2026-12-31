@@ -149,7 +149,7 @@ lists it in a panel, by group, fixing only what you leave checked:
   page repair.
 - **In the notes:** a picture that isn't there.
 
-Some only need your eyes (a conflict copy, a missing picture) and have no checkbox. Fixes rename or move; anything taken
+Some only need your eyes (a conflict copy, a missing picture) and have no checkbox; a conflict copy has **Compare…** beside it. Fixes rename or move; anything taken
 away goes to the Trash. "Leave it" keeps the panel away until something new turns up.
 
 ### Moving or copying to another Binder
@@ -440,6 +440,26 @@ decided to update itself. I've been there. Never again. A timecoded backup copy 
 You don't have to. Everything is saved about a second after you stop typing. Save (Ctrl/Cmd+S) just does it right
 now. In a plain browser with no storage of its own, Save downloads a copy instead. A file in another format (FDX, Fade In,
 Highland…) is opened as a new `.fountain` next to it, so the original is never written over.
+
+### When a file changes somewhere else
+
+A synced folder, a co-writer in a shared Binder, or InText on another device can change a file while you have it open. InText
+looks when you come back to its window and every 15 seconds, and asks before saving over a change it finds.
+
+- **You had nothing unsaved:** the new version loads, with a word saying so. The version you had goes to Backups first.
+- **You had unsaved changes:** InText asks which should win. **See what's different…** shows the two together, theirs in red and
+  yours in green, with the same choices along the bottom: keep yours, use theirs, or keep both (yours is saved as
+  "… (my version …)" beside it). Cancel, and your changes stay as they are and it asks again at the next save.
+- **Whichever version loses goes to Backups.** (After Keep both there's nothing to back up: both are files.)
+
+Cards work the same way. InText doesn't merge two versions: it shows you what differs, and you decide. Fonts, text sizes, text
+colors and picture widths are kept beside the text, and there the last device to save wins.
+
+**Conflict copies.** When two devices save at once, Dropbox, Syncthing, Nextcloud and others keep both, one under a longer name
+("Pilot (Pat's conflicted copy …)"). The Binder tab marks it **!** and the Binder check lists it. Click the **!**, press
+**Compare…** in the check, or choose **Compare with the original…** in its ⋯ menu to see the two together. Then keep the original
+and move the copy to the Trash, or **Use the copy…**: the original takes the copy's text, what it said goes to Backups, and the
+copy goes to the Trash. It works for the copies Keep both makes, too. The original has to be beside the copy, under its old name.
 
 ### Compare with a backup
 

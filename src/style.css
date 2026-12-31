@@ -930,7 +930,15 @@ body:not(.focus) #sc.has-notes{--pg:max(14px,min(24px,calc((100vw - 340px)/51)))
 /* --- Compare with a backup --- */
 .cmpbar{display:flex;align-items:center;gap:8px;padding:4px 18px 8px;font-size:13px}
 .cmpbar select{font:inherit;padding:3px 6px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg);color:var(--fg)}
-.cmpstat{margin-left:auto;color:var(--mute);font-variant-numeric:tabular-nums}
+.cmpbar [hidden],#cmpActs[hidden]{display:none}
+.cmpwho{display:flex;flex-wrap:wrap;gap:4px 8px;min-width:0}
+.cmpwho .cmpl{padding:2px 8px 2px 0;border-radius:var(--r)}
+#cmpActs{display:contents}
+#cmpd .dbtns{flex-wrap:wrap}
+#cmpX.pri{order:1}                                      /* Done is last; ‹ Back, in a conflict, stays first */
+.cmpgo{color:var(--accent);padding:2px 0;margin-left:4px;font-size:inherit}
+.fr .cfl{cursor:pointer}
+.cmpstat{margin-left:auto;white-space:nowrap;color:var(--mute);font-variant-numeric:tabular-nums}
 .cmpout{flex:1;min-height:200px;max-height:min(60vh,560px);overflow:auto;margin:0 18px;border:1px solid var(--line);border-radius:var(--r);
   background:var(--bg);font:13px/1.45 var(--mono)}
 .cmpl{display:flex;white-space:pre-wrap;overflow-wrap:anywhere}

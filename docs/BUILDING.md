@@ -34,7 +34,7 @@ Where things live (each file starts with a comment saying what it's for, and why
 - `src/exports.js`  the export panel, where exports are saved, and Settings › Export
 - `src/audit.js`  the structure audit's rules, and backup thinning; `src/cards.js` Character and Scene Cards; `src/titlepage.js` title pages
 - `src/colors.js`  the eight colors offered everywhere (cards, scenes, comment signers), and how scene and comment colors are kept
-- `src/keys.js`  every keyboard shortcut and its default; `src/spell.js` spelling (other languages each in a `src/spellworker.js` worker); `src/fonts.js` custom fonts; `src/imgopt.js` the picture optimizer; `src/diff.js` Compare With a Backup
+- `src/keys.js`  every keyboard shortcut and its default; `src/spell.js` spelling (other languages each in a `src/spellworker.js` worker); `src/fonts.js` custom fonts; `src/imgopt.js` the picture optimizer; `src/diff.js` Compare With a Backup; `src/versions.js` two versions of a file: how they're shown, and which file a conflict copy belongs to
 - `src/pack.js`  Yeet Binders; `src/limits.js` the safety limits (files and folders too big to open)
 - `src/native.js`  files on disk in the installed app (`src/webfs.js` in the browser's storage, `src/serverfs.js` on an InText server)
 - `src/bible.js`  Bibles: what each Binder in one is called, episode numbering, `.bible/bible.json`; `src/shelf.js` On Your Shelf
