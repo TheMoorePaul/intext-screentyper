@@ -60,6 +60,10 @@ try{
   for(const [p,want] of Object.entries(tries)){const x=await fetch(B+'/api/fs/read?p='+encodeURIComponent(p),{headers:C});const t=await x.text();if(/secret|root:/.test(t)||(want&&x.status!==want))leaked=true;codes.push(x.status)}
   ok(!leaked&&codes.every(c=>c>=400),'no path reaches outside the data folder: "..", absolute paths, the server\'s key, a symbolic link ('+codes.join(' ')+')');
 
+  // room on the disk, for the app's warning
+  r=await (await fetch(B+'/api/fs/space',{headers:C})).json();ok(r===null||(r.total>0&&r.free>=0&&r.free<=r.total&&Object.keys(r).join()==='free,total'),'it says how much room its disk has, and nothing else about it');
+  ok((await fetch(B+'/api/fs/space',{headers:H})).status===401,'only to someone signed in');
+
   // saving
   r=await fetch(B+'/api/fs/write?p='+encodeURIComponent('Pilot/Scene 1.fountain'),{method:'PUT',headers:C,body:'INT. DINER - NIGHT\n'});
   ok(r.ok&&fs.readFileSync(path.join(data,'Pilot/Scene 1.fountain'),'utf8')==='INT. DINER - NIGHT\n','a save writes the file into the data folder, folders made as needed');

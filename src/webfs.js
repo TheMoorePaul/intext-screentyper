@@ -227,6 +227,15 @@ export async function purgeTrash(item){
 }
 
 /* --- keeping it --- */
+// How much more the browser lets this site keep (the server: how much room its disk has). A folder on the computer: not told.
+// Chrome and Edge don't say, for privacy (always about 10 GB more than is used), so there the first word of trouble is a save that
+// fails, or a backup.
+export async function freeSpace(p){
+  if(SRV)return S.freeSpace();
+  if(!navigator.storage||!navigator.storage.estimate||segs(p)[0]!=='web')return null;
+  const e=await navigator.storage.estimate();
+  return e.quota>0?{free:Math.max(0,e.quota-(e.usage||0)),total:e.quota}:null;
+}
 // Browsers may clear a site's storage when the device runs low on space, unless the site is allowed to keep it. Installing the app
 // (or the browser's own judgment) grants that; asking is harmless. Returns true when the storage will be kept.
 export async function keepStorage(){

@@ -13,9 +13,10 @@ import {backupTime} from './diff.js';
 import {CONFLICT,compareHtml,lf,originalName,sameText} from './versions.js';
 import {commonBackup,mergeKeys,mergeMarks,mergeTexts,sharedLines} from './merge.js';
 import {askClashes} from './mergebox.js';
+import {backupBroke,backupWorks,initSpace,isFull,look as lookAtSpace,saveBroke,saveWorks,spaceTick} from './space.js';
 import {isNight} from './sun.js';
 import {locSetting,saveLocSetting,currentLocation,describe as describeLoc,fromSystem,lookUp,MODES as LOC_MODES} from './location.js';
-import {renameShelfItem,duplicateShelfItem,trashShelfItem,canShowInFolder,isDesktopApp,showInFolder,showInFolderLabel,isNative,fileSize,caseOnly,binderTrash,emptyBinderTrash,fileTime,isTauri,isWeb,pickFile,pickFolder,saveAs,writeText,readText,exists,ensureDir,renameFile,readTree as readTreeRaw,removePath,trashMovedLoose,trashName,copyFile,readBytes,writeBytes,appConfigPath,documentPath,pathKind,listDir,appWindow,readJson,writeJson,join,baseName,isAndroid,ANDROID_STORAGE,setFolderBrowser,makeBibleFolder,copyFolder,trashMovedBinder,acrossDrives,leaveBibleFolder,trashBible} from './native.js';
+import {freeSpace,roomFor,renameShelfItem,duplicateShelfItem,trashShelfItem,canShowInFolder,isDesktopApp,showInFolder,showInFolderLabel,isNative,fileSize,caseOnly,binderTrash,emptyBinderTrash,fileTime,isTauri,isWeb,pickFile,pickFolder,saveAs,writeText,readText,exists,ensureDir,renameFile,readTree as readTreeRaw,removePath,trashMovedLoose,trashName,copyFile,readBytes,writeBytes,appConfigPath,documentPath,pathKind,listDir,appWindow,readJson,writeJson,join,baseName,isAndroid,ANDROID_STORAGE,setFolderBrowser,makeBibleFolder,copyFolder,trashMovedBinder,acrossDrives,leaveBibleFolder,trashBible} from './native.js';
 import {repairTop,textAbove,scriptLike,blockMeta,splitAuthors,splitAuthorList,joinAuthorList,authorsNeedMemory,authorsShown,canonKey,canonMeta} from './titlepage.js';
 import {esc} from './html.js';
 import {imageRefs,looseNames,renamePictures,pictureLine,notePicture,notePictureLine,moveNotePictures,picturesForScreenplay,within} from './pictures.js';
@@ -1525,29 +1526,64 @@ function pruneStore(){
 /* --- never losing the last few seconds ---
    The journal: while there are unsaved changes, a copy of the whole text sits in the app's own storage (localStorage), keyed by
    the file's path, and is cleared once the file is saved. If InText is closed or killed before it could save (a crash, a power
-   cut, a full disk), the next time that file opens InText finds the copy and offers it back. */
+   cut), the next time that file opens InText finds the copy and offers it back.
+
+   The app's storage is usually on the same drive as the Binder, so a full disk can stop both, and localStorage doesn't say when
+   what it was given never reached the disk. So once a save has failed, the apps also write the text as a file of its own
+   (unsaved.json, in InText's settings folder), which does say. Only when that worked does InText claim to have a copy. */
 var journalT,retryT,saveFailed=false;
 function journalKey(p){return 'fountain:unsaved:'+(p||filePath)}
 // b: the text the edits started from. If the file has changed by the time they're restored (written offline, or a crash with a
 // co-writer at work), the two can then be merged. It doubles the size, so when there's no room for both, the edits alone.
 function journal(){
-  if(!native||!filePath||!dirty)return;
+  if(!native||!filePath||!dirty)return false;
   var j={t:composeText(),at:Date.now()};
-  if(store(journalKey(),JSON.stringify(Object.assign({b:diskText},j)))===null)store(journalKey(),JSON.stringify(j));
+  return store(journalKey(),JSON.stringify(Object.assign({b:diskText},j)))!==null||store(journalKey(),JSON.stringify(j))!==null;
 }
-function clearJournal(p){if(store(journalKey(p)))store(journalKey(p),'')}
-// A save that fails (full disk, the folder went away, no permission) is said once, clearly, and tried again every 15 seconds; the
-// journal keeps the text meanwhile. When a save works again, it says so.
+// The safety copy after a failed save (e: why). True only when it's known to be kept.
+var netCopy=false;                                          // unsaved.json has something in it
+async function safetyCopy(e){
+  if(!filePath)return false;
+  var kept=journal();
+  if(!tauri)return kept&&(server||!isFull(e));          // a browser: its own word for it, unless its storage is what's full
+  try{
+    var p=join(await appConfigPath(),'unsaved.json'),all=await readJson(p,{})||{};
+    all[filePath]={t:composeText(),b:diskText,at:Date.now()};
+    await ensureDir(await appConfigPath());await writeText(p,JSON.stringify(all));netCopy=true;return true;
+  }catch(x){console.warn('safety copy',x);return false}
+}
+async function dropSafetyCopy(path){
+  if(!tauri)return;
+  var p=join(await appConfigPath(),'unsaved.json'),all=await readJson(p,null);if(!all||!all[path])return;
+  delete all[path];await writeText(p,JSON.stringify(all));netCopy=Object.keys(all).length>0;
+}
+// The file isn't being saved, so its text goes where the writer says: another drive, a memory stick. (A phone can't choose a
+// place outside its own storage, so there the text is copied, to paste into a message or another app.)
+async function copyElsewhere(){
+  if(mobile){copyText();return false}
+  var ext=extOf(fileRel||'.fountain'),name=(cleanName(scriptBase())||'Screenplay')+' (copy '+stamp()+')'+ext;
+  var p=await saveAs({name:name,label:mdMode?'Note':'Fountain',ext:ext.slice(1)},composeText());
+  if(p)toast('Saved a copy: '+baseName(p),4000);
+  return !!p;
+}
+function clearJournal(p){if(store(journalKey(p)))store(journalKey(p),'');if(netCopy)dropSafetyCopy(p||filePath).catch(function(){})}
+// A save that fails (full disk, the folder went away, no permission) is said in the strip along the bottom (space.js) for as long
+// as it's so, and tried again every 15 seconds, with the safety copy brought up to date each time. When a save works again, it says so.
 function saveFailedNow(e){
-  journal();
-  if(!saveFailed)toast('Couldn’t save: '+((e&&e.message)||e)+'. InText keeps a copy of your text and keeps trying.',15000);
   saveFailed=true;
+  safetyCopy(e).then(function(kept){if(saveFailed)saveBroke(e,kept)});
   clearTimeout(retryT);retryT=setTimeout(function(){flush().catch(saveFailedNow)},15000);
 }
-function savedOk(){clearTimeout(retryT);if(saveFailed){saveFailed=false;toast('Saved',2500)}}
+function savedOk(){clearTimeout(retryT);if(saveFailed){saveFailed=false;saveWorks();toast('Saved',2500)}}
 // Opening a file: is there a journal copy from a session that ended before it could save?
 async function checkUnsaved(p,disk){
   var j=storeJson(journalKey(p),null);
+  // after a full disk the file (safetyCopy) may be newer than the journal, or all there is
+  if(tauri){
+    var kept=(await readJson(join(await appConfigPath(),'unsaved.json'),null).catch(function(){return null})||{})[p];
+    if(kept&&typeof kept.t==='string'){netCopy=true;if(!j||typeof j.t!=='string'||(kept.at||0)>(j.at||0))j=kept}
+    if(p!==filePath)return;
+  }
   if(!j||typeof j.t!=='string')return;
   var norm=function(s){return s.replace(/\r\n?/g,'\n')};
   if(norm(j.t)===norm(disk)){clearJournal(p);return}
@@ -1783,7 +1819,8 @@ async function backup(orig){
   // a change of font, text size or picture width alone is worth a backup too (the text is then the same as the last one)
   var sig=t+(st?'\u0000'+JSON.stringify([st.fonts,st.sizes,st.images,st.colors]):'');
   if(sig===lastBackup)return;
-  await keepVersion(t,st);backedText=t;
+  try{await keepVersion(t,st)}catch(e){backupBroke(e);throw e}   // (the timed ones run by themselves: this is how anyone hears of it)
+  backedText=t;backupWorks();
   lastBackup=sig;
 }
 
@@ -2378,6 +2415,7 @@ async function openBinder(path){
     var offer=false;if(!opened){await newScriptIn('');offer=true}  // (its title page is offered below, once the Binder is open)
     $('splash').classList.add('closed');
     warmSpell();
+    lookAtSpace();                                          // (a word if storage is running low)
     if(fixed.length)toast('Repaired this Binder’s .binder folder: '+fixed.join('; ')+'. Damaged files were kept in .binder/repaired.',8000);
     // then the structure audit (a report, fixed only if the writer says so) and the older screenplays at the top (offered):
     // after the screenplay is open, one panel at a time (dialogs.js)
@@ -3521,6 +3559,7 @@ async function auditBinder(){
   for(var sd of ['' ].concat(dirRels(tree))){
     var sents=await listDir(absPath(sd)).catch(function(){return []});
     for(var se of sents){var sm=!se.dir&&/^\.(.+)\.saving$/.exec(se.name);if(!sm)continue;
+      if((await fileSize(join(absPath(sd),se.name)))===0)continue;   // (emptied when it couldn't be finished: nothing in it to give back)
       (function(dir,leftover,real){
         var lrel=(dir?dir+'/':'')+real,ext=extOf(real),stem=real.slice(0,real.length-ext.length);
         add('Leftovers','saving:'+lrel,'An unfinished save of “'+real+'” was left behind'+(have.has(lrel)?' (newer than the file, perhaps). Keep it as “'+stem+' (recovered)'+ext+'”':'. Put it back as “'+real+'”')+'.',
@@ -4385,7 +4424,9 @@ async function renameItem(rel,isDir){
   var old=rel.split('/').pop(),ext=isDir?'':extOf(old),base=isDir?old:old.slice(0,old.length-ext.length);
   var name=cleanName(await ask({title:'Rename',input:true,value:base,ok:'Rename'})||'');if(!name||name===base)return;
   var dir=dirOf(rel),nrel=(dir?dir+'/':'')+name+ext;      // a note keeps .md / .txt, a script keeps .fountain
-  if(!caseOnly(rel,nrel)&&await exists(absPath(nrel)))throw new Error('“'+name+'” already exists here');   // "draft" → "Draft" is allowed
+  // ("draft" → "Draft" is allowed. A loose screenplay in the desktop app: InText may only look at that one file, so asking about
+  // another name there is refused; rename_shelf_item in lib.rs, which does the renaming, makes the same check.)
+  if(!(loose&&!isDir&&isDesktopApp())&&!caseOnly(rel,nrel)&&await exists(absPath(nrel)))throw new Error('“'+name+'” already exists here');
   autoNamed=autoNamed&&rel!==fileRel;                       // naming it yourself means the app stops renaming it from the title
   await movePath(rel,nrel,isDir);
 }
@@ -4717,6 +4758,7 @@ async function importBiblePack(f){
   var parent=isWeb()?WEB_ROOT:await pickFolder();if(!parent)return;
   var folder=bibleFolderName(r.name)||'Bible',dir=join(parent,folder),k=1;
   while(await exists(dir))dir=join(parent,folder+' '+(++k));
+  await roomFor(parent,Object.keys(r.files).reduce(function(n,f){return n+r.files[f].length},0));
   for(var p of Object.keys(r.files)){var full=p.split('/').reduce(join,dir);await ensureDir(dirPart(full));await writeBytes(full,r.files[p])}
   var info=await readBible(dir);rememberBible(dir,info.label);
   await openBible(dir);
@@ -6166,8 +6208,11 @@ if(tauri&&!mobile){
     w.onCloseRequested(async function(e){
       journal();
       try{await flush()}catch(err){
-        var go=await ask({title:'Your latest changes couldn’t be saved',message:((err&&err.message)||err)+'\n\nIf you close anyway, InText keeps a copy and offers it back the next time you open this '+(mdMode?'note':'screenplay')+'.',ok:'Close anyway'});
-        if(!go)e.preventDefault();
+        var kept=await safetyCopy(err),go=await ask({title:'Your latest changes couldn’t be saved',message:((err&&err.message)||err)+'\n\n'+(kept?'If you close anyway, InText keeps a copy and offers it back the next time you open this '+(mdMode?'note':'screenplay')+'.':'InText couldn’t keep a copy either. If you close now, what you wrote since the last save is lost.'),choices:[
+          {label:'Save a copy elsewhere…',value:'copy'},{label:kept?'Close anyway':'Close and lose my latest changes',value:'close'}]});
+        // (a copy saved elsewhere: nothing is lost by closing)
+        if(go==='copy')go=await copyElsewhere().catch(function(x){failed(x);return false})?'close':null;
+        if(go!=='close')e.preventDefault();
       }
     });
     $('winCtl').addEventListener('click',function(e){
@@ -6693,7 +6738,7 @@ document.addEventListener('keydown',function(e){
   if(matches(e,'fullscreen')){e.preventDefault();toggleFull().catch(failed);return}
   if(e.key==='Escape'&&tauri&&root.classList.contains('full')&&$('menu').hidden&&$('tp').hidden&&$('ctx').hidden&&!document.querySelector('.modal:not([hidden])')){toggleFull(false).catch(failed);return}
   // Autosave makes a Save command unnecessary, so Save just writes right now (native) or downloads a copy (browser)
-  if(matches(e,'save')){e.preventDefault();(native?flush().then(function(){toast('Saved')}):carbonCopy()).catch(failed)}
+  if(matches(e,'save')){e.preventDefault();native?flush().then(function(){if(!dirty)toast('Saved')},saveFailedNow):carbonCopy().catch(failed)}
   else if(matches(e,'open')){e.preventDefault();openDoc()}
   // not over another panel: its own question comes first (and New Screenplay's panel is already open, or waiting)
   // Add Comment at the caret, in the open screenplay or note (signed with the profile's initials), not over a panel
@@ -6720,6 +6765,9 @@ var first=bootMode?{meta:{},blocks:[],body:store(KEY)||''}:splitMeta(native?'':(
 takeMeta(first);
 setImageHost({url:imageUrl,width:imageWidth});
 // The Today row (todaybox.js): it needs the open screenplay's lines and pages, and shows in the Scenes tab only
+// The storage strip (space.js)
+initSpace({freeSpace:freeSpace,where:function(){return native&&binder},server:server,retryBackup:function(){return backup()},said:function(t){toast(t,4000)},
+  copyLabel:mobile?'Copy the text':'Save a copy elsewhere…',copy:function(){copyElsewhere().catch(failed)}});
 initToday({store:store,storeJson:storeJson,ask:ask,showCtx:showCtx,said:function(t){toast(t,3500)},showing:function(){return tab==='s'},
   stats:function(){return mdMode?null:{items:items,pages:sceneInfo?sceneInfo.pages:0}}});
 view=createEditor(ed,{
@@ -6748,6 +6796,7 @@ function updateSbw(){var s=$('sc');root.style.setProperty('--sbw',(s.offsetWidth
 if(window.ResizeObserver){var ro=new ResizeObserver(updateSbw);ro.observe($('sc'));ro.observe(ed)}
 window.addEventListener('resize',updateSbw);updateSbw();
 everyMinute(drawToday);                                                   // (a new day starts the count over)
+everyMinute(spaceTick);
 everyMinute(showDraft);                                                   // the Draft date box follows the system clock
 if(!native){loadDicts();warmSpell();loadRoles()}                                       // in a browser there is no splash to wait for; native warms up in openBinder
 if(native){

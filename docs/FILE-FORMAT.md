@@ -184,7 +184,8 @@ A few things are settings of the app on one computer, not part of a Binder, so t
 - your Location setting (⋯ › Settings… › Theme), with the place it found, rounded to about 10 km;
 - spelling languages from Settings › Spelling › Global Dictionary, in the app's configuration folder: `dictionaries/<code>.aff`
   and `.dic` (Hunspell files, as downloaded) and `dictionaries/languages.json`, `[{"code", "name", "version", "license", "on"}]`;
-- the safety copy of unsaved changes (below).
+- the safety copy of unsaved changes (below). After a save has failed, the apps also write it to `unsaved.json` in the
+  configuration folder, and take it out again once the file is saved.
 
 The theme, background, switches, shortcuts, export options, your own dictionary words and the New Screenplay title page details
 above belong to the active **profile** (Settings › Profile). Each profile is also kept as one file in the configuration folder,
@@ -225,7 +226,7 @@ InText saves about a second after you stop typing. Things that can still go wron
 | --- | --- | --- |
 | The app crashed, the computer lost power, or you quit in the second before a save | Unsaved changes are also kept in InText's own storage until the file is saved. Next time you open that file, InText offers them back. | Choose **Restore my unsaved changes**, or **Keep the file as it is** (the unsaved text then goes to Backups). |
 | A save was interrupted halfway | Saves are written to a hidden `.<name>.saving` file first, which then replaces the real file in one step. The real file is never half-written. | Nothing. |
-| The disk is full, the folder went away (an unplugged drive), or there's no permission | InText says it couldn't save, keeps a copy of the text, and tries again every 15 seconds. Closing the window asks first. | Free some space or reconnect the drive; InText says **Saved** when it works again. |
+| The disk is full, the folder went away (an unplugged drive), or there's no permission | The file stays as it was at the last good save. A strip along the bottom says what's wrong and whether InText holds a safety copy (red if it doesn't, or if storage is full), and it tries again every 15 seconds. Closing the window asks first. | Free some space or reconnect the drive, or **Save a copy elsewhere…**; InText says **Saved** when it works again. |
 | Someone else (or a sync service) changed the file while you had unsaved edits | InText merges the two, and asks only about paragraphs or speeches you both changed. Both versions go to Backups. You can also choose one whole version, or keep both as separate files. | Choose, if it asks. |
 | Someone else changed it while you had nothing unsaved | InText puts the version you had in Backups, then loads theirs and says so. If Backups can't be written, it loads nothing. | Nothing. |
 | A sync service made a "conflicted copy" | It's marked **!** in the Binder tab, and InText lists it when the Binder opens. | Click the **!** (or ⋯ › **Compare with the original…**) to see the two together, then keep one or merge them. |

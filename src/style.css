@@ -102,7 +102,7 @@ main{flex:1;min-height:0;position:relative;background:color-mix(in srgb,var(--bg
 
 #sh{position:fixed;inset:0;background:#0006;opacity:0;pointer-events:none;transition:opacity var(--t-slow) var(--ease);z-index:10}
 /* The scenes drawer slides over the page; #sh is the dimmed backdrop that closes it. */
-#panel{position:fixed;top:0;left:0;bottom:0;width:min(320px,86vw);background:var(--paper);border-right:1px solid var(--line);z-index:11;
+#panel{position:fixed;top:0;left:0;bottom:var(--strip,0px);width:min(320px,86vw);background:var(--paper);border-right:1px solid var(--line);z-index:11;
   transform:translateX(-102%);transition:transform var(--t-slow) var(--ease);display:flex;flex-direction:column;padding-top:var(--sat)}
 .open #sh{opacity:1;pointer-events:auto}
 .open #panel{transform:none}
@@ -168,7 +168,22 @@ main{flex:1;min-height:0;position:relative;background:color-mix(in srgb,var(--bg
 #cp .sw .on{outline:2px solid var(--fg);outline-offset:2px}
 #hex{display:block;margin-top:12px;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg);color:var(--fg);font:16px var(--mono)}
 #hex:focus{outline:2px solid var(--accent);outline-offset:1px}
-#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:var(--r);font-size:13px;opacity:0;pointer-events:none;transition:opacity var(--t) var(--ease),translate var(--t) var(--ease);translate:0 6px}
+/* The storage strip (space.js): along the bottom, in the layout, so it never lies over the page. Yellow warns, red is for full or
+   not kept; the ! or ✕ and the words say which without the color. Both pass 7:1. What's pinned to the bottom of the window (the
+   Infodrawer, the draft date, messages, a card on a phone) sits above it, by --strip: its height, set by space.js */
+#space{flex:none;position:relative;z-index:5;display:flex;align-items:center;gap:10px;margin-bottom:calc(-1*var(--sab));padding:7px 14px calc(7px + var(--sab));font-size:13px;line-height:1.4}
+#space[hidden]{display:none}
+#space.yellow{background:#ffe08a;color:#3a2a00}
+#space.red{background:#9b1c14;color:#fff}
+#spMark{flex:none;width:18px;height:18px;border:1.5px solid currentColor;border-radius:var(--r);display:grid;place-items:center;font-size:11px;line-height:1}
+#spT{flex:1;min-width:0}
+#space button{flex:none;color:inherit;font-weight:600;padding:5px 10px;border:1px solid currentColor;border-radius:var(--r)}
+#space #spX{border:0;min-width:28px}
+#space button[hidden]{display:none}
+#space button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+@media (max-width:600px){#space{flex-wrap:wrap}#spT{flex:1 1 calc(100% - 80px)}#space #spCopy{margin-left:28px}}   /* (a phone: the words get the width, the button goes under them) */
+body.focus #space.low{display:none}                         /* (running low can wait until you're out of Focus mode) */
+#toast{position:fixed;left:50%;bottom:calc(90px + var(--strip,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:var(--r);font-size:13px;opacity:0;pointer-events:none;transition:opacity var(--t) var(--ease),translate var(--t) var(--ease);translate:0 6px}
 #toast.on{opacity:1;translate:0 0}
 
 /* CodeMirror brings its own box styles; these hand control back to the page (no extra padding or scroll box, so #sc does the scrolling). */
@@ -348,7 +363,7 @@ button.ttl[aria-expanded="true"]{border-color:var(--line)}@media (hover:hover){b
 #tp .tph{margin:4px 0 0;font-size:11px;color:var(--mute);line-height:1.4}
 
 /* Draft date: small box bottom right. It ignores clicks so it never gets in the way of the text underneath. */
-#draft{position:fixed;bottom:calc(10px + var(--sab));z-index:5;padding:3px 8px;font:11px var(--mono);color:var(--mute);background:var(--bg);border:1px solid var(--line);border-radius:var(--r);pointer-events:none}
+#draft{position:fixed;bottom:calc(10px + var(--sab) + var(--strip,0px));z-index:5;padding:3px 8px;font:11px var(--mono);color:var(--mute);background:var(--bg);border:1px solid var(--line);border-radius:var(--r);pointer-events:none}
 #draft:empty{display:none}
 
 /* Spelling: a wavy red underline, like every other editor */
@@ -1615,10 +1630,10 @@ button,.fr,.bh,.sb,.krow{transition:background-color var(--t-fast) var(--ease),b
 #cardpEd .cm-content{padding:0;caret-color:var(--accent)}
 #cardpEd .cm-line{padding:0;min-height:1.6em}
 /* Phones: across the bottom half of the screen, under the screenplay's text, with no dragging or resizing */
-@media (max-width:600px){#cardp{left:0!important;right:0;top:auto!important;bottom:0;width:auto!important;height:55%!important;max-width:none;resize:none;
+@media (max-width:600px){#cardp{left:0!important;right:0;top:auto!important;bottom:var(--strip,0px);width:auto!important;height:55%!important;max-width:none;resize:none;
   border-width:1px 0 0;border-radius:var(--r) var(--r) 0 0}
   #cardp .cardph{cursor:default}}
-.mobile #cardp{left:0!important;right:0;top:auto!important;bottom:0;width:auto!important;height:55%!important;max-width:none;resize:none;border-width:1px 0 0}
+.mobile #cardp{left:0!important;right:0;top:auto!important;bottom:var(--strip,0px);width:auto!important;height:55%!important;max-width:none;resize:none;border-width:1px 0 0}
 .mobile #cardp .cardph{cursor:default}
 /* a card's headings, scaled to the small panel (the full-size ones are for a note on the page) */
 #cardpEd .md-h1{font-size:1.3em}#cardpEd .md-h2{font-size:1.15em}#cardpEd .md-h3{font-size:1.05em}#cardpEd .md-h4,#cardpEd .md-h5,#cardpEd .md-h6{font-size:1em}

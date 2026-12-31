@@ -8,6 +8,25 @@ Versions before 0.15.0 were assigned afterwards, by retracing the project's revi
 delivered. Dates are local (Pacific time). Separate from the app version, three file formats carry their own version numbers:
 the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, format 1) and the Bible (`.bible/bible.json`, format 1).
 
+## [Unreleased]
+
+### Changed
+- Running out of storage: a strip along the bottom of the window. Yellow when there's less than 200 MB left where the Binder is,
+  when backups can't be made, or when a save fails and InText holds a safety copy; red when storage is full, or your latest
+  changes aren't safely kept. It stays until the trouble is over. (Chrome and Edge don't tell web apps how much room is left, so
+  there it speaks up when something can't be saved.)
+- When a save fails, InText only says it keeps a copy once that copy is really written (in the apps, to a file of its own), and
+  **Save a copy elsewhere…** puts one wherever you like. On a phone, it copies the text. Closing the window offers it too.
+- Timed backups say when they stop working, and when they work again.
+- Copying a Binder or bringing in a Bible checks there's room first, rather than stopping halfway.
+
+### Fixed
+- The desktop apps couldn't save, or rename from the Binder tab, a screenplay opened on its own from outside a Binder (Open
+  Screenplay…) unless it was in Documents › InText, or somewhere InText already had access to.
+- The installed apps didn't write words added to Your Dictionary to disk.
+- Save (Ctrl/Cmd+S) said "Saved" when the save had been called off, and stopped trying after one that failed.
+- A save cut short by a full disk no longer leaves part of the text behind in its hidden .saving file.
+
 ## [0.49.0] - 2026-12-31
 > **The Kuleshov Update:** two versions of a screenplay put together into one, pictures in notes, character facts, a quiet count of today's words, and scene bookmarks in PDFs.
 

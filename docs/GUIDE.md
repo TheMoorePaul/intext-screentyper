@@ -437,6 +437,17 @@ from the internet.
 **Autosave**: your changes are saved about a second after you stop typing. You will never again lose a scene because your laptop
 decided to update itself. I've been there. Never again. A timecoded backup copy is kept too (Settings › Saving says how often).
 
+**Running out of space**: a strip along the bottom of the window says so.
+
+- **Yellow (!)** is a warning: less than 200 MB left where the Binder is, new backups can't be made, or a save failed but InText
+  holds a safety copy of your text. The first two can be put away with the ✕, and running low stays quiet in Focus mode.
+- **Red (✕)** means storage is full, or a save failed and your latest changes aren't safely kept. Free up some space, or press
+  **Save a copy elsewhere…** and put one on another drive (on a phone, **Copy the text**, to paste somewhere else).
+
+InText tries a failed save again every 15 seconds, and the strip goes when one works. The file itself is never left half-written:
+until a save works, it's still your last good one. Copying a Binder, or bringing one in, checks for room before it starts.
+Chrome and Edge don't tell web apps how much room is really left, so there you're only told once something can't be saved.
+
 You don't have to. Everything is saved about a second after you stop typing. Save (Ctrl/Cmd+S) just does it right
 now. In a plain browser with no storage of its own, Save downloads a copy instead. A file in another format (FDX, Fade In,
 Highland…) is opened as a new `.fountain` next to it, so the original is never written over.
@@ -647,8 +658,8 @@ with everything InText adds to it (its older name was InText Pack, `.intextpack`
 **Shared Binders** (a Binder inside Dropbox, iCloud Drive, Syncthing, a network drive...) just work, because a Binder is only files.
 No accounts, no servers, no "collaboration seats":
 
-- If a screenplay or note changes on disk while you have unsaved edits, InText asks: keep mine, use theirs, or keep both (yours is saved as
-  `Name (my version <date time>).fountain`). With nothing unsaved, it quietly reloads and lets you know.
+- If a screenplay or note changes on disk while you have unsaved edits, InText merges the two and asks only about what you both
+  changed (see above). With nothing unsaved, it quietly reloads and lets you know.
 - If the open screenplay or note is deleted, renamed or moved on disk (someone else, the Finder, a sync service), InText never
   writes it back on its own: it asks whether to save it again where it was, or close it (its text is kept in Backups first).
 - That check runs when the window gets focus back, and every 15 seconds.

@@ -72,6 +72,8 @@
   <button data-m="signout" id="mOut" hidden>Sign out</button>
 
 </div>
+<!-- Storage running low (yellow) or full (red), and saves or backups that fail: space.js says when and what -->
+<div id="space" role="status" hidden><b id="spMark" aria-hidden="true"></b><span id="spT"></span><button id="spCopy" hidden></button><button id="spX" aria-label="Hide this" hidden>✕</button></div>
 <div id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 <!-- Title page: opened from the title box in the header. Fields are built by main.js (fillTitlePanel); the Draft date is automatic. -->
 <!-- A Scene or Character Card beside the screenplay (right-click a scene heading or a character's cue). Not a modal: the
@@ -398,14 +400,14 @@
     <section id="ht-start" role="tabpanel" aria-labelledby="htb-start">
       <div class="lbl hl-files">Binders</div>
       <p class="hl-files">A <b>Binder</b> is a folder for one project. Each screenplay in it is a <code>.fountain</code> file and each note a <code>.md</code> or <code>.txt</code> file, in any sub-folders you like. InText keeps its own things (backups, fonts, pictures, your dictionary) in a hidden <code>.binder</code> folder inside it.</p>
-      <p class="hl-files hl-app">Binders are ordinary folders on your device, so a sync service (Dropbox, iCloud Drive, Syncthing…) can share them. If a file changes elsewhere while you have unsaved edits, InText asks which to keep.</p>
+      <p class="hl-files hl-app">Binders are ordinary folders on your device, so a sync service (Dropbox, iCloud Drive, Syncthing…) can share them. If a file changes elsewhere while you have unsaved edits, InText merges the two, and asks only about what you both changed.</p>
       <p class="hl-files hl-web">Binders are kept in this browser’s own storage, on this device. Use Export (Yeet Binder) to take a screenplay elsewhere.</p>
       <p class="hl-files hl-srv">Binders are kept on your InText server, so they’re the same on every device you sign in from.</p>
       <p class="hl-files">A new Binder asks what it’s for (a Feature, a Series or a Short) and how long to keep backups, with the usual choices already picked. The gear at the bottom of the Binder tab changes them any time.</p>
       <div class="lbl hl-files">The Shelf</div>
       <p class="hl-files">The start page. <b>Open Binder</b> and <b>Create Binder</b> start a project; <b>New Screenplay</b> and <b>Open Screenplay</b> work with a single file outside any Binder. Open Screenplay also brings in screenplays from other apps (Final Draft, Fade In, Highland, Celtx, Trelby, Word, PDF and laid-out text) as a new screenplay, leaving the original as it was. Your Binders and recent screenplays stand on the Shelf: click one to open it, or right-click it<span class="hl-touch"> (or long-press it)</span> to rename, duplicate, show it in its folder, take it off the Shelf or move it to the Trash. Click the <b>InText</b> logo in the header to come back here.</p>
       <div class="lbl">Saving</div>
-      <p class="hl-files">There’s nothing to remember: InText saves about a second after you stop typing, and keeps a backup copy every 30 minutes unless Settings › Saving says otherwise. A screenplay’s backups keep its fonts, text sizes and pictures too. If it ever can’t save (a full disk<span class="hl-srv">, no connection to the server</span>), it says so, keeps your text and keeps trying.</p>
+      <p class="hl-files">There’s nothing to remember: InText saves about a second after you stop typing, and keeps a backup copy every 30 minutes unless Settings › Saving says otherwise. A screenplay’s backups keep its fonts, text sizes and pictures too. If it ever can’t save (a full disk<span class="hl-srv">, no connection to the server</span>), a strip along the bottom says so, whether your text is safely kept, and how to save a copy elsewhere. InText keeps trying. Yellow is a warning; red means storage is full or your latest changes aren’t safe yet.</p>
       <p class="hl-nofiles">In this browser InText keeps one screenplay, saved as you type. <kbd data-k="save"></kbd> downloads a copy.</p>
       <p class="hl-files"><span class="hl-desk">Deleting asks first and moves things to your system’s Trash or Recycle Bin.</span><span class="hl-droid">Deleting asks first and moves things to a <code>trash</code> folder inside the Binder’s <code>.binder</code> folder, where a file manager can get them back.</span><span class="hl-web hl-srv">Deleting asks first and moves things to InText’s own Trash: ⋯ › Restore from Trash… puts them back.</span> InText never deletes anything for good unless you press Empty Trash (the red button at the bottom of the Binder tab), which asks first.</p>
       <div class="lbl">Settings</div>

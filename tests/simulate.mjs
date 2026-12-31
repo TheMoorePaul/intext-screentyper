@@ -219,6 +219,8 @@ const parserStub=await import(pathToFileURL(path.join(root,'src/parser.js')).hre
 const picsStub=await import(pathToFileURL(path.join(root,'src/pictures.js')).href);   // picture lines, in screenplays and notes
 const versStub=await import(pathToFileURL(path.join(root,'src/versions.js')).href);   // two versions of a file
 const mergeStub=await import(pathToFileURL(path.join(root,'src/merge.js')).href);   // merging two versions of a file
+const spaceStub=await import(pathToFileURL(path.join(root,'src/space.js')).href);   // running out of storage (the strip itself is tested in the browser)
+const strip={save:null,backup:null,said:[]};
 const readCount={};          // how often each file was read (backups needn't re-read unchanged pictures)
 const limitsStub=await import(pathToFileURL(path.join(root,'src/limits.js')).href);   // the safety limits, as they are
 const ctx=vm.createContext(Object.assign({
@@ -228,7 +230,7 @@ const ctx=vm.createContext(Object.assign({
   esc:s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'),store:(()=>{const m=new Map();return (k,v)=>v===undefined?(m.has(k)?m.get(k):null):void m.set(k,v)})(),
   toast:(t)=>toasts.push(t),save:(n,d)=>saved.push(n),showCtx(){},ask:async o=>{asked.push(o.title);return answers.length?answers.shift():null},
   ...cardsStub,...colorsStub,findComments:commentsStub.findComments,setCommentColors(){},recolor:{of:()=>null},commentInitials:t=>{const m=/^([\p{L}\p{N}.\-]{1,6}): /u.exec(t||'');return m?m[1]:''},
-  getItems:st=>parserStub.parse(String(st&&st.doc!=null?st.doc.toString():'').split('\n')),...tpStub,...auditStub,...picsStub,...versStub,...mergeStub,loadRoles(){},titleChecks(){},
+  getItems:st=>parserStub.parse(String(st&&st.doc!=null?st.doc.toString():'').split('\n')),...tpStub,...auditStub,...picsStub,...versStub,...mergeStub,isFull:spaceStub.isFull,saveBroke(e,kept){strip.save={msg:e.message,kept,full:spaceStub.isFull(e)};strip.said.push(spaceStub.notice(strip))},saveWorks(){strip.save=null},backupBroke(e){strip.backup={msg:e.message,full:spaceStub.isFull(e)}},backupWorks(){strip.backup=null},lookAtSpace(){},roomFor:async()=>{},loadRoles(){},titleChecks(){},
   // the merge panel (mergebox.js): the next answer is the list of choices, 'whole', or null; one choice stands for every place
   askClashes:async o=>{asked.push(o.title);ctx.__clash=o;const a=answers.length?answers.shift():null;return a==='whole'||!a?a:Array.isArray(a)?a:o.clashes.map(()=>a)},
   mergeIn:(v,t)=>{docText=t},getPreamble:()=>null,setTitleFlags(){},setShowFlags(){},wireShelf(){},chooseBinder:async(name,list)=>{asked.push('move:'+name+':'+list.length);const a=answers.length?answers.shift():null;return a===null||a===undefined?null:typeof a==='object'?a:{to:a,copy:false}},   // (the panel answers {to, copy})
@@ -406,10 +408,22 @@ const before=toasts.length;await call('checkExternal()');ok(toasts.length===befo
   // a save that fails: said once, retried, the journal keeps the text; when it works again, "Saved"
   const realWrite=ctx.writeText;ctx.writeText=async()=>{throw new Error('No space left on device')};
   docText+='\nWRITTEN ON A FULL DISK.\n';await call('sync();queueSave()');
-  await call('flush().catch(saveFailedNow)');
-  ok(toasts.some(t=>/Couldn’t save: No space left on device/.test(t))&&JSON.parse(C('store')(jk)).t.includes('FULL DISK')&&C('dirty')===true,'a failed save says so, keeps the text in the journal and stays unsaved');
-  ctx.writeText=realWrite;await call('clearTimeout(retryT);flush()');
-  ok(toasts[toasts.length-1]==='Saved'&&fs.readFileSync(sp,'utf8').includes('FULL DISK')&&!C('store')(jk),'when saving works again it says Saved and clears the journal');
+  await call('flush().catch(saveFailedNow)');await sleep(20);
+  ok(strip.save&&strip.save.full&&!strip.save.kept&&/Don’t close InText/.test(strip.said.at(-1).text)&&strip.said.at(-1).tone==='red'&&JSON.parse(C('store')(jk)).t.includes('FULL DISK')&&C('dirty')===true,'a save that fails on a full disk, with no room for the safety copy either, says so in red, and stays unsaved');
+  // the Binder's drive is full, the app's own isn't: there is a safety copy, and only then is it claimed
+  const uj=path.join(await ctx.appConfigPath(),'unsaved.json');ctx.writeText=async(q,t)=>{if(q!==uj)throw new Error('No space left on device');return realWrite(q,t)};
+  await call('clearTimeout(retryT);flush().catch(saveFailedNow)');await sleep(30);
+  ok(strip.save.kept&&/InText keeps a copy/.test(strip.said.at(-1).text)&&JSON.parse(fs.readFileSync(uj,'utf8'))[sp].t.includes('WRITTEN ON A FULL DISK.'),'a safety copy that was really written is the only one InText speaks of');
+  // InText closed there, its own storage lost: the file still gives the text back
+  const mineThen=docText;C('store')(jk,'');answers.push('restore');await call('clearTimeout(retryT);clearTimeout(saveT);dirty=false');await call("setScript('Archive/SunsetNights.fountain',"+JSON.stringify(fs.readFileSync(sp,'utf8'))+",false)");await sleep(40);
+  ok(docText===mineThen&&C('dirty')===true,'and it brings the text back the next time the file opens');
+  await call('saveFailed=true');
+  ctx.writeText=realWrite;await call('clearTimeout(retryT);flush()');await sleep(30);
+  ok(!strip.save&&!JSON.parse(fs.readFileSync(uj,'utf8'))[sp],'once saved, the strip goes and the safety copy is cleared');
+  // timed backups that fail aren't a secret
+  ctx.writeText=async(q,t)=>{if(/backups/.test(q))throw new Error('No space left on device (os error 28)');return realWrite(q,t)};docText+='\nNO BACKUP.\n';await call('sync();queueSave()');await call('flush()');await call('backup().catch(()=>{})');
+  ok(strip.backup&&strip.backup.full&&/No new backups/.test(spaceStub.notice(strip).text),'a backup that can’t be made is said');ctx.writeText=realWrite;await call('backup()');ok(!strip.backup,'until one can');
+  ok(toasts.includes('Saved')&&fs.readFileSync(sp,'utf8').includes('FULL DISK')&&!C('store')(jk),'when saving works again it says Saved and clears the journal');
   // "keep the file as it is": the unsaved text goes to Backups instead
   docText+='\nNOT WANTED.\n';await call('sync();queueSave();journal();clearTimeout(saveT);dirty=false');
   answers.push('keep');await call("setScript('Archive/SunsetNights.fountain',"+JSON.stringify(fs.readFileSync(sp,'utf8'))+",false)");await sleep(40);
@@ -423,7 +437,30 @@ ok(C('CONFLICT').test("SunsetNights (Pat's conflicted copy 2026-12-13).fountain"
 ok(/class="cfl"/.test(C("treeHtml([{name:\"SunsetNights (Pat's conflicted copy 2026-12-13).fountain\",rel:'c.fountain'}],0)")),'and marked ! in the Binder tab');
 fs.unlinkSync(path.join(tmp,"SunsetNights (Pat's conflicted copy 2026-12-13).fountain"));
 
-ok(/const tmp=path\.slice\(0,cut\)\+'\.'\+path\.slice\(cut\)\+'\.saving';\s*await writeTextFile\(tmp,text\);\s*await rename\(tmp,path\);/.test(fs.readFileSync(path.join(root,'src/native.js'),'utf8')),'saves go to a hidden .saving file first, which then replaces the real file in one step');
+// writeText (native.js) itself, on a pretend disk with the installed app's rules
+{
+  const src=fs.readFileSync(path.join(root,'src/native.js'),'utf8'),a=src.indexOf('export async function writeText('),body=src.slice(a+7,src.indexOf('\n}',a)+2)
+    .replace(/await import\('@tauri-apps\/plugin-fs'\)/,'fsx').replace(/await import\('@tauri-apps\/api\/core'\)/,'core');
+  const disk=(o)=>{
+    const d={files:{'/d/Foo.fountain':'old'},allowed:new Set(o.allowed),asked:[],log:[]};
+    const may=p=>{if(!d.allowed.has(p))throw 'forbidden path: '+p+', maybe it is not allowed on the scope'};
+    const fsx={writeTextFile:async(p,t)=>{may(p);d.log.push('write '+p);if(o.full&&t){d.files[p]=t.slice(0,3);throw 'No space left on device (os error 28)'}d.files[p]=t},
+      rename:async(f,t)=>{may(f);may(t);d.log.push('swap');d.files[t]=d.files[f];delete d.files[f]}};
+    const core={invoke:async(c,v)=>{d.asked.push(c+' '+v.path);if(o.refuse)return false;d.allowed.add('/d/.Foo.fountain.saving');return true}};
+    d.write=new Function('fsx','core','isTauri','W',body+'\nreturn writeText')(fsx,core,()=>true,null);return d;
+  };
+  const both=['/d/Foo.fountain','/d/.Foo.fountain.saving'];
+  let d=disk({allowed:both});await d.write('/d/Foo.fountain','new');
+  ok(d.log.join()==='write /d/.Foo.fountain.saving,swap'&&d.files['/d/Foo.fountain']==='new'&&Object.keys(d.files).length===1&&!d.asked.length,'saves go to a hidden .saving file first, which then replaces the real file in one step');
+  d=disk({allowed:both,full:true});let err=await d.write('/d/Foo.fountain','new text').then(()=>null,e=>e);
+  ok(/os error 28/.test(err)&&d.files['/d/Foo.fountain']==='old'&&d.files['/d/.Foo.fountain.saving']===''&&!d.log.includes('swap'),'on a full disk the file is left as it was, the unfinished copy is emptied, and the save says it failed');
+  d=disk({allowed:both.slice(0,1)});await d.write('/d/Foo.fountain','one');await d.write('/d/Foo.fountain','two');
+  ok(d.files['/d/Foo.fountain']==='two'&&d.asked.join()==='allow_saving /d/Foo.fountain','a screenplay opened on its own (the only file there InText may touch) can be saved: its .saving file is asked for, once');
+  d=disk({allowed:[],refuse:true});err=await d.write('/d/Foo.fountain','x').then(()=>null,e=>e);
+  ok(/forbidden path/.test(err)&&d.files['/d/Foo.fountain']==='old','and a file InText was never given stays out of reach');
+  const lib=fs.readFileSync(path.join(root,'src-tauri/src/lib.rs'),'utf8'),f=lib.slice(lib.indexOf('fn allow_saving'),lib.indexOf('fn saving_name'));
+  ok(/scope\.is_allowed\(p\) && scope\.allow_file/.test(f)&&!/allow_directory/.test(f),'allow_saving gives that one file, and only beside one the page may already write');
+}
 ok(fs.existsSync(path.join(root,'docs/FILE-FORMAT.md'))&&/"version": 1/.test(fs.readFileSync(path.join(root,'docs/FILE-FORMAT.md'),'utf8'))&&C('BINDER_FORMAT')===1,'the Binder format is documented, and the code and the documentation agree on its number');
 // -- the Binder format: a Binder from a newer InText, and fields this version doesn't know
 {
@@ -789,7 +826,7 @@ section('Binders found on this computer, and the All binders view');
   const removed=await shelfM.scanShelf(async p=>!p.startsWith('/x/zeta'));
   ok(removed.includes('/x/zeta')&&!shelfM.shelf().includes('/x/zeta'),'a found binder that disappears is dropped at the next launch too');
   const bsrc=fs.readFileSync(path.join(root,'src/boot.js'),'utf8'),rs=fs.readFileSync(path.join(root,'src-tauri/src/lib.rs'),'utf8');
-  ok(/invoke\('find_binders'\)/.test(bsrc)&&/setFound/.test(bsrc)&&/fn find_binders/.test(rs)&&/generate_handler!\[set_dock_icon, find_binders(, make_bible(, rename_shelf_item, duplicate_shelf_item, trash_shelf_item, show_in_folder)?, trash_moved_binder)?(, leave_bible, trash_bible)?(, email_file)?(, move_to_trash)?(, trash_moved_loose)?(, binder_trash, empty_binder_trash)?(, report_problem)?(, open_guide)?(, open_releases)?(, install_version)?\]/.test(rs),'launch runs the binder search in the background and puts what it finds on the shelf');
+  ok(/invoke\('find_binders'\)/.test(bsrc)&&/setFound/.test(bsrc)&&/fn find_binders/.test(rs)&&/generate_handler!\[set_dock_icon, allow_saving, free_space, find_binders(, make_bible(, rename_shelf_item, duplicate_shelf_item, trash_shelf_item, show_in_folder)?, trash_moved_binder)?(, leave_bible, trash_bible)?(, email_file)?(, move_to_trash)?(, trash_moved_loose)?(, binder_trash, empty_binder_trash)?(, report_problem)?(, open_guide)?(, open_releases)?(, install_version)?\]/.test(rs),'launch runs the binder search in the background and puts what it finds on the shelf');
   // the app's view of the shelf and the All binders view
   const other=fs.mkdtempSync(path.join(os.tmpdir(),'intext-other-'));fs.mkdirSync(path.join(other,'.binder'));fs.mkdirSync(path.join(other,'Act 1'));
   fs.writeFileSync(path.join(other,'Act 1','Pilot.fountain'),'INT. A - DAY\n');fs.writeFileSync(path.join(other,'Ideas.md'),'# x\n');
@@ -978,7 +1015,8 @@ section('Android');
   // Global dictionary's dictionaries/ folder without it.
   {const msrc=fs.readFileSync(path.join(root,'src/main.js'),'utf8'),used=new Set([...msrc.matchAll(/join\(await appConfigPath\(\),'([^']+)'\)/g)].map(m=>m[1]));
    const scope=def.permissions.find(p=>p&&p.identifier==='fs:scope').allow.map(a=>a.path);
-   const missing=[...used].filter(n=>!scope.includes('$APPCONFIG/'+n)||(!/\.json$/.test(n)&&!scope.includes('$APPCONFIG/'+n+'/**')));
+   // (a file there needs its hidden .saving neighbor allowed as well: without it, Your Dictionary couldn't be written from 0.32.0 on)
+   const missing=[...used].filter(n=>!scope.includes('$APPCONFIG/'+n)||(/\.json$/.test(n)?!scope.includes('$APPCONFIG/.'+n+'.saving'):!scope.includes('$APPCONFIG/'+n+'/**')));
    const lib=fs.readFileSync(path.join(root,'src-tauri/src/lib.rs'),'utf8');
    ok(used.has('dictionaries')&&!missing.length&&/app_config_dir\(\)\.ok\(\)\.map\(\|d\| d\.join\("dictionaries"\)\)/.test(lib)&&/app_config_dir\(\)\.ok\(\)\.map\(\|d\| d\.join\("profiles"\)\)/.test(lib),'everything kept in the configuration folder ('+[...used].join(', ')+') is inside the app’s file access, and a removed spelling language can go to the Trash'+(missing.length?' (missing: '+missing.join(', ')+')':''));}
   // Settings › Theme › Background talks to Openverse: the installed app's and a self-hosted copy's security policies let it
@@ -2625,6 +2663,22 @@ console.log('\nThe Shelf\'s menu');
   const rs=fs.readFileSync(path.join(root,'src-tauri/src/lib.rs'),'utf8');
   ok(/A Bible goes to the Trash by Delete Bible/.test(rs)&&/fn duplicates_never_write_over/.test(rs)&&/create_new\(true\)/.test(rs),'the app checks each step too: a Bible isn\'t trashed whole, and a copy never writes over anything');
   fs.rmSync(sh,{recursive:true,force:true});
+}
+
+section('Running out of storage (space.js)');
+{
+  const {notice,isFull,sizeText,LOW,FULL}=spaceStub,N=o=>notice(Object.assign({save:null,backup:null,free:null},o)),MB=1048576,G=(free,total=5e11)=>({free,total});
+  ok(['failed to write: No space left on device (os error 28)','Es steht nicht genug Speicherplatz auf dem Datenträger zur Verfügung. (os error 112)','(os error 122)',"ENOSPC: no space left on device, write","The server's disk is full"].every(m=>isFull(new Error(m)))&&isFull(Object.assign(new Error('x'),{name:'QuotaExceededError'})),'a full disk is recognized on every system, in any language');
+  ok(['Permission denied (os error 13)','(os error 2)','Failed to fetch','(os error 128)','os error 1120'].every(m=>!isFull(new Error(m))),'and nothing else is taken for one');
+  ok(!N({})&&!N({free:G(LOW)})&&!N({free:{free:0,total:0}}),'enough room, or none that can be known: nothing said');
+  const low=N({free:G(140*MB)});ok(low.tone==='yellow'&&low.close&&low.text==='Storage is running low: 140 MB left.','running low is yellow, and can be put away');
+  ok(N({free:G(FULL-1)}).tone==='red','full is red');
+  const f=new Error('No space left on device'),k=N({save:{msg:f.message,full:true,kept:true}}),l=N({save:{msg:f.message,full:true,kept:false}});
+  ok(k.tone==='red'&&k.copy&&!k.close&&l.tone==='red'&&/aren’t safely kept/.test(l.text)&&!/keeps a copy/.test(l.text),'a save that failed on a full disk is red and stays; without a safety copy it never claims one');
+  ok(N({save:{msg:'Failed to fetch.',full:false,kept:true}}).tone==='yellow'&&N({save:{msg:'x',full:false,kept:false}}).tone==='red','a save that failed for another reason is yellow while there’s a safety copy, red without one');
+  ok(N({backup:{msg:'Permission denied',full:false}}).tone==='yellow'&&N({backup:{msg:'x',full:true}}).tone==='red','backups that stopped');
+  ok(/^The server’s storage is full/.test(N({free:G(0),server:true}).text),'on an InText server it says whose storage');
+  ok(sizeText(1.5*1024*MB)==='1.5 GB'&&sizeText(2048*MB)==='2 GB'&&sizeText(5)==='under 1 MB','sizes in plain words');
 }
 
 section('Merging two versions (merge.js)');

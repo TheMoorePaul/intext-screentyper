@@ -37,6 +37,15 @@
           "path": "$APPCONFIG/dictionary.json"
         },
         {
+          "path": "$APPCONFIG/.dictionary.json.saving"
+        },
+        {
+          "path": "$APPCONFIG/unsaved.json"
+        },
+        {
+          "path": "$APPCONFIG/.unsaved.json.saving"
+        },
+        {
           "path": "$APPCONFIG/dictionaries"
         },
         {

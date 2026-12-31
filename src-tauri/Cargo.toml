@@ -35,7 +35,11 @@ tauri-plugin-window-state = "2"
 
 # Windows only: the Share panel for Email PDF (share_file in src/lib.rs). Pinned so the WinRT API it uses stays as written.
 [target.'cfg(windows)'.dependencies]
-windows = { version = "=0.58.0", features = ["implement", "Foundation", "Foundation_Collections", "Storage", "ApplicationModel_DataTransfer", "Win32_Foundation", "Win32_UI_Shell"] }
+windows = { version = "=0.58.0", features = ["implement", "Foundation", "Foundation_Collections", "Storage", "ApplicationModel_DataTransfer", "Win32_Foundation", "Win32_Storage_FileSystem", "Win32_UI_Shell"] }
+
+# macOS, Linux and Android: how much room is left on a drive (free_space in src/lib.rs). MIT / Apache-2.0; Tauri uses it already.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 # macOS only: talking to AppKit to set the Dock icon (set_dock_icon in src/lib.rs)
 [target.'cfg(target_os = "macos")'.dependencies]

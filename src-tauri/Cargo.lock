@@ -1496,6 +1496,7 @@ dependencies = [
 name = "intext"
 version = "0.49.0"
 dependencies = [
+ "libc",
  "objc",
  "serde",
  "serde_json",

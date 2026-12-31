@@ -142,7 +142,9 @@ async function atomicWrite(abs,bytes){
   await fsp.mkdir(path.dirname(abs),{recursive:true});
   const tmp=path.join(path.dirname(abs),'.'+path.basename(abs)+'.saving');
   const fh=await fsp.open(tmp,'w');
-  try{await fh.writeFile(bytes);await fh.sync()}finally{await fh.close()}
+  try{await fh.writeFile(bytes);await fh.sync()}
+  catch(e){await fh.truncate(0).catch(()=>{});throw e}               // (a full disk: the piece that fitted is no use, and its room is)
+  finally{await fh.close()}
   await fsp.rename(tmp,abs);
 }
 // Copies a file, or a folder with everything in it (Duplicate in the Binder tab)
@@ -239,6 +241,11 @@ async function api(req,res,url){
     json(res,(await fsp.readdir(p.abs,{withFileTypes:true})).filter(e=>!(p.rel===''&&e.name===STATE)).map(e=>({name:e.name,dir:e.isDirectory()})));return;
   }
   if(op==='fs/tree'&&m==='GET'){const p=await safe(q.get('p'),{allowRoot:true}),b={files:0,dirs:0,over:false},t=await tree(p.abs,'',0,b);json(res,q.get('v')==='2'?{tree:t,over:b.over}:t);return}
+  // Room on the disk Binders are on, for the app's warning. Only two numbers, and nothing about where (null: not told)
+  if(op==='fs/space'&&m==='GET'){
+    const s=await fsp.statfs(DATA).catch(()=>null);
+    json(res,s&&s.blocks>0?{free:s.bavail*s.bsize,total:s.blocks*s.bsize}:null);return;
+  }
   if(op==='fs/mkdir'&&m==='POST'){const p=await safe(q.get('p'),{write:true});await fsp.mkdir(p.abs,{recursive:true});json(res,{ok:true});return}
   if(op==='fs/rename'&&m==='POST'){
     const a=await safe(q.get('p'),{write:true}),b=await safe(q.get('to'),{write:true});if(!(await kindOf(a.abs)))throw httpErr(404,'Not found');

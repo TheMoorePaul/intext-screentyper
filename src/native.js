@@ -28,6 +28,7 @@ export const isAndroid=()=>isTauri()&&typeof navigator!=='undefined'&&/Android/.
 export const ANDROID_STORAGE='/storage/emulated/0';
 let folderBrowser=null;
 import {TREE_FILES,TREE_DIRS,TREE_SKIP,treeBudget,tooBig} from './limits.js';
+import {sizeText} from './space.js';
 export const setFolderBrowser=fn=>{folderBrowser=fn};
 
 // Ask for a file and return {file, path}. Wrapping the bytes in a File lets the existing importer (which expects a
@@ -56,6 +57,7 @@ export async function saveAs({name,label,ext},data){
   const {writeFile,writeTextFile}=await import('@tauri-apps/plugin-fs');
   const path=await save({defaultPath:name,filters:[{name:label,extensions:[ext]}]});
   if(!path)return null;
+  await roomFor(upOf(path),data.length);
   if(typeof data==='string')await writeTextFile(path,data);else await writeFile(path,data);
   return path;
 }
@@ -94,8 +96,42 @@ export async function writeText(path,text){
   const {writeTextFile,rename}=await import('@tauri-apps/plugin-fs');
   const cut=Math.max(path.lastIndexOf('/'),path.lastIndexOf('\\'))+1;
   const tmp=path.slice(0,cut)+'.'+path.slice(cut)+'.saving';
-  await writeTextFile(tmp,text);
+  try{
+    try{await writeTextFile(tmp,text)}
+    catch(e){
+      // A screenplay opened on its own, outside any Binder: InText may touch that one file, not the hidden one beside it, until
+      // it asks (allow_saving in lib.rs, which remembers the answer).
+      if(!/forbidden path/i.test(String((e&&e.message)||e)))throw e;
+      const {invoke}=await import('@tauri-apps/api/core');
+      if(!(await invoke('allow_saving',{path})))throw e;
+      await writeTextFile(tmp,text);
+    }
+  }
+  catch(e){
+    // Cut short (a full disk): what's in it is only the beginning, so it's emptied. That gives the room back, and the Binder check
+    // doesn't offer half a screenplay as an unfinished save.
+    await writeTextFile(tmp,'').catch(()=>{});throw e;
+  }
   await rename(tmp,path);
+}
+// Room left where a folder is: {free, total} in bytes, or null when it can't be known (see space.js for what it's used for)
+export async function freeSpace(path){
+  try{
+    if(!isTauri())return await (await W()).freeSpace(path);
+    const {invoke}=await import('@tauri-apps/api/core'),r=await invoke('free_space',{path});
+    return r?{free:r[0],total:r[1]}:null;
+  }catch(e){return null}
+}
+// Before something big is written: an error now, in plain words, rather than half a copy and a full disk. A little is left over for
+// the writing itself. When the room can't be known, it's tried.
+export async function roomFor(dir,bytes){
+  const r=await freeSpace(dir);
+  if(r&&r.total>0&&r.free<bytes+5*1048576)throw new Error('There isn’t enough room for this: it needs '+sizeText(bytes)+', and '+sizeText(r.free)+' is left there. Nothing was copied.');
+}
+export async function folderSize(p){
+  let n=0;
+  for(const e of await listDir(p))n+=e.dir?await folderSize(join(p,e.name)):Math.max(0,await fileSize(join(p,e.name)));
+  return n;
 }
 
 // ---- Binder (folder) access ----------------------------------------------------------------------------------
@@ -212,7 +248,10 @@ export async function renameShelfItem(p,name){
 }
 // A copy beside it, "<name> copy" (or "copy 2"...), as the Binder tab's Duplicate names them. The new path.
 export async function duplicateShelfItem(p){
-  if(isTauri()){const {invoke}=await import('@tauri-apps/api/core');return invoke('duplicate_shelf_item',{path:p})}
+  if(isTauri()){
+    if(!SHELF_FILE.test(p))await roomFor(upOf(p),await folderSize(p));
+    const {invoke}=await import('@tauri-apps/api/core');return invoke('duplicate_shelf_item',{path:p});
+  }
   const m=p.match(SHELF_FILE),ext=m?m[0]:'',stem=nameOf(p).slice(0,nameOf(p).length-ext.length);
   let to=join(upOf(p),stem+' copy'+ext),k=1;
   while(await exists(to))to=join(upOf(p),stem+' copy '+(++k)+ext);
@@ -331,10 +370,14 @@ export async function makeBibleFolder(first,name){
 // Every file and folder under from, copied to to (hidden ones too: a Binder's .binder holds its backups and styling). Used only
 // when a Binder moves to another drive, where a rename can't; the original is removed after (trashMovedBinder).
 export async function copyFolder(from,to){
+  await roomFor(upOf(to),await folderSize(from));
+  await copyAll(from,to);
+}
+async function copyAll(from,to){
   await ensureDir(to);
   for(const e of await listDir(from)){
     const a=join(from,e.name),b=join(to,e.name);
-    if(e.dir)await copyFolder(a,b);else await copyFile(a,b);
+    if(e.dir)await copyAll(a,b);else await copyFile(a,b);
   }
 }
 // After copyFolder: the original Binder to the Trash, once lib.rs has checked every file arrived (trash_moved_binder)

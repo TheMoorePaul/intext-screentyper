@@ -16,8 +16,8 @@ folders and `.fountain`, `.md` and `.txt` files in a volume you can back up, ope
   InText offers the unsaved changes back. If the file changed elsewhere in the meantime (another device), the two are merged,
   and it asks only about places both changed.
 - **Install it** from the browser's menu to have it in your dock or on your home screen.
-- **Safe saving, nothing lost**: every save is written to a hidden `.Name.saving` file and then swapped in, so a crash never
-  leaves a half-written screenplay. Removing a file moves it to the Trash (`.intext-trash` in the volume). ⋯ › Restore from
+- **Safe saving, nothing lost**: every save is written to a hidden `.Name.saving` file and then swapped in, so a crash or a
+  full disk never leaves a half-written screenplay. InText warns you when the server's disk has under 200 MB left. Removing a file moves it to the Trash (`.intext-trash` in the volume). ⋯ › Restore from
   Trash… puts it back. Nothing is deleted for good unless you press Empty Trash (the red button at the bottom of the Binder
   tab), which asks first.
 

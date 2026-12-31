@@ -437,6 +437,53 @@ async fn empty_binder_trash(binder: String) -> Result<usize, String> {
     tauri::async_runtime::spawn_blocking(move || trash_empty(&binder_root(&binder)?)).await.map_err(|e| e.to_string())?
 }
 
+// Saving writes a hidden ".Name.fountain.saving" beside the file, then swaps it in (writeText in src/native.js). In a Binder the
+// whole folder is open to the page. A screenplay opened on its own is the only file there the page may touch, so its .saving file
+// has to be allowed too, or it could never be saved. Only for a file the page may already write, and only that one name.
+#[tauri::command]
+fn allow_saving(app: tauri::AppHandle, path: String) -> bool {
+    use tauri_plugin_fs::FsExt;
+    let p = std::path::Path::new(&path);
+    let (Some(scope), Some(tmp)) = (app.try_fs_scope(), saving_name(p)) else { return false };
+    scope.is_allowed(p) && scope.allow_file(&tmp).is_ok() && {
+        // the check follows links in the folders above (/var is /private/var on a Mac), so the real place is allowed as well
+        match (tmp.parent().and_then(|d| std::fs::canonicalize(d).ok()), tmp.file_name()) {
+            (Some(d), Some(n)) => scope.allow_file(d.join(n)).is_ok(),
+            _ => false,
+        }
+    }
+}
+fn saving_name(p: &std::path::Path) -> Option<std::path::PathBuf> {
+    Some(p.with_file_name(format!(".{}.saving", p.file_name()?.to_str()?)))
+}
+
+// How much room is left on the drive a folder is on, and how big the drive is, in bytes: (free, total). Only for the warning that
+// space is running low (src/space.js) and before big copies; saving never depends on it. None when the system can't say.
+#[tauri::command]
+async fn free_space(path: String) -> Option<(u64, u64)> {
+    disk_room(std::path::Path::new(&path)).filter(|r| r.1 > 0)
+}
+#[cfg(unix)]
+#[allow(clippy::unnecessary_cast)] // (the fields are 32 bits wide on macOS)
+fn disk_room(p: &std::path::Path) -> Option<(u64, u64)> {
+    use std::os::unix::ffi::OsStrExt;
+    let c = std::ffi::CString::new(p.as_os_str().as_bytes()).ok()?;
+    let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
+    if unsafe { libc::statvfs(c.as_ptr(), &mut s) } != 0 {
+        return None;
+    }
+    let unit = s.f_frsize as u64;
+    Some(((s.f_bavail as u64).saturating_mul(unit), (s.f_blocks as u64).saturating_mul(unit)))
+}
+#[cfg(windows)]
+fn disk_room(p: &std::path::Path) -> Option<(u64, u64)> {
+    use windows::{core::HSTRING, Win32::Storage::FileSystem::GetDiskFreeSpaceExW};
+    let (mut free, mut total) = (0u64, 0u64);
+    // the first is what this user may use, which a quota can make less than what's free
+    unsafe { GetDiskFreeSpaceExW(&HSTRING::from(p.as_os_str()), Some(&mut free), Some(&mut total), None) }.ok()?;
+    Some((free, total))
+}
+
 // ---- Finding binders on this computer ----
 // Called at every launch (in the background, after the splash is showing). Walks the user's home folder, plus iCloud Drive on
 // macOS, and returns every folder that holds a .binder folder (or the .intext folder of an earlier version). Each one found is
@@ -1032,7 +1079,7 @@ pub fn run() {
             refresh_icon_after_update(_app);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![set_dock_icon, find_binders, make_bible, rename_shelf_item, duplicate_shelf_item, trash_shelf_item, show_in_folder, trash_moved_binder, leave_bible, trash_bible, email_file, move_to_trash, trash_moved_loose, binder_trash, empty_binder_trash, report_problem, open_guide, open_releases, install_version])
+        .invoke_handler(tauri::generate_handler![set_dock_icon, allow_saving, free_space, find_binders, make_bible, rename_shelf_item, duplicate_shelf_item, trash_shelf_item, show_in_folder, trash_moved_binder, leave_bible, trash_bible, email_file, move_to_trash, trash_moved_loose, binder_trash, empty_binder_trash, report_problem, open_guide, open_releases, install_version])
         .run(tauri::generate_context!())
         .expect("error while running InText");
 }
@@ -1040,7 +1087,20 @@ pub fn run() {
 // same_files decides whether the original of a Binder moved across drives may go to the Trash, so it's checked on real folders
 #[cfg(all(test, desktop))]
 mod tests {
-    use super::{as_given, copy_new, plain_name, same_files};
+    use super::{as_given, copy_new, disk_room, plain_name, same_files, saving_name};
+    #[test]
+    fn room_on_a_drive() {
+        let (free, total) = disk_room(&std::env::temp_dir()).expect("the temporary folder is on a drive");
+        assert!(total > 0 && free <= total);
+        assert!(disk_room(std::path::Path::new("/no/such/folder/anywhere")).is_none());
+    }
+    // The one extra file a screenplay opened on its own needs, named as writeText names it
+    #[test]
+    fn the_saving_file() {
+        let p = std::path::Path::new("/a/b/Night Owl.fountain");
+        assert_eq!(saving_name(p).unwrap(), std::path::Path::new("/a/b/.Night Owl.fountain.saving"));
+        assert!(saving_name(std::path::Path::new("/")).is_none());
+    }
     // Rename and Make a Bible: only a plain name, trimmed
     #[test]
     fn plain_names_only() {

@@ -1627,6 +1627,39 @@ try{
     ok(!/tram/.test(await now()),'nothing is saved yet');await press('Use the merged');await sleep(2000);f=await now();
     ok(/A tram idles/.test(f)&&/never close, slowly/.test(f)&&await get(cp2)===null,'the original has both, and the copy is in the Trash');
   }
+  // Running out of storage (space.js), with the browser's own limit turned down around what's stored
+  {
+    const used=()=>js(`navigator.storage.estimate().then(e=>e.usage)`),limit=async room=>send('Storage.overrideQuotaForOrigin',room===null?{origin:site.slice(0,-1)}:{origin:site.slice(0,-1),quotaSize:Math.round(await used()+room)});
+    const strip=()=>js(`(()=>{const e=document.getElementById('space'),b=e.getBoundingClientRect(),v=x=>!document.getElementById(x).hidden,c=getComputedStyle(e);return {on:!e.hidden,tone:e.className,text:document.getElementById('spT').textContent,mark:document.getElementById('spMark').textContent,copy:v('spCopy'),close:v('spX'),bottom:Math.round(innerHeight-b.bottom),h:b.height,role:e.getAttribute('role'),bg:c.backgroundColor,fg:c.color}})()`);
+    const contrast=x=>{const l=c=>{const [r,g,b]=c.match(/[\d.]+/g).map(n=>(n=+n/255)<=.03928?n/12.92:((n+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b},p=[l(x.bg),l(x.fg)].sort((a,b)=>b-a);return (p[0]+.05)/(p[1]+.05)};
+    const type=async t=>{await js(`document.querySelector('.cm-content').focus()`);await send('Input.insertText',{text:t})};
+    const put=(p,text)=>js(`(async()=>{let d=await navigator.storage.getDirectory();const q=${JSON.stringify(p)}.split('/'),n=q.pop();for(const x of q)d=await d.getDirectoryHandle(x,{create:true});const w=await (await d.getFileHandle(n,{create:true})).createWritable();await w.write(${JSON.stringify(text)});await w.close()})()`);
+    const get=p=>js(`(async()=>{try{let d=await navigator.storage.getDirectory();const q=${JSON.stringify(p)}.split('/'),n=q.pop();for(const x of q)d=await d.getDirectoryHandle(x);return await (await (await d.getFileHandle(n)).getFile()).text()}catch(e){return null}})()`);
+    await put('Tight/.binder/binder.json','{"app":"InText","version":1,"kind":"feature","backups":{"mode":"age","days":30}}');await put('Tight/Tight.fountain','Title: Tight\n\nINT. CLOSET - DAY\n\nNo room.\n');
+    // (Chrome never gives the real figure, for privacy; a browser that does is played here. The full part below is real.)
+    const est=await send('Page.addScriptToEvaluateOnNewDocument',{source:`navigator.storage.estimate=async()=>({usage:9e6,quota:9e6+120*1048576})`});
+    await load();await js(`document.querySelector('#spRecent .rc[data-p$="/Tight"]').click()`);await until(`document.getElementById('splash').classList.contains('closed')`);await sleep(1500);
+    let x=await strip();
+    ok(x.on&&/^yellow low$/.test(x.tone)&&/^Storage is running low: 120 MB left\.$/.test(x.text)&&x.mark==='!'&&x.close&&!x.copy&&x.role==='status'&&x.bottom===0,'little room left: a yellow strip along the bottom says how much, as a Binder opens ('+x.text+')');
+    ok(contrast(x)>=7,'and it reads easily ('+contrast(x).toFixed(1)+':1)');
+    // nothing pinned to the bottom of the window lies over it (the draft date once sat on its buttons)
+    const over=()=>js(`(()=>{document.getElementById('draft').textContent='Draft · December 31, 2026';const s=document.getElementById('space').getBoundingClientRect(),hit=[];for(let x=s.left+4;x<s.right;x+=12)for(let y=s.top+2;y<s.bottom;y+=6){const e=document.elementFromPoint(x,y);if(e&&!e.closest('#space'))hit.push(e.id||e.className)}for(const id of ['draft','toast','panel']){const b=document.getElementById(id).getBoundingClientRect();if(b.width&&b.bottom>s.top+1&&getComputedStyle(document.getElementById(id)).display!=='none')hit.push(id)}return [...new Set(hit)].join()})()`);
+    x=await over();ok(x==='','nothing lies over it'+(x?': '+x:''));
+    await js(`document.getElementById('spX').click()`);await sleep(100);ok(!(await strip()).on&&await js(`getComputedStyle(document.documentElement).getPropertyValue('--strip')==='0px'`),'it can be put away, and its room is given back');
+    // full: the save fails, says so and stays until one works
+    await js(`delete navigator.storage.estimate`);await send('Page.removeScriptToEvaluateOnNewDocument',{identifier:est.identifier||est.result.identifier});
+    const before=await get('Tight/Tight.fountain');await limit(0);
+    await type('Not a drawer, not a shelf. '.repeat(400));await until(`!document.getElementById('space').hidden&&document.getElementById('space').className==='red'`,15000);x=await strip();
+    ok(x.on&&x.tone==='red'&&/^Storage is full, /.test(x.text)&&x.mark==='✕'&&x.copy&&!x.close&&x.role==='alert','storage full: the strip turns red, and stays ('+x.text+')');
+    ok(contrast(x)>=7,'and reads easily too ('+contrast(x).toFixed(1)+':1)');
+    ok(await get('Tight/Tight.fountain')===before,'the file on disk is the last good save, whole');
+    ok(!/^Saved/.test(await js(`document.getElementById('stSaved')?document.getElementById('stSaved').textContent:''`)),'and nothing claims it was saved');
+    await send('Emulation.setDeviceMetricsOverride',{width:390,height:780,deviceScaleFactor:1,mobile:true});await sleep(500);
+    x=await over();ok(x===''&&await js(`document.documentElement.scrollWidth<=390&&document.getElementById('space').offsetHeight<140`),'on a phone it fits, with nothing over it'+(x?': '+x:''));
+    await send('Emulation.clearDeviceMetricsOverride');await sleep(300);
+    await limit(null);await type('Room again. ');await until(`document.getElementById('space').hidden`,15000);await sleep(500);
+    ok(!(await strip()).on&&/Room again/.test(await get('Tight/Tight.fountain')||''),'once there’s room the next save goes through, with everything written meanwhile, and the strip goes');
+  }
   ok(await js(`window.__csp.length===0`),'still nothing blocked after using it (Binders, the Trash, the service worker)'+(await js(`window.__csp.join(', ')`).then(x=>x?': '+x:'')));
   // anything marked hidden really is hidden (a display rule in the stylesheet can override the hidden attribute; modals fade out instead)
   const shown=await js(`[...document.querySelectorAll('[hidden]')].filter(e=>!e.classList.contains('modal')&&!e.closest('.modal[hidden]')&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden').map(e=>e.id||e.className)`);

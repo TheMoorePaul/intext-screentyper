@@ -33,6 +33,7 @@ export async function pathKind(p){return (await getJson('fs/kind'+q({p:rel(p)}))
 export async function exists(p){return (await pathKind(p))!==null}
 export async function fileTime(p){try{return (await getJson('fs/time'+q({p:rel(p)}))).ms||0}catch(e){return 0}}
 export async function fileSize(p){try{const r=await getJson('fs/time'+q({p:rel(p)}));return typeof r.size==='number'?r.size:-1}catch(e){return -1}}
+export async function freeSpace(){return getJson('fs/space')}
 export async function ensureDir(p){await call('POST','fs/mkdir'+q({p:rel(p)}))}
 export async function listDir(p){return getJson('fs/list'+q({p:rel(p)}))}
 // The server reads the whole tree in one request; names inside a sub-folder come back relative to it, so they get its prefix
