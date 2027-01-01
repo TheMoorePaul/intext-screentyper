@@ -32,6 +32,16 @@ export function fitSize(w,h,maxW=MAX_W){return w>maxW?[maxW,Math.max(1,Math.roun
 // Every picture InText reads is decoded here (the optimizer, a picture's size in pixels, the PDF's JPEG copies), so all of them
 // see a phone photo the right way up.
 export const mimeOf=name=>typeOf((String(name).match(/\.[^.]+$/)||[''])[0].toLowerCase())||'image/png';
+// What a picture really is, from its first bytes, whatever its name says: '.png', '.jpg', '.gif', '.webp', or 'heic' for the format
+// many phones take photos in (nothing InText runs in can be relied on to show it), or '' for anything else
+export function pictureKind(b){
+  const at=(i,s)=>[...s].every((c,k)=>b[i+k]===c.charCodeAt(0));
+  if(at(1,'PNG')&&b[0]===0x89)return '.png';
+  if(b[0]===0xFF&&b[1]===0xD8&&b[2]===0xFF)return '.jpg';
+  if(at(0,'GIF8'))return '.gif';
+  if(at(0,'RIFF')&&at(8,'WEBP'))return '.webp';
+  return at(4,'ftyp')&&/^(hei|hev|mif1|msf1)/.test(String.fromCharCode(b[8],b[9],b[10],b[11]))?'heic':'';
+}
 // A picture's width and height read from its first bytes, without decoding it: [w, h], or null for a format not known here.
 // JPEG: the frame header (SOF), and the camera's orientation tag (5 to 8 mean it's turned a quarter, so width and height swap);
 // PNG: IHDR; GIF: the screen descriptor; WebP: VP8, VP8L or VP8X.

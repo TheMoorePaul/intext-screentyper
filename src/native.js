@@ -18,7 +18,19 @@ export const isWeb=web;
 export const isNative=()=>isTauri()||web();
 const W=()=>import('./webfs.js');
 
-export const baseName=p=>String(p).split(/[\\/]/).pop();
+// Android's file and save dialogs answer with an address (content://…/image%3A1234), not a path: no name in it, let alone ".jpg".
+// The phone is asked what the file is called, and where it really is if that's ordinary storage InText may write (Files in
+// scripts/android-patch.mjs). Then it's {name, path}; path is null for a file only reachable by its address (a cloud drive, another
+// app's own files), which is copied in, as in the web app.
+const isAddress=p=>/^content:\/\//i.test(p);
+function pickedFile(uri){
+  let d={};try{d=JSON.parse(window.InTextFiles.describe(uri))||{}}catch(e){}
+  let last=String(uri).split('/').pop();try{last=decodeURIComponent(last)}catch(e){}
+  let name=String(d.name||last).split(/[\\/:]/).pop()||'file';
+  if(!/\.[^. ]{1,12}$/.test(name)&&d.ext&&d.ext!=='bin')name+='.'+d.ext;
+  return {name,path:d.path||null};
+}
+export const baseName=p=>isAddress(p)?pickedFile(p).name:String(p).split(/[\\/]/).pop();
 
 // Android: the phone's shared storage (what a file manager calls "Internal storage"), where Binders live so other apps (a sync app,
 // a file manager) can see them. Reading and writing there needs "All files access", which the app asks for on first launch
@@ -45,10 +57,12 @@ export async function pickFile(filters,limit){
   }
   const {open}=await import('@tauri-apps/plugin-dialog');
   const {readFile,stat}=await import('@tauri-apps/plugin-fs');
-  const path=await open(Object.assign({multiple:false,directory:false},filters?{filters}:{}));
+  // (no filters on Android: it goes by each file's type, and fonts and screenplays often have none, so they'd be grayed out)
+  const path=await open(Object.assign({multiple:false,directory:false},filters&&!isAndroid()?{filters}:{}));
   if(!path)return null;                              // dialog canceled
   if(limit){const n=(await stat(path)).size;if(n>limit.max)throw tooBig(baseName(path),n,limit.max,limit.what)}
-  return {file:new File([await readFile(path)],baseName(path)),path};
+  const at=isAddress(path)?pickedFile(path):{name:baseName(path),path};
+  return {file:new File([await readFile(path)],at.name),path:at.path};
 }
 
 // Ask where to save and write data (text or bytes). Returns the chosen path, or null if canceled.

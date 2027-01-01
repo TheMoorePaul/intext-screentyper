@@ -240,6 +240,7 @@ const ctx=vm.createContext(Object.assign({
   diffLines:diffM.diffLines,wordDiff:diffM.wordDiff,hunks:diffM.hunks,diffStats:diffM.stats,backupTime:diffM.backupTime,
   ...epM,...bibleM,importFile:imp.importFile,splitMeta:meta.splitMeta,liftSubtitle:meta.liftSubtitle,joinMeta:meta.joinMeta,draftDate:meta.draftDate,draftDateLike:meta.draftDateLike,plain:meta.plain,buildPack:pack.buildPack,
   pictureSize:async()=>[300,200],toJpeg:async b=>b,mimeOf:n=>/\.png$/i.test(n)?'image/png':'image/jpeg',
+  pictureKind:(await import(pathToFileURL(path.join(root,'src/imgopt.js')).href)).pictureKind,
   optimizeImage:async(b,n)=>(ctx.__opt?ctx.__opt(b,n):{bytes:b,name:n,changed:false,before:b.length,after:b.length}),
   resetDoc:(v,t,m)=>{docText=t;edMode=m||'fountain'},EditorView:{scrollIntoView:()=>({})},setImageHost(){},refreshImages:{of:()=>({})},jpegInfo:pdf.jpegInfo,URL,Blob,TextDecoder,TextEncoder,
   Image:class{set src(v){setTimeout(()=>this.onload&&this.onload(),0)}get naturalWidth(){return 300}get naturalHeight(){return 200}},getFontMarks:()=>marks.map(m=>({...m})),setFontMarks:(v,m)=>{marks=(m||[]).map(x=>({...x}))},getSizeMarks:()=>sizeMarks.map(m=>({...m})),setSizeMarks:(v,m)=>{sizeMarks=(m||[]).map(x=>({...x}))},getColorMarks:()=>colorMarks.map(m=>({...m})),setColorMarks:(v,m)=>{colorMarks=(m||[]).filter(x=>x&&colorsStub.COLORS.includes(x.color)).map(x=>({...x}))},applyColor:(v,from,to,color)=>{colorMarks=colorMarks.filter(m=>m.to<=from||m.from>=to);if(color)colorMarks.push({from,to,color,text:docText.slice(from,to)})},applySize:(v,from,to,size)=>{sizeMarks=sizeMarks.filter(m=>m.to<=from||m.from>=to);if(size)sizeMarks.push({from,to,size,text:docText.slice(from,to)})},applyFont:(v,from,to,font)=>{marks.push({from,to,font,text:docText.slice(from,to)})},refreshSpell:{of:()=>({})},
@@ -449,6 +450,27 @@ fs.unlinkSync(path.join(tmp,"SunsetNights (Pat's conflicted copy 2026-12-13).fou
   const deep='Folder with a long name/'.repeat(12),k1=keyName(deep+'A',213),k2=keyName(deep+'B',213);
   ok(k1!==k2&&k1===keyName(deep+'A',213)&&bytesOf(k1)<=213,'two files many folders deep never share a backup or styling name');
   ok(fits(savingName('夜'.repeat(82)+'.fountain'))&&/\.fountain\.saving$/.test(savingName('夜'.repeat(82)+'.fountain')),'and a file from elsewhere whose name is already at the limit can still be saved');
+}
+// Files chosen on Android (native.js pickFile): its dialog gives an address, not a name. Every picture was once refused there.
+{
+  const src=fs.readFileSync(path.join(root,'src/native.js'),'utf8'),cut=(a,b)=>{const i=src.indexOf(a);return src.slice(i,src.indexOf(b,i)+b.length)};
+  const code=(cut('const isAddress=','\n}')+'\n'+cut('export const baseName=','.pop();')+'\n'+cut('export async function pickFile(','\n}')).replace(/export /g,'').replace(/await import\('@tauri-apps\/plugin-dialog'\)/,'dlg').replace(/await import\('@tauri-apps\/plugin-fs'\)/,'fsx');
+  const pick=async(uri,says,android=true)=>{let filters;const W={InTextFiles:{describe:u=>{if(says===null)throw new Error('none');return JSON.stringify(u===uri?says:{})}}};
+    const f=new Function('dlg','fsx','isTauri','isAndroid','window','tooBig',code+'\nreturn {pickFile,baseName}')({open:async o=>{filters=o.filters;return uri}},{readFile:async()=>new Uint8Array([1,2,3]),stat:async()=>({size:3})},()=>true,()=>android,W,()=>new Error('big'));
+    const r=await f.pickFile([{name:'x',extensions:['ttf']}],{max:9,what:'file'});return [r.file.name,r.path,!!filters,f.baseName(uri)].join('|')};
+  const A='content://com.android.providers.media.documents/document/image%3A1234';
+  ok(await pick(A,{name:'1000044918.jpg'})==='1000044918.jpg||false|1000044918.jpg','a photo chosen on Android has the name the phone gives it');
+  ok(await pick(A,{name:'Pilot.fountain',path:'/storage/emulated/0/Documents/Pilot.fountain'})==='Pilot.fountain|/storage/emulated/0/Documents/Pilot.fountain|false|Pilot.fountain','a screenplay in the phone’s own storage opens where it is');
+  ok(await pick('content://cloud/1',{name:'My Draft',ext:'txt'})==='My Draft.txt||false|My Draft.txt'&&await pick('content://cloud/1',{name:'Mystery',ext:'bin'})==='Mystery||false|Mystery','a name without an ending gets one from its type, if that says anything');
+  ok(await pick('content://x/document/primary%3ADocuments%2FPilot.fountain',null)==='Pilot.fountain||false|Pilot.fountain','and if the phone won’t say, the address is the next best thing');
+  ok(await pick('/Users/p/Pilot.fountain',{},false)==='Pilot.fountain|/Users/p/Pilot.fountain|true|Pilot.fountain','a computer’s paths are as they were');
+  const {pictureKind}=await import(pathToFileURL(path.join(root,'src/imgopt.js')).href),b=s=>Uint8Array.from(s,c=>c.charCodeAt(0));
+  ok([['\x89PNG\r\n\x1a\n','.png'],['\xff\xd8\xff\xe0','.jpg'],['GIF89a','.gif'],['RIFF0000WEBPVP8 ','.webp'],['\0\0\0\x18ftypheic','heic'],['\0\0\0\x18ftypmif1','heic'],['\0\0\0\x18ftypmp42',''],['%PDF-1.7',''],['','']].every(([t,k])=>pictureKind(b(t))===k),'a picture is known by what’s in it, not by its name');
+  const mjs=fs.readFileSync(path.join(root,'src/main.js'),'utf8'),i=mjs.indexOf('async function readPicture('),rp=new Function('pictureKind',mjs.slice(i,mjs.indexOf('\n}',i)+2)+'\nreturn readPicture')(pictureKind);
+  const as=(n,t)=>rp(new File([b(t)],n)).then(r=>r.stem+' '+r.ext,e=>e.message),J='\xff\xd8\xff\xe0';
+  ok(await as('image:1234',J)==='image:1234 .jpg'&&await as('a.JPEG',J)==='a .jpeg'&&await as('Mr. Fox',J)==='Mr. Fox .jpg'&&await as('b.png',J)==='b .jpg'&&/HEIC/.test(await as('c.jpg','\0\0\0\x18ftypheic'))&&/PNG, JPEG/.test(await as('d.png','hello')),'and is kept with the ending that fits; HEIC and other files are refused with the reason');
+  const ap=fs.readFileSync(path.join(root,'scripts/android-patch.mjs'),'utf8');
+  ok(/addJavascriptInterface\(Files\(\), "InTextFiles"\)/.test(ap)&&/f\.isFile && f\.canRead\(\) && f\.canWrite\(\)/.test(ap)&&/found\.startsWith\(top \+ "\/"\)/.test(ap),'the phone only says where a file is when InText may already read and write it there');
 }
 // writeText (native.js) itself, on a pretend disk with the installed app's rules
 {
@@ -2092,7 +2114,7 @@ section('Backups keep a screenplay\'s fonts, text sizes and pictures');
   // thinning: the styling files go with their backups, and copies nothing uses any more go too
   const all=bk();await call('trashTogether('+JSON.stringify(B('.binder/backups'))+','+JSON.stringify(all)+',"Older backups",'+JSON.stringify(sb)+')');
   ok(fs.readdirSync(B('.binder/backups/styles')).length===0&&fs.readdirSync(B('.binder/backups/files')).length===0,'backups sent to the Trash take their styling files, and the copies no backup uses any more');
-  const JPG=Buffer.from('JPEGBYTES-FOR-THE-TEST');
+  const JPG=Buffer.from('\xff\xd8\xff\xe0JPEGBYTES-FOR-THE-TEST','latin1'),PNG=Buffer.from('\x89PNG\r\n\x1a\nFOR-THE-TEST','latin1');
   // the optimizer (imgopt.js, run in the browser; here a stand-in): a smaller file, and the name follows its format
   {
     const io=await import(pathToFileURL(path.join(root,'src/imgopt.js')).href);
@@ -2101,12 +2123,12 @@ section('Backups keep a screenplay\'s fonts, text sizes and pictures');
     ok(!io.isAnimatedGif(gif1)&&io.isAnimatedGif(gif2),'an animated GIF is told from a still one (animated ones are left as they are)');
     ok((await io.optimizeImage(JPG,'a.jpg')).changed===false,'without a canvas (or if anything fails), the original is kept');
     ctx.__opt=async(b,n)=>({bytes:Uint8Array.from([1,2,3]),name:n.replace(/\.png$/,'.jpg'),changed:true,before:b.length,after:3});
-    ctx.pickFile=async()=>({file:new File([JPG],'Big photo.png'),path:'x'});toasts.length=0;
+    ctx.pickFile=async()=>({file:new File([PNG],'Big photo.png'),path:'x'});toasts.length=0;
     await call('insertImage(view,'+docText.length+')');
     ok(/\[\[image: Big photo\.jpg\]\]\n$/.test(docText)&&fs.readFileSync(path.join(sb,'.binder/images/Big photo.jpg')).length===3&&toasts.some(t=>/^Optimized Big photo\.png for print/.test(t)),'an optimized photo is stored as the smaller JPEG, and InText says so');
     C('store')('fountain:imgopt','off');
     await call('insertImage(view,'+docText.length+')');
-    ok(/\[\[image: Big photo\.png\]\]\n$/.test(docText)&&fs.readFileSync(path.join(sb,'.binder/images/Big photo.png')).length===JPG.length,'with Optimize pictures off (Settings › Saving), the picture is copied as it is');
+    ok(/\[\[image: Big photo\.png\]\]\n$/.test(docText)&&fs.readFileSync(path.join(sb,'.binder/images/Big photo.png')).length===PNG.length,'with Optimize pictures off (Settings › Saving), the picture is copied as it is');
     C('store')('fountain:imgopt','');delete ctx.__opt;
   }
   await call('openBinder('+JSON.stringify(tmp)+')');await sleep(80);await call("$('auditd').hidden||closeAudit()");

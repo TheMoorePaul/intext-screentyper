@@ -39,7 +39,7 @@ import {findComments} from './comments.js';
 import {iconSvg,iconPng,readableOnWhite,BRAND} from './icon.js';
 import {isCommonWord,ensureEngine,isMisspelled,setSpellOn,suggest,tokens,setDict,getDict,addWord,removeWord,inDict,ignoreWord,addLanguage,dropLanguage,languageState,onSpellChange,suggestMore,randomWords} from './spell.js';
 import {asTitle} from './dumbidea.js';
-import {optimizeImage,pictureSize,toJpeg,mimeOf,backdropJpeg} from './imgopt.js';
+import {optimizeImage,pictureSize,toJpeg,mimeOf,backdropJpeg,pictureKind} from './imgopt.js';
 import {MAX_TEXT,MAX_PICTURE,MAX_FONT,MAX_IMPORT,TREE_FILES,TREE_DIRS,tooBig} from './limits.js';
 import {fonts,fontBytes,loadFonts,installBytes,removeFont,searchFontsource,installFontsource,installGoogle,pdfFont} from './fonts.js';
 // Fonts ship with the app (not loaded from Google), so the native app looks right offline too
@@ -814,8 +814,8 @@ async function setBackground(bytes,name,info){
 }
 $('bgPick').onclick=function(){(async function(){
   var r=await pickFile(null,{max:MAX_PICTURE,what:'picture'});if(!r)return;
-  if(!/\.(png|jpe?g|gif|webp)$/i.test(r.file.name))throw new Error('Pictures can be PNG, JPEG, GIF or WebP files.');
-  await setBackground(new Uint8Array(await r.file.arrayBuffer()),r.file.name,{source:'own',name:r.file.name});
+  var pic=await readPicture(r.file);
+  await setBackground(pic.bytes,pic.stem+pic.ext,{source:'own',name:r.file.name});
 })().catch(failed)};
 $('bgOff').onclick=function(){store('fountain:bg','off');showBackground(null)};
 $('bgBlur').addEventListener('input',function(){store('fountain:bgblur',String(Math.round(+this.value)));applyBgBlur();$('bgBlurV').textContent=bgBlur()?bgBlur()+' px':'Off'});
@@ -3857,7 +3857,7 @@ async function openScreenplayDialog(){
   var laidOut=/\.txt$/i.test(r.file.name)&&await isLaidOutText(r.file);
   if(r.path&&SCRIPTX.test(r.path)&&!laidOut)return openPath(r.path);
   var dir=await looseHome();
-  // The web app only gets the file, not where it lives: a screenplay or note is copied in as it is (the original is untouched)
+  // The web app (and Android, for a file in a cloud drive or another app) only gives the file, not where it lives: a screenplay or note is copied in as it is (the original is untouched)
   if(!r.path&&SCRIPTX.test(r.file.name)&&!laidOut){
     var nm=await uniqueIn(dir,cleanName(r.file.name.replace(/\.[^.]+$/,''))||'Imported',extOf(r.file.name).toLowerCase());
     await writeText(join(dir,nm),new TextDecoder().decode(new Uint8Array(await r.file.arrayBuffer())).replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n'));
@@ -5444,6 +5444,7 @@ $('ffile').onclick=async function(){
     var FONT_EXT=['ttf','otf','woff','woff2'];
     var r=await pickFile([{name:'Fonts (TTF, OTF, WOFF, WOFF2)',extensions:FONT_EXT.concat(FONT_EXT.map(function(x){return x.toUpperCase()}))}],{max:MAX_FONT,what:'font'});if(!r)return;
     var base=r.file.name.replace(/\.[^.]+$/,''),ext=(r.file.name.match(/\.([^.]+)$/)||[])[1]||'ttf';
+    if(FONT_EXT.indexOf(ext.toLowerCase())<0)throw new Error('Fonts can be TTF, OTF, WOFF or WOFF2 files.');
     var fam=cleanName(await ask({title:'Name This Font',message:'This is the name shown in the font list.',input:true,value:base,ok:'Install'})||'');
     if(!fam)return;
     await installBytes(fontDir(),fam,new Uint8Array(await r.file.arrayBuffer()),ext.toLowerCase());
@@ -5514,15 +5515,22 @@ var PDFJS='fountain:pdfjs';
 function pdfjsOn(){return store(PDFJS)==='on'}
 function imgOptOn(){return store(IMG_OPT)!=='off'}
 function kb(n){return n<1e6?Math.max(1,Math.round(n/1024))+' KB':(n/1048576).toFixed(1)+' MB'}
+// A chosen picture: {bytes, ext, stem}. What it is comes from the file itself (pictureKind), since a name can be missing its ending or
+// have the wrong one; the ending it's kept under is then the right one.
+async function readPicture(file){
+  var bytes=new Uint8Array(await file.arrayBuffer()),ext=pictureKind(bytes),was=(/\.(png|jpe?g|gif|webp)$/i.exec(file.name)||[''])[0];
+  if(ext==='heic')throw new Error('That’s a HEIC photo, which InText can’t show. Make a JPEG copy of it and choose that.');
+  if(!ext)throw new Error('Pictures can be PNG, JPEG, GIF or WebP files.');
+  if(ext==='.jpg'&&/^\.jpeg$/i.test(was))ext='.jpeg';
+  return {bytes:bytes,ext:ext,stem:file.name.slice(0,file.name.length-was.length)||'picture'};
+}
 // Pick a picture file and copy it into .binder/images under a name that is not taken. The original file is never touched.
 // toBible: keep the picture in the Bible's pictures (.bible/images), shared by its Binders, instead of this Binder's
 async function storeImage(toBible){
   if(!native||!binder)throw new Error('Pictures are kept in a Binder. Open one in the desktop app first.');
   var dir=toBible&&bibleImgDir()?bibleImgDir():imgDir();
   var r=await pickFile(null,{max:MAX_PICTURE,what:'picture'});if(!r)return null;
-  var ext=extOf(r.file.name).toLowerCase();
-  if(!/^\.(png|jpe?g|gif|webp)$/.test(ext))throw new Error('Pictures can be PNG, JPEG, GIF or WebP files.');
-  var bytes=new Uint8Array(await r.file.arrayBuffer()),stem=cleanName(r.file.name.slice(0,r.file.name.length-ext.length)).replace(/^\.+/,'')||'picture',name=stem+ext;
+  var pic=await readPicture(r.file),bytes=pic.bytes,ext=pic.ext,stem=cleanName(pic.stem).replace(/^\.+/,'')||'picture',name=stem+ext;
   // sized for print and made smaller (imgopt.js), unless Settings › Saving says not to; the original file is never changed
   if(imgOptOn()){var o=await optimizeImage(bytes,name);if(o.changed){bytes=o.bytes;ext=extOf(o.name);name=stem+ext;toast('Optimized '+r.file.name+' for print: '+kb(o.before)+' → '+kb(o.after)+'.',3000)}}
   await ensureDir(dir);

@@ -8,6 +8,16 @@ Versions before 0.15.0 were assigned afterwards, by retracing the project's revi
 delivered. Dates are local (Pacific time). Separate from the app version, three file formats carry their own version numbers:
 the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, format 1) and the Bible (`.bible/bible.json`, format 1).
 
+## [Unreleased]
+
+### Fixed
+- Android: pictures couldn't be added to notes, screenplays or the background; every one was refused as the wrong kind of file. The
+  phone's file chooser doesn't pass on a file's name, and InText went by the name. It asks the phone now, and knows a picture by
+  what's in it.
+- Android: the same kept Open Screenplay, imports, Yeeted Binders and fonts from knowing what was chosen. A screenplay in the phone's
+  own storage opens where it is; one from a cloud drive is copied in.
+- A picture whose name has the wrong ending (a JPEG called .png) is taken for what it is. A HEIC photo is refused with the reason.
+
 ## [0.49.2] - 2026-12-31
 
 ### Fixed

@@ -69,9 +69,13 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.provider.DocumentsContract
+import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.view.View
 import android.webkit.JavascriptInterface
+import android.webkit.MimeTypeMap
 import android.webkit.WebView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -236,7 +240,53 @@ class MainActivity : TauriActivity() {
     webView.addJavascriptInterface(Bars(), "InTextBars")
     webView.addJavascriptInterface(Links(), "InTextLinks")
     webView.addJavascriptInterface(Storage(), "InTextStorage")
+    webView.addJavascriptInterface(Files(), "InTextFiles")
     webView.addJavascriptInterface(Obtainium(), "InTextObtainium")
+  }
+
+  // What a file chosen in Android's own dialog is called, and where it is. The dialog answers with an address (content://...) that
+  // says neither (native.js, pickedFile). JSON: name, ext (from its type, for a name without an ending), and path, only for a file
+  // in the phone's ordinary storage that InText can already read and write; left out for anything else. It only looks things up.
+  inner class Files {
+    @JavascriptInterface
+    fun describe(link: String): String {
+      val out = JSONObject()
+      val uri = Uri.parse(link)
+      if (uri.scheme != "content") return out.toString()
+      try {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+          if (c.moveToFirst() && !c.isNull(0)) out.put("name", c.getString(0))
+        }
+      } catch (e: Exception) { }
+      try {
+        val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(contentResolver.getType(uri))
+        if (ext != null) out.put("ext", ext)
+      } catch (e: Exception) { }
+      try {
+        val path = whereIs(uri)
+        if (path != null) out.put("path", path)
+      } catch (e: Exception) { }
+      return out.toString()
+    }
+    private fun whereIs(uri: Uri): String? {
+      if (!DocumentsContract.isDocumentUri(this@MainActivity, uri)) return null
+      val id = DocumentsContract.getDocumentId(uri)
+      val rest = id.substringAfter(":", "")
+      val top = Environment.getExternalStorageDirectory().absolutePath
+      val listed = uri.authority == "com.android.providers.downloads.documents" || uri.authority == "com.android.providers.media.documents"
+      var path: String? = null
+      if (uri.authority == "com.android.externalstorage.documents" && id.startsWith("primary:")) path = top + "/" + rest
+      else if (listed && id.startsWith("raw:")) path = rest
+      else if (listed && rest.isNotEmpty() && rest.all { it.isDigit() }) {
+        contentResolver.query(MediaStore.Files.getContentUri("external", rest.toLong()), arrayOf(MediaStore.MediaColumns.DATA), null, null, null)?.use { c ->
+          if (c.moveToFirst() && !c.isNull(0)) path = c.getString(0)
+        }
+      }
+      val found = path ?: return null
+      if (!found.startsWith(top + "/") || found.contains("/../")) return null
+      val f = java.io.File(found)
+      return if (f.isFile && f.canRead() && f.canWrite()) found else null
+    }
   }
 
   // Whether InText may see every file in shared storage, and the way to the system screen that allows it. Without it, Android
