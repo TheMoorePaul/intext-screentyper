@@ -360,7 +360,7 @@ card's questions with your answers. An open Character Card has a **More question
 themselves, the world, and how the world sees them; what they like and dislike; best friend, worst enemy, happy place,
 biggest fear) without touching what you've written. A character's role (and Lead) shows beside their name on the grid, and
 follows changes in the Characters tab. Create Scene Cards… does the same for each scene
-in `Scenes` (`Night Shift Scene 12.md`), with who speaks and the synopsis lines. "Only characters with proper names" leaves out
+in `Scenes` (`Night Shift Scn 12.md`; cards under another name are renamed when the Binder opens), with who speaks and the synopsis lines. "Only characters with proper names" leaves out
 WAITRESS, OLD MAN and COP #2 (it asks the spelling dictionary, so check or uncheck anyone it gets wrong), and a card that's
 already there is never written over.
 Each run also keeps a list of the cards in the Binder's `.binder/cards` folder (`Pilot-charcards.md`, named after the Binder,

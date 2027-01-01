@@ -896,11 +896,17 @@ body:not(.focus) #sc.has-notes{--pg:max(14px,min(24px,calc((100vw - 340px)/51)))
 .shelf.spines .srow{gap:6px}
 .shelf.spines .rc{width:36px;padding:10px 0;align-items:center;justify-content:flex-start;
   transition:width var(--t) var(--ease),transform var(--t-fast) var(--ease),box-shadow var(--t-fast) var(--ease),background-color var(--t) var(--ease)}
-.shelf.spines .rc b{writing-mode:vertical-rl;transform:rotate(180deg);font-size:12px;display:block;white-space:nowrap;
-  overflow:hidden;text-overflow:ellipsis;max-height:100%;-webkit-line-clamp:unset;
-  text-orientation:sideways;line-height:16px}   /* (sideways: or Japanese, emoji and curly quotes stand upright in vertical text, and the turn puts them on their heads. An even height keeps the letters on whole pixels) */
-/* the same without the turn, where the browser can run text up the page by itself: sharper, and centered */
-@supports (writing-mode:sideways-lr){.shelf.spines .rc b{writing-mode:sideways-lr;transform:none}}
+/* The name is written as ordinary horizontal text on a layer of its own (will-change), and the finished picture is turned. Text set
+   to run up the page (sideways-lr, or vertical text turned) is drawn letter by letter on its side, and on Windows small letters
+   are only smoothed from left to right: turned, each one snaps to a whole pixel along the line, so the spaces between them come
+   out uneven ("ThePolar Express"). --run is how long the line can be: the cover's height less its padding and border. */
+.shelf.spines .rc{--run:112px;--at:9px}
+.shelf.spines .rc.bible{--run:124px;--at:17px}                  /* (beside the lines down its left) */
+.shelf.spines .rc.script{--run:104px}
+.shelf.spines .rc.note{--run:96px}
+.shelf.spines .rc b{position:absolute;left:var(--at);top:calc(10px + var(--run));width:var(--run);height:16px;box-sizing:border-box;
+  transform:rotate(-90deg);transform-origin:0 0;will-change:transform;
+  display:block;font-size:12px;line-height:16px;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;-webkit-line-clamp:unset}
 .shelf.spines .rc em,.shelf.spines .rc .spine{display:none}
 .shelf.spines .rc.binder{background:var(--accent);border-color:transparent}
 .shelf.spines .rc.binder b{color:var(--paper)}
@@ -912,8 +918,8 @@ body:not(.focus) #sc.has-notes{--pg:max(14px,min(24px,calc((100vw - 340px)/51)))
   background:linear-gradient(225deg,var(--shelf,var(--bg)) 0 10px,var(--line) 10px 11px,var(--paper) 11px)}@media (hover:hover){.shelf.spines .rc.note:hover{width:92px;padding-left:12px;
   background:linear-gradient(225deg,var(--shelf,var(--bg)) 0 10px,var(--line) 10px 11px,var(--paper) 11px)}}
 .shelf.spines .rc.binder.open,.shelf.spines .rc.binder:focus-visible{background:var(--paper);border-color:var(--line)}@media (hover:hover){.shelf.spines .rc.binder:hover{background:var(--paper);border-color:var(--line)}}
-.shelf.spines .rc:is(.open,:focus-visible) b{writing-mode:horizontal-tb;transform:none;white-space:normal;font-size:13px;
-  display:-webkit-box;-webkit-line-clamp:4;color:var(--fg)}@media (hover:hover){.shelf.spines .rc:hover b{writing-mode:horizontal-tb;transform:none;white-space:normal;font-size:13px;
+.shelf.spines .rc:is(.open,:focus-visible) b{position:static;width:auto;height:auto;transform:none;will-change:auto;text-align:left;line-height:1.25;white-space:normal;font-size:13px;
+  display:-webkit-box;-webkit-line-clamp:4;color:var(--fg)}@media (hover:hover){.shelf.spines .rc:hover b{position:static;width:auto;height:auto;transform:none;will-change:auto;text-align:left;line-height:1.25;white-space:normal;font-size:13px;
   display:-webkit-box;-webkit-line-clamp:4;color:var(--fg)}}
 .shelf.spines .rc:is(.open,:focus-visible) em,.shelf.spines .rc:is(.open,:focus-visible) .spine{display:block}@media (hover:hover){.shelf.spines .rc:hover em,.shelf.spines .rc:hover .spine{display:block}}
 .shelf.spines .rc.note:is(.open,:focus-visible) .spine{display:none}@media (hover:hover){.shelf.spines .rc.note:hover .spine{display:none}}
@@ -1739,3 +1745,8 @@ button,.fr,.bh,.sb,.krow{transition:background-color var(--t-fast) var(--ease),b
 .nstitle button:disabled{opacity:.45;cursor:default}
 @media (hover:hover){.nstitle button:hover:not(:disabled){border-color:var(--mute)}}
 @media (max-width:520px){.nstitle{flex-wrap:wrap}.nstitle button{padding:5px 10px}}
+
+/* The full name of something cut short in the Binder tab, after resting on it (main.js, whole names): over the page, under the row */
+#tip{position:fixed;z-index:70;max-width:min(420px,calc(100vw - 16px));padding:4px 8px;background:var(--paper);color:var(--fg);border:1px solid var(--line);
+  border-radius:var(--r);box-shadow:0 4px 14px #0003;font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-wrap:anywhere;pointer-events:none}
+#tip[hidden]{display:none}

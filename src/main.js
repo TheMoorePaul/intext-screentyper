@@ -17,7 +17,7 @@ import {askClashes} from './mergebox.js';
 import {backupBroke,backupWorks,initSpace,isFull,look as lookAtSpace,saveBroke,saveWorks,spaceTick} from './space.js';
 import {isNight} from './sun.js';
 import {locSetting,saveLocSetting,currentLocation,describe as describeLoc,fromSystem,lookUp,MODES as LOC_MODES} from './location.js';
-import {freeSpace,roomFor,renameShelfItem,duplicateShelfItem,trashShelfItem,canShowInFolder,isDesktopApp,showInFolder,showInFolderLabel,isNative,fileSize,caseOnly,binderTrash,emptyBinderTrash,fileTime,isTauri,isWeb,pickFile,pickFolder,saveAs,writeText,readText,exists,ensureDir,renameFile,readTree as readTreeRaw,removePath,trashMovedLoose,trashName,copyFile,readBytes,writeBytes,appConfigPath,documentPath,pathKind,listDir,appWindow,readJson,writeJson,join,baseName,isAndroid,ANDROID_STORAGE,setFolderBrowser,makeBibleFolder,copyFolder,trashMovedBinder,acrossDrives,leaveBibleFolder,trashBible} from './native.js';
+import {freeSpace,roomFor,renameShelfItem,duplicateShelfItem,trashShelfItem,shelfCan,canShowInFolder,isDesktopApp,showInFolder,showInFolderLabel,isNative,fileSize,caseOnly,binderTrash,emptyBinderTrash,fileTime,isTauri,isWeb,pickFile,pickFolder,saveAs,writeText,readText,exists,ensureDir,renameFile,readTree as readTreeRaw,removePath,trashMovedLoose,trashName,copyFile,readBytes,writeBytes,appConfigPath,documentPath,pathKind,listDir,appWindow,readJson,writeJson,join,baseName,isAndroid,ANDROID_STORAGE,setFolderBrowser,makeBibleFolder,copyFolder,trashMovedBinder,acrossDrives,leaveBibleFolder,trashBible} from './native.js';
 import {repairTop,textAbove,scriptLike,blockMeta,splitAuthors,splitAuthorList,joinAuthorList,authorsNeedMemory,authorsShown,canonKey,canonMeta} from './titlepage.js';
 import {esc} from './html.js';
 import {imageRefs,looseNames,renamePictures,pictureLine,notePicture,notePictureLine,moveNotePictures,picturesForScreenplay,within} from './pictures.js';
@@ -29,7 +29,7 @@ import {EP,EPT,episodeLines,episodeToSubtitle,subtitleToEpisode,retitle,hasEpiso
 import {ask,showCtx,hideCtx,initUi} from './ui.js';
 import {groupShelf,shelfHtml,wireShelf,isScriptPath,rememberKind,rememberBible,forgetBible,readBibles,isBiblePath,notHidden,hideFromShelf,unhideShelf,HIDDEN} from './shelf.js';
 import {BIBLE_LABELS,BIBLE_NOTES,nextEpisode,parentOf,readBible,saveBible,bibleIsCurrent,bibleOf,forgetBibleOf,bibleBinders,binderLabel,isSeason,labelFromKinds,mixedKind,holdsEpisodes,bibleFolderName} from './bible.js';
-import {cueName,characterFacts,cardFact,setCardRole,isCharacterCard,missingQuestions,addQuestions,isCardList,listLinks,setCardColor,removeCardLine,cardList,cardSummary,characterListFile,sceneListFile,CARDS_DIR,CARD_FOLDERS,cardHref,listKind,legacyList,relinkList,resolveRel,leadCharacter,charactersOf,scenesOf,isProperName,titleCase,renameCardLink,characterFile,sceneFile,characterCard,sceneCard,screenplayTitle,listsFromCards,bibleCardList,BIBLE_CARDS_DIR} from './cards.js';
+import {cueName,characterFacts,cardFact,setCardRole,isCharacterCard,missingQuestions,addQuestions,isCardList,listLinks,setCardColor,removeCardLine,cardList,cardSummary,characterListFile,sceneListFile,CARDS_DIR,CARD_FOLDERS,cardHref,listKind,legacyList,relinkList,resolveRel,leadCharacter,charactersOf,scenesOf,isProperName,titleCase,renameCardLink,characterFile,sceneFile,characterCard,sceneCard,screenplayTitle,listsFromCards,sceneCardName,SCENE_NAMED,bibleCardList,BIBLE_CARDS_DIR} from './cards.js';
 import {WEB_ROOT,hasDiskFolders,pickDiskFolder,keepStorage,trashList,restoreFromTrash,onServer} from './webfs.js';
 import {chooseBinder} from './movepanel.js';
 import {initExports,pdfDefaults,openPdfDialog,exportFdx,fillExportDefaults,exportPictures} from './exports.js';
@@ -215,6 +215,27 @@ $('bHome').onclick=function(){if(isNative())flush().then(showSplash).catch(faile
 if(!isNative()){$('bHome').disabled=true;$('bHome').removeAttribute('title');$('bHome').setAttribute('aria-label','InText')}
 $('bScenes').onclick=function(){updateStats(true);merging=false;sel=[];if(tab==='f'&&binder)refreshScripts();else renderDrawer();body.classList.add('open')};
 $('sh').onclick=function(){body.classList.remove('open')};
+/* --- Whole names ---
+   A name too long for the Binder tab ends in … . Resting the pointer on it for five seconds shows all of it, as a file browser does;
+   moving on, scrolling, a click or a key puts it away. Only where something is cut short, and where no other tooltip says it. */
+var TIP_WAIT=5000,tipT=0,tipRow=null;
+function tipOff(){clearTimeout(tipT);tipRow=null;$('tip').hidden=true}
+$('list').addEventListener('pointerover',function(e){
+  if(e.pointerType==='touch')return;
+  var row=tab==='f'&&e.target.closest('.fr,.bh,.hint');if(row===tipRow)return;
+  tipOff();if(!row||row.closest('[title]'))return;
+  var n=row.querySelector('.fn')||row.querySelector('b')||row;if(n.scrollWidth<=n.clientWidth)return;
+  tipRow=row;
+  tipT=setTimeout(function(){
+    if(tipRow!==row||!row.isConnected||!$('ctx').hidden)return;
+    var t=$('tip'),r=n.getBoundingClientRect();t.textContent=n.textContent;t.hidden=false;
+    var b=t.getBoundingClientRect(),under=r.bottom+6;
+    t.style.left=Math.max(8,Math.min(r.left-9,innerWidth-b.width-8))+'px';
+    t.style.top=(under+b.height>innerHeight-8?Math.max(8,r.top-b.height-6):under)+'px';
+  },TIP_WAIT);
+});
+$('list').addEventListener('pointerleave',tipOff);$('list').addEventListener('scroll',tipOff,{passive:true});
+document.addEventListener('pointerdown',tipOff,true);document.addEventListener('keydown',tipOff,true);window.addEventListener('blur',tipOff);
 // A double-click on a card folder (Characters, Scenes) in the Binder tab shows or hides its cards under it
 var cardClickT=0;
 $('list').addEventListener('dblclick',function(e){
@@ -2456,6 +2477,7 @@ async function openBinder(path){
       if(!(await tooBigBinder(path))){if(!binder)$('splash').classList.remove('closed');pickFolder().then(function(p){if(p)openBinder(p)}).catch(failed);return}
     }
     if(!(await checkFormat(join(path,'.binder'),true)))return;     // from a newer InText, and the writer chose not to open it
+    if(Object.keys(await tidySceneCards(path)).length)t=await readTree(path);   // Scene Cards named as they are now, before one of them is opened
     binder=path;loose=false;addRecent(path);tree=t;
     await noteBible(path);                                  // the Bible it sits in, if any (bible.js)
     expanded=storeJson(EXP+path,{});
@@ -2532,9 +2554,9 @@ async function tooBigBinder(path){
 }
 async function scanTree(){
   if(loose)return fileRel?[{name:baseName(fileRel),rel:fileRel,dir:false}]:[];
+  cardKinds=await cardListsIn(binder).catch(function(){return {characters:[],scenes:[]}});   // (first: it may rename Scene Cards)
   var t=await readTree(binder);
   if(t.over&&!tooBigSaid[binder]){tooBigSaid[binder]=1;toast('This Binder is too big to list in full: the Binder tab shows the first '+TREE_FILES.toLocaleString()+' screenplays and notes.',6000,null,true)}
-  cardKinds=await cardListsIn(binder).catch(function(){return {characters:[],scenes:[]}});
   return t;
 }
 /* --- Tidying a Binder as it opens ---
@@ -3102,7 +3124,8 @@ $('spRecent').addEventListener('contextmenu',function(e){
   var c=e.target.closest('.rc');if(!c)return;
   e.preventDefault();
   var r=c.getBoundingClientRect();                         // (the menu key or Shift+F10 on a focused cover gives no position)
-  showCtx(e.clientX||r.left+12,e.clientY||r.top+12,shelfMenu(c.dataset.p));
+  var x=e.clientX||r.left+12,y=e.clientY||r.top+12,p=c.dataset.p;
+  shelfCan(p).catch(function(){return {there:true,change:true}}).then(function(can){showCtx(x,y,shelfMenu(p,can))});
 });
 /* --- The Shelf's right-click (or long-press) menu ---
    Every cover: Open, Rename…, Duplicate, Show in Finder (File Explorer, the file manager: the desktop app), then what fits it (a
@@ -3114,17 +3137,19 @@ function shelfKind(p){return SCRIPTX.test(p)?'script':isBiblePath(p)?'bible':'bi
 // A folder chosen on this computer, in a browser: the browser gives InText that one folder, not the folder it sits in, so it
 // can't be renamed, copied beside itself or put in the Trash from here
 function shelfFixed(p){return isWeb()&&/^\/disk\/[^\/]+$/.test(p)}
-function shelfMenu(p){
-  var k=shelfKind(p),fixed=shelfFixed(p),items=[{header:baseName(p)},{label:'Open',run:function(){(k==='script'?openPath(p):k==='bible'?openBible(p):openBinder(p)).catch(failed)}}];
-  if(!fixed)items.push({label:'Rename…',run:function(){renameShelf(p).catch(failed)}},{label:'Duplicate',run:function(){duplicateShelf(p).catch(failed)}});
-  if(canShowInFolder())items.push({label:showInFolderLabel(),run:function(){showInFolder(p).catch(failed)}});
+// can: what the app says can be done with it (native.js shelfCan). What can't is grayed out, and pointing at it says why.
+function shelfMenu(p,can){
+  can=can||{there:true,change:true};
+  var k=shelfKind(p),fixed=shelfFixed(p)||!can.change,why=!can.there?'It isn’t there any more':shelfFixed(p)?'A browser can’t change a folder on this computer':'InText has no access to this one. Open it once with '+(k==='script'?'Open Screenplay':'Open Binder')+', then try again',items=[{header:baseName(p)},{label:'Open',run:function(){(k==='script'?openPath(p):k==='bible'?openBible(p):openBinder(p)).catch(failed)}}];
+  items.push({label:'Rename…',disabled:fixed,title:fixed?why:'',run:function(){renameShelf(p).catch(failed)}},{label:'Duplicate',disabled:fixed,title:fixed?why:'',run:function(){duplicateShelf(p).catch(failed)}});
+  if(canShowInFolder())items.push({label:showInFolderLabel(),disabled:!can.there,title:can.there?'':why,run:function(){showInFolder(p).catch(failed)}});
   if(k==='bible')items.push({label:'Yeet Bible…',run:function(){yeetBible(p).catch(failed)}});
   if(k==='script'&&/\.fountain$/i.test(p))items.push({label:'Move or copy to Binder…',run:function(){moveLooseFromShelf(p).catch(failed)}});
   if(k==='binder'&&canJoinBible(p)){items.push({sep:1},{label:'Make a Bible…',run:function(){openMakeBible([p]).catch(failed)}});intoBibleItems(p).forEach(function(x){items.push(x)});items.push({label:'Select',run:function(){spSelect(true,p)}})}
   items.push({sep:1},{label:'Remove from Shelf',run:function(){removeFromShelf(p)}});
   if(k==='bible')items.push({label:'Delete Bible…',run:function(){deleteBible(p).catch(failed)}});
-  // (a whole Binder can't go to a phone's Trash: lib.rs refuses it there, so it isn't offered)
-  else if(!fixed&&!(k==='binder'&&isAndroid()))items.push({label:'Move to '+trashName+'…',run:function(){trashShelf(p).catch(failed)}});
+  // (a whole Binder can't go to a phone's Trash: lib.rs refuses it there)
+  else{var phoneB=k==='binder'&&isAndroid();items.push({label:'Move to '+trashName+'…',disabled:fixed||phoneB,title:phoneB?'On a phone, delete a Binder in a file manager app':fixed?why:'',run:function(){trashShelf(p).catch(failed)}});}
   return items;
 }
 // Whether it's what's open on the Writing Desk (behind the start page): the Binder, a Binder in the Bible, or the loose
@@ -3877,8 +3902,50 @@ var cardKinds={characters:[],scenes:[]};                      // the lists in th
 var cardLinks={characters:[],scenes:[]};                      // and what each lists: [{list, title, cards:[{label, rel}]}]
 // Moves lists made before they lived in .binder (still in Characters or Scenes) into .binder/cards, links rewritten; then
 // says which lists there are. A move, not a deletion: the file and everything the writer added to it go along.
+// Scene Cards are named after the screenplay and the scene: Night Shift Scn 12.md. Ones with another name (Night Shift Scene 12.md,
+// from earlier versions, or made elsewhere) are renamed, with their place in the lists, styling and backups. Never over a file that's there, and not one that's open. Answers {old name: new name}.
+var tidying={};
+async function tidySceneCards(b){
+  var out={},dir=CARD_FOLDERS.scenes;if(tidying[b])return out;tidying[b]=true;
+  try{
+    var names=(await listDir(join(b,dir)).catch(function(){return []})).filter(function(e){return !e.dir}).map(function(e){return e.name});
+    for(var n of names){
+      if(SCENE_NAMED.test(n)||!/\.md$/i.test(n))continue;
+      var from=dir+'/'+n,p=join2(b,from);if(p===filePath||(cardp&&cardp.b===b&&cardp.rel===from))continue;
+      var nn=sceneCardName(n,await readText(p).catch(function(){return ''}));if(!nn)continue;
+      var to=dir+'/'+nn,q=join2(b,to);
+      try{if(!caseOnly(p,q)&&await exists(q))continue;await renameFile(p,q)}catch(e){console.warn('scene card',n,e);continue}
+      out[n]=nn;
+      var st=function(r){return join2(b,'.binder/styles/'+relKey(r)+'.json')};
+      try{if(await exists(st(from)))await moveStyle(st(from),st(to))}catch(e){}
+      keepPerFile(b,from,b,to);if(store(LAST+b)===from)store(LAST+b,to);
+      navHist.forEach(function(h){if(h.b===b&&h.rel===from)h.rel=to});
+    }
+    var ks=Object.keys(out);
+    if(ks.length){
+      var now=new Set((await listDir(join(b,dir))).map(function(e){return e.name}));
+      for(var le of await listDir(join(b,CARDS_DIR)).catch(function(){return []})){
+        if(le.dir||listKind(le.name)!=='scenes')continue;
+        var lp=join2(b,CARDS_DIR+'/'+le.name),lt=await readText(lp).catch(function(){return null}),nt=lt===null?null:relinkScenes(lt,now,out);
+        if(nt!==lt)await writeText(lp,nt);
+      }
+      await moveBackups(join2(b,'.binder/backups'),ks.map(function(k){return [dir+'/'+k,dir+'/'+out[k]]}));
+      toast('Renamed '+(ks.length===1?'a Scene Card':ks.length+' Scene Cards')+' in '+baseName(b)+', after the screenplay and scene: “'+out[ks[0]].replace(/\.md$/,'')+'”.',5000);
+    }
+  }finally{delete tidying[b]}
+  return out;
+}
+// A Scene Cards list whose links still have the cards' earlier names (renamed just now, or on another device): they follow
+function relinkScenes(text,names,renamed){
+  listLinks(text).forEach(function(l){
+    var rel=resolveRel(CARDS_DIR,l.href),n=baseName(rel);if(rel.indexOf(CARD_FOLDERS.scenes+'/')!==0||names.has(n))return;
+    var to=renamed[n]||n.replace(/^(.+) Scene (\S+\.md)$/i,'$1 Scn $2');
+    if(names.has(to))text=renameCardLink(text,rel,CARD_FOLDERS.scenes+'/'+to);
+  });
+  return text;
+}
 async function cardListsIn(b){
-  var dir=join(b,CARDS_DIR);
+  var dir=join(b,CARDS_DIR);await tidySceneCards(b);
   for(var kind in CARD_FOLDERS){
     var folder=CARD_FOLDERS[kind],fp=join(b,folder),ents;
     try{ents=await listDir(fp)}catch(e){continue}            // no such folder
@@ -3893,10 +3960,13 @@ async function cardListsIn(b){
   }
   var out={characters:[],scenes:[]},links={characters:[],scenes:[]};
   try{(await listDir(dir)).forEach(function(en){var k=!en.dir&&listKind(en.name);if(k)out[k].push(CARDS_DIR+'/'+en.name)})}catch(e){}
+  var sceneNames=out.scenes.length?new Set((await listDir(join(b,CARD_FOLDERS.scenes)).catch(function(){return []})).map(function(e){return e.name})):null;
   for(var k2 in out){
     out[k2].sort(function(x,y){return x.localeCompare(y,undefined,{numeric:true,sensitivity:'base'})});
     for(var lr of out[k2]){
-      var lt=await readText(join(b,lr)).catch(function(){return ''}),h=(lt.match(/^#\s+(.+)$/m)||[])[1];
+      var lt=await readText(join(b,lr)).catch(function(){return ''}),rl=k2==='scenes'?relinkScenes(lt,sceneNames,{}):lt;
+      if(rl!==lt){await writeText(join(b,lr),rl).catch(function(e){console.warn('card list',lr,e)});lt=rl}
+      var h=(lt.match(/^#\s+(.+)$/m)||[])[1];
       links[k2].push({list:lr,title:(h||baseName(lr)).replace(/: Scene Cards$/,''),
         cards:listLinks(lt).map(function(l){return {label:l.label,rel:resolveRel(CARDS_DIR,l.href)}})});
     }
@@ -4344,6 +4414,7 @@ function binderMenu(b){
 var cards=null;      // {kind, binder, scripts:[rel], rel, title, list:[{key, label, sub, file, text, on, proper}]}
 // then(b, list): what follows once they're made, in place of opening the Binder's list (the Bible's grids)
 async function openCards(kind,b,then){
+  await tidySceneCards(b);                                   // (or a card under its earlier name would be made a second time)
   var t=b===binder&&!loose?tree:await readTree(b),scripts=[];
   (function walk(ns){ns.forEach(function(n){if(n.dir)walk(n.children||[]);else if(/\.fountain$/i.test(n.name))scripts.push(n.rel)})})(t||[]);
   if(!scripts.length){toast('There are no screenplays in '+baseName(b)+' yet.',3500);return}

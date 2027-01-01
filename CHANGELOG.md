@@ -15,6 +15,10 @@ the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, fo
   everyone who only has one in a Binder, each saying whose it is. **Scenes** opens the Scene Cards of any screenplay in the Bible.
 
 ### Changed
+- Scene Cards are named after the screenplay and the scene, `Night Shift Scn 12.md`. The ones you have are renamed when their Binder
+  opens, and their list, colors, styling and backups follow. A file that's already there is never replaced.
+- Infodrawer, Binder tab: resting the pointer for five seconds on a name that's cut short shows all of it.
+- The Shelf's menu: what can't be done with an item (Move to Trash, say) is grayed out and says why, rather than failing or missing.
 - In a Mixed Bible, a Series Binder is called a **Season** ("Season 2" once it has a number, in its Binder Settings), as in a Series
   Bible, and New Screenplay suggests its next episode number. Taken out of the Bible, it's a Series again.
 
@@ -24,6 +28,10 @@ the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, fo
   the folder; an empty one offers to make the cards.
 - Infodrawer: right-clicking a Bible note no longer shows a file menu that did nothing for it. Bible notes in a folder inside Bible
   Notes, and Bible cards opened in the main window, stay in their Bible, with their backups.
+- Loose screenplays in Documents/InText, desktop: Show in File Explorer (Finder, the file manager), Move to Recycle Bin, Rename… and
+  Duplicate were refused from the start page, and an Untitled one didn't take its title as its name. Show in… now works for
+  any screenplay, Binder or Bible that's still there.
+- Windows: letters unevenly spaced in the names on the Shelf's spines.
 - Title page panel: an empty Subtitle no longer shows at the bottom in a Series, where Episode and Episode Title take its place (nor
   those two, empty, anywhere else).
 

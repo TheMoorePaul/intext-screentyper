@@ -767,23 +767,35 @@ enum ShelfKind {
     Bible,
     Script,
 }
+fn shelf_kind(p: &std::path::Path) -> Option<ShelfKind> {
+    if p.is_dir() && p.join(".bible").is_dir() {
+        Some(ShelfKind::Bible)
+    } else if p.is_dir() && p.join(".binder").is_dir() {
+        Some(ShelfKind::Binder)
+    } else if p.is_file() && p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "fountain" | "md" | "markdown" | "txt")) {
+        Some(ShelfKind::Script)
+    } else {
+        None
+    }
+}
 fn shelf_item(app: &tauri::AppHandle, path: &str) -> Result<(std::path::PathBuf, ShelfKind), String> {
     use tauri_plugin_fs::FsExt;
     let refused = || "InText only changes a Binder, Bible or screenplay that's on its Shelf.".to_string();
     let p = std::fs::canonicalize(path).map_err(|_| refused())?;
-    if !app.try_fs_scope().is_some_and(|s| s.is_allowed(&p)) {
+    let kind = shelf_kind(&p).ok_or_else(refused)?;
+    // The file scope holds what was opened from a dialog or found. A loose screenplay InText made is in Documents/InText, which the
+    // page may use by its capabilities instead, so the scope doesn't know it: that's InText's own file, as it is for the Trash.
+    let allowed = app.try_fs_scope().is_some_and(|s| s.is_allowed(&p)) || (kind == ShelfKind::Script && ours(app, path).is_some());
+    if !allowed {
         return Err(refused());
     }
-    let kind = if p.is_dir() && p.join(".bible").is_dir() {
-        ShelfKind::Bible
-    } else if p.is_dir() && p.join(".binder").is_dir() {
-        ShelfKind::Binder
-    } else if p.is_file() && p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "fountain" | "md" | "markdown" | "txt")) {
-        ShelfKind::Script
-    } else {
-        return Err(refused());
-    };
     Ok((p, kind))
+}
+// For the Shelf's menu: is it still there, and may it be renamed, copied or sent to the Trash (the rest is grayed out)
+#[tauri::command]
+fn shelf_can(app: tauri::AppHandle, path: String) -> (bool, bool) {
+    let there = std::fs::canonicalize(&path).ok().and_then(|p| shelf_kind(&p)).is_some();
+    (there, shelf_item(&app, &path).is_ok())
 }
 // What the page may reach from now on: a folder with everything in it, or one file
 fn allow_new(app: &tauri::AppHandle, p: &std::path::Path) {
@@ -889,8 +901,9 @@ async fn trash_shelf_item(_path: String) -> Result<(), String> {
 // browser to send it to); the menu doesn't offer it elsewhere.
 #[cfg(desktop)]
 #[tauri::command]
-fn show_in_folder(app: tauri::AppHandle, path: String) -> Result<(), String> {
-    let (p, _) = shelf_item(&app, &path)?;
+fn show_in_folder(path: String) -> Result<(), String> {
+    // Only looked at, never changed, so it doesn't have to be one InText may change: a Binder, Bible, screenplay or note that's there
+    let p = std::fs::canonicalize(&path).ok().filter(|p| shelf_kind(p).is_some()).ok_or_else(|| "It isn't there any more: it was moved, renamed or deleted.".to_string())?;
     let failed = |e: std::io::Error| format!("Couldn't open its folder: {e}");
     #[cfg(target_os = "macos")]
     std::process::Command::new("open").arg("-R").arg(&p).spawn().map_err(failed)?;
@@ -1247,7 +1260,7 @@ pub fn run() {
             refresh_icon_after_update(_app);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![set_dock_icon, allow_saving, finish_save, free_space, find_binders, make_bible, rename_shelf_item, duplicate_shelf_item, trash_shelf_item, show_in_folder, trash_moved_binder, leave_bible, trash_bible, email_file, move_to_trash, trash_moved_loose, binder_trash, empty_binder_trash, report_problem, open_guide, open_releases, install_version, find_version])
+        .invoke_handler(tauri::generate_handler![set_dock_icon, allow_saving, finish_save, free_space, find_binders, make_bible, rename_shelf_item, duplicate_shelf_item, trash_shelf_item, shelf_can, show_in_folder, trash_moved_binder, leave_bible, trash_bible, email_file, move_to_trash, trash_moved_loose, binder_trash, empty_binder_trash, report_problem, open_guide, open_releases, install_version, find_version])
         .run(tauri::generate_context!())
         .expect("error while running InText");
 }

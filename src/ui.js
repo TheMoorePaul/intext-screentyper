@@ -19,7 +19,7 @@ export function showCtx(x,y,items,back){
     if(it.sub){const a=document.createElement('span');a.className='sa';a.setAttribute('aria-hidden','true');a.textContent='›';b.appendChild(a)}
     if(it.hint){const k=document.createElement('span');k.className='k';k.textContent=it.hint;b.appendChild(k)}   // a shortcut or syntax hint, on the right
     if(it.style)b.setAttribute('style',it.style);
-    b.disabled=!!it.disabled;
+    b.disabled=!!it.disabled;if(it.title)b.title=it.title;
     b.onclick=()=>{if(it.sub)showCtx(x,y,it.sub,items);else{hideCtx();if(it.run)it.run()}};
     m.appendChild(b);
   });

@@ -288,6 +288,13 @@ export async function showInFolder(p){
   const {invoke}=await import('@tauri-apps/api/core');
   await invoke('show_in_folder',{path:p});
 }
+// What can be done with something on the Shelf: {there: it's where it was, change: lib.rs will rename, copy or trash it}. The menu
+// grays out the rest, rather than offering what would only answer with an error.
+export async function shelfCan(p){
+  if(!isDesktopApp())return {there:true,change:true};
+  const {invoke}=await import('@tauri-apps/api/core');
+  const [there,change]=await invoke('shelf_can',{path:p});return {there,change};
+}
 // What it's called in the menu, by the system's own name for its file browser
 export const showInFolderLabel=()=>typeof navigator!=='undefined'&&/Mac/.test(navigator.platform||navigator.userAgent||'')?'Show in Finder'
   :typeof navigator!=='undefined'&&/Win/.test(navigator.platform||navigator.userAgent||'')?'Show in File Explorer':'Show in File Manager';

@@ -610,7 +610,7 @@ try{
   st=await stored();
   ok(st.some(p=>/^Pilot\/\.binder\/cards\/.+-scncards\.md$/.test(p))&&await js(`document.querySelectorAll('#boardGrid .fc').length>=2`),'Scene Cards get their list too (<title>-scncards.md), shown as a grid');
   await infobar('f');
-  ok(st.some(p=>/^Pilot\/Scenes\/.+ Scene 1\.md$/.test(p))&&st.some(p=>/^Pilot\/Scenes\/.+ Scene 2\.md$/.test(p)),'and makes Pilot › Scenes › <title> Scene 1.md, <title> Scene 2.md …');
+  ok(st.some(p=>/^Pilot\/Scenes\/.+ Scn 1\.md$/.test(p))&&st.some(p=>/^Pilot\/Scenes\/.+ Scn 2\.md$/.test(p)),'and makes Pilot › Scenes › <title> Scene 1.md, <title> Scene 2.md …');
   await click('#list .hint .bmo');await sleep(200);
   await js(`[...document.querySelectorAll('#ctx button')].find(b=>/Character/.test(b.textContent)).click()`);
   await until(`!document.getElementById('cardd').hidden`);await sleep(400);
@@ -1641,12 +1641,13 @@ try{
     ok(!/tram/.test(await now()),'nothing is saved yet');await press('Use the merged');await sleep(2000);f=await now();
     ok(/A tram idles/.test(f)&&/never close, slowly/.test(f)&&await get(cp2)===null,'the original has both, and the copy is in the Trash');
   }
-  // Names on the Shelf's spines: upright letters in every script, and centered (beside the lines, on a Bible)
+  // Names on the Shelf's spines: horizontal text on its own layer, turned whole (Windows draws letters set sideways unevenly),
+  // centered (beside the lines, on a Bible) and inside the spine
   {
     const r=await js(`(()=>{const h=document.createElement('div');h.className='shelf spines';h.style.cssText='position:fixed;left:0;top:0;z-index:9999';
       h.innerHTML='<div class="srow">'+['binder','bible','script loose','note loose'].map(k=>'<button class="rc '+k+'"><i class="spine"></i><b>夜の “仕事”</b><em>x</em></button>').join('')+'</div>';document.body.append(h);
       const o=[...h.querySelectorAll('.rc')].map(e=>{const b=e.querySelector('b'),x=b.getBoundingClientRect(),c=e.getBoundingClientRect(),s=getComputedStyle(b),l=e.classList.contains('bible')?8:0;
-        return {side:s.textOrientation==='sideways',up:s.writingMode==='sideways-lr'&&s.transform==='none'||s.transform!=='none',off:Math.abs((x.left-c.left-l)-(c.right-x.right)),whole:Number.isInteger(x.width)}});h.remove();return o})()`);
+        return {side:s.writingMode==='horizontal-tb'&&s.willChange==='transform',up:/^matrix\\(0, -1, 1, 0, /.test(s.transform)&&Math.round(x.top-c.top)===11&&Math.round(c.bottom-x.bottom)===11,off:Math.abs((x.left-c.left-l)-(c.right-x.right)),whole:Number.isInteger(x.width)}});h.remove();return o})()`);
     ok(r.length===4&&r.every(x=>x.side&&x.up&&x.off<.01&&x.whole),'names on the Shelf’s spines run up the spine with no letter upside down, centered '+(r.every(x=>x.off<.01)?'':JSON.stringify(r)));
   }
   // Renaming what's open, from the Infodrawer: the Binder, a Binder in a Bible, and the Bible; the same file, spot and view after
@@ -1781,6 +1782,28 @@ try{
     await pick('Restore');await sleep(1500);ok(/Afraid of lifts/.test(await get('Tight/Characters/Maya.md')||'')&&/Claustrophobic/.test(await get('Tight/Characters/Maya.md')||''),'and Restore puts it in the card, and in its file');
     await inCard('Fine now. ');await js(`document.getElementById('cardpX').click()`);await sleep(700);
     ok(await js(`document.getElementById('cardp').hidden&&document.getElementById('ask').hidden`)&&/Fine now/.test(await get('Tight/Characters/Maya.md')||'')&&await js(`!Object.keys(localStorage).some(k=>/^fountain:unsaved:.*Maya/.test(k)&&localStorage[k])`),'a card that saves closes without a question, and no old copy is left behind');
+  }
+  // -- Scene Cards named after the screenplay and the scene; and whole names in the Binder tab
+  {
+    const put=(p,text)=>js(`(async()=>{let d=await navigator.storage.getDirectory();const s=${JSON.stringify(p)}.split('/');for(const x of s.slice(0,-1))d=await d.getDirectoryHandle(x,{create:true});const f=await d.getFileHandle(s[s.length-1],{create:true}),w=await f.createWritable();await w.write(${JSON.stringify(text)});await w.close()})()`);
+    const ls=p=>js(`(async()=>{let d=await navigator.storage.getDirectory();for(const x of ${JSON.stringify(p)}.split('/'))d=await d.getDirectoryHandle(x);const o=[];for await(const k of d.keys())o.push(k);return o.sort().join()})()`);
+    const c=(n,t)=>`# Owl Scene ${n}: INT. BARN - DAY\n\n- **Screenplay:** Owl\n- **Scene:** ${n}\n\n## Synopsis\n\n${t}\n\n#scene\n`;
+    await put('Named/.binder/binder.json','{"app":"InText","version":1,"kind":"feature","backups":{"mode":"age","days":30}}');
+    await put('Named/Owl.fountain','Title: Owl\n\nINT. BARN - DAY\n\nHay.\n');await put('Named/A screenplay whose name is much too long to fit across the Infodrawer.fountain','INT. A - DAY\n');
+    await put('Named/Scenes/Owl Scene 1.md',c(1,'one'));await put('Named/Scenes/the barn.md',c(2,'two'));await put('Named/Scenes/Owl Scene 3.md',c(3,'mine'));await put('Named/Scenes/Owl Scn 3.md',c(3,'there first'));await put('Named/Scenes/thoughts.md','Just a note.\n');
+    await put('Named/.binder/cards/Owl-scncards.md','# Owl: Scene Cards\n\n- [Scene 1](<../../Scenes/Owl Scene 1.md>) <!-- color: red -->\n- [Scene 2](<../../Scenes/the barn.md>)\n\n#cards\n');
+    await put('Named/.binder/backups/Scenes - Owl Scene 1 2026-12-30 10-00-00.md',c(1,'older'));
+    await load();await sleep(1500);await js(`document.querySelector('#spRecent .rc[data-p$="/Named"]').click()`);await sleep(2500);await js(`['auditX','bkX','askX'].forEach(i=>{const e=document.getElementById(i);if(e&&e.getClientRects().length)e.click()})`);
+    const sc=await ls('Named/Scenes'),bk=await ls('Named/.binder/backups'),li=await js(`(async()=>{let d=await navigator.storage.getDirectory();for(const x of ['Named','.binder','cards'])d=await d.getDirectoryHandle(x);return await (await (await d.getFileHandle('Owl-scncards.md')).getFile()).text()})()`);
+    ok(sc==='Owl Scene 3.md,Owl Scn 1.md,Owl Scn 2.md,Owl Scn 3.md,thoughts.md','opening a Binder names its Scene Cards after the screenplay and scene, never over one that’s there, and leaves notes alone ('+sc+')');
+    ok(/Owl Scn 1\.md>\) <!-- color: red -->/.test(li)&&/Owl Scn 2\.md/.test(li)&&/Scenes - Owl Scn 1 2026-12-30/.test(bk),'their list, colors and backups follow');
+    await js(`document.getElementById('bScenes').click();document.querySelector('.tabs [data-t="f"]').click()`);await sleep(500);
+    const over=q=>js(`(()=>{const r=[...document.querySelectorAll('#list .fr')].find(x=>x.textContent.startsWith(${JSON.stringify(q)}));r.querySelector('.fn').dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:'mouse'}))})()`);
+    await over('A screenplay');await sleep(3500);const early=await js(`document.getElementById('tip').hidden`);await sleep(2000);
+    const tip=await js(`(()=>{const t=document.getElementById('tip'),b=t.getBoundingClientRect();return {on:!t.hidden,text:t.textContent,in:b.left>=0&&b.right<=innerWidth}})()`);
+    ok(early&&tip.on&&tip.in&&tip.text==='A screenplay whose name is much too long to fit across the Infodrawer','resting five seconds on a name that’s cut short shows all of it ('+JSON.stringify(tip)+')');
+    await over('Owl');await sleep(200);const gone=await js(`document.getElementById('tip').hidden`);await sleep(5200);ok(gone&&await js(`document.getElementById('tip').hidden`),'moving on puts it away, and a name that fits shows nothing');
+    await js(`document.getElementById('bHome').click()`);await sleep(600);
   }
   // -- the card grids in a Bible: a Binder whose card list went missing, the whole Bible's Characters, every Binder's Scenes
   {

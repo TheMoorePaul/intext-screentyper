@@ -129,7 +129,16 @@ export function leadCharacter(list){
 // File names: the name as it reads, with the characters no system allows in a file name taken out
 const safe=s=>String(s).replace(/[<>:"\/\\|?*\x00-\x1f]+/g,'').replace(/\s+/g,' ').trim();
 export const characterFile=c=>(safe(titleCase(c.name))||'Unnamed')+'.md';
-export const sceneFile=(s,title)=>(safe(title)||'Screenplay')+' Scene '+safe(s.num)+'.md';      // Night Shift Scene 12.md
+export const sceneFile=(s,title)=>(safe(title)||'Screenplay')+' Scn '+safe(s.num)+'.md';        // Night Shift Scn 12.md
+// The name a Scene Card's file should have (Night Shift Scn 12.md), from its Screenplay and Scene lines, or else from an earlier
+// version's name (Night Shift Scene 12.md). Null when it has it already, or when it isn't a Scene Card.
+export const SCENE_NAMED=/^.+ Scn \S+\.md$/;
+export function sceneCardName(name,text){
+  if(SCENE_NAMED.test(name)||!/\.md$/i.test(name)||!/(^|\n)#scene\s*$/m.test(String(text||'')))return null;
+  const m=name.match(/^(.+) Sc(?:ene|n) (\S+)\.md$/i)||[],title=cardFact(text,'Screenplay')||m[1],num=cardFact(text,'Scene')||m[2];
+  if(!title||!num||!safe(num)||/\s/.test(safe(num)))return null;
+  return sceneFile({num},title);
+}
 
 // What a card says. Facts from the screenplay at the top (a list, so they stay on separate lines in any Markdown app), then empty sections to write in. The #character or #scene tag
 // lets the Outline tab of any note list and find the cards.
@@ -339,7 +348,7 @@ export function setCardRole(md,label){
    The grids open from lists in hidden folders (.binder/cards, .bible/cards), and a hidden folder can go missing: a sync app that
    skips them, a folder copied by hand, cards made in another app. The cards themselves are still there, so the list can be made
    again from them. */
-const sceneNo=f=>(cardFact(f.text,'Scene')||(f.rel.match(/Scene\s+(\S+)\.[^.]+$/i)||[])[1]||'').trim();
+const sceneNo=f=>(cardFact(f.text,'Scene')||(f.rel.match(/Sc(?:ene|n)\s+(\S+)\.[^.]+$/i)||[])[1]||'').trim();
 const byName=(a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'});
 const cardTitle=f=>(String(f.text).match(/^#\s+(.+)$/m)||[])[1]||f.rel.split('/').pop().replace(/\.[^.]+$/,'');
 // files: every note in the folder, [{rel, text}]. Answers the lists to write, [{file, heading, cards:[{label, file}]}]: one for
@@ -350,7 +359,7 @@ export function listsFromCards(kind,files,binderName){
     cards:files.map(f=>({label:cardTitle(f).trim(),file:cardHref(f.rel)})).sort((a,b)=>byName(a.label,b.label))}];
   const by=new Map();
   for(const f of files){
-    const t=cardFact(f.text,'Screenplay')||(f.rel.split('/').pop().match(/^(.+) Scene \S+\.[^.]+$/i)||[])[1]||binderName;
+    const t=cardFact(f.text,'Screenplay')||(f.rel.split('/').pop().match(/^(.+) Sc(?:ene|n) \S+\.[^.]+$/i)||[])[1]||binderName;
     const k=sceneListFile(t).toLowerCase();if(!by.has(k))by.set(k,{title:t,files:[]});by.get(k).files.push(f);   // (one file name, one list)
   }
   return [...by.values()].map(g=>({file:sceneListFile(g.title),heading:g.title+': Scene Cards',

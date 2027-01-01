@@ -187,7 +187,7 @@ const nfs={
   duplicateShelfItem:async p=>{const ext=(/\.(fountain|md|markdown|txt)$/i.exec(p)||[''])[0],stem=path.basename(p).slice(0,path.basename(p).length-ext.length);let to=path.join(path.dirname(p),stem+' copy'+ext),k=1;
     while(fs.existsSync(to))to=path.join(path.dirname(p),stem+' copy '+(++k)+ext);fs.cpSync(p,to,{recursive:true,errorOnExist:true,force:false});return to},
   trashShelfItem:async p=>{trashed.push(p);fs.mkdirSync(trashDir,{recursive:true});fs.renameSync(p,path.join(trashDir,trashed.length+' '+path.basename(p)))},
-  canShowInFolder:()=>false,isDesktopApp:()=>false,showInFolder:async()=>{},showInFolderLabel:()=>'Show in File Manager',
+  shelfCan:async()=>({there:true,change:true}),canShowInFolder:()=>false,isDesktopApp:()=>false,showInFolder:async()=>{},showInFolderLabel:()=>'Show in File Manager',
   removePath:async p=>{trashed.push(p);fs.mkdirSync(trashDir,{recursive:true});fs.renameSync(p,path.join(trashDir,trashed.length+' '+path.basename(p)))},trashName:'Trash',copyFile:async(a,b)=>fs.copyFileSync(a,b),
   readJson:async(p,fb)=>{try{return JSON.parse(fs.readFileSync(p,'utf8'))}catch(e){return fb}},writeJson:async(p,o)=>{fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,JSON.stringify(o,null,2))},
   readBytes:async p=>{readCount[p]=(readCount[p]||0)+1;return new Uint8Array(fs.readFileSync(p))},writeBytes:async(p,b)=>{fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,b)},
@@ -863,7 +863,7 @@ section('Binders found on this computer, and the All binders view');
   const removed=await shelfM.scanShelf(async p=>!p.startsWith('/x/zeta'));
   ok(removed.includes('/x/zeta')&&!shelfM.shelf().includes('/x/zeta'),'a found binder that disappears is dropped at the next launch too');
   const bsrc=fs.readFileSync(path.join(root,'src/boot.js'),'utf8'),rs=fs.readFileSync(path.join(root,'src-tauri/src/lib.rs'),'utf8');
-  ok(/invoke\('find_binders'\)/.test(bsrc)&&/setFound/.test(bsrc)&&/fn find_binders/.test(rs)&&/generate_handler!\[set_dock_icon, allow_saving, finish_save, free_space, find_binders(, make_bible(, rename_shelf_item, duplicate_shelf_item, trash_shelf_item, show_in_folder)?, trash_moved_binder)?(, leave_bible, trash_bible)?(, email_file)?(, move_to_trash)?(, trash_moved_loose)?(, binder_trash, empty_binder_trash)?(, report_problem)?(, open_guide)?(, open_releases)?(, install_version, find_version)?\]/.test(rs),'launch runs the binder search in the background and puts what it finds on the shelf');
+  ok(/invoke\('find_binders'\)/.test(bsrc)&&/setFound/.test(bsrc)&&/fn find_binders/.test(rs)&&/generate_handler!\[set_dock_icon, allow_saving, finish_save, free_space, find_binders(, make_bible(, rename_shelf_item, duplicate_shelf_item, trash_shelf_item, shelf_can, show_in_folder)?, trash_moved_binder)?(, leave_bible, trash_bible)?(, email_file)?(, move_to_trash)?(, trash_moved_loose)?(, binder_trash, empty_binder_trash)?(, report_problem)?(, open_guide)?(, open_releases)?(, install_version, find_version)?\]/.test(rs),'launch runs the binder search in the background and puts what it finds on the shelf');
   // the app's view of the shelf and the All binders view
   const other=fs.mkdtempSync(path.join(os.tmpdir(),'intext-other-'));fs.mkdirSync(path.join(other,'.binder'));fs.mkdirSync(path.join(other,'Act 1'));
   fs.writeFileSync(path.join(other,'Act 1','Pilot.fountain'),'INT. A - DAY\n');fs.writeFileSync(path.join(other,'Ideas.md'),'# x\n');
@@ -1606,7 +1606,7 @@ Hey.
   ok(al.find(c=>c.name==='MAYA').alts.includes('SAM')&&!al.find(c=>c.name==='SAM'),'merged names (Characters tab) count as one character, with the other spelling noted');
   const sc=C.scenesOf(its),t=C.screenplayTitle(its.meta,'Draft.fountain');
   ok(t==='Night Shift'&&C.screenplayTitle({},'Draft 2.fountain')==='Draft 2','the title comes from the title page, without its ** marks; else the file name');
-  ok(sc.length===2&&C.sceneFile(sc[0],t)==='Night Shift Scene 4A.md'&&C.sceneFile(sc[1],t)==='Night Shift Scene 2.md'&&sc[0].heading==='INT. DINER - NIGHT','scene cards are named <title> Scene <scene number>');
+  ok(sc.length===2&&C.sceneFile(sc[0],t)==='Night Shift Scn 4A.md'&&C.sceneFile(sc[1],t)==='Night Shift Scn 2.md'&&sc[0].heading==='INT. DINER - NIGHT','scene cards are named <title> Scn <scene number>');
   const cc=C.characterCard(by('MAYA'),{title:t}),scc=C.sceneCard(sc[0],{title:t});
   ok(/^# Maya\n\n- \*\*Screenplay:\*\* Night Shift\n- \*\*First appears:\*\* SCN 4A, INT\. DINER - NIGHT\n- \*\*Scenes:\*\* 4Aˢ, 2ˢ  \(ˢ speaks\)\n\n/.test(cc)&&/\n\n## Who are they\?\n\n\n## What do they want\?\n\n\n## What’s keeping them from getting it\?\n\n\n## What must they do to get what they want \(or do they\)\?\n\n\n## Notes\n\n\n#character\n$/.test(cc),'a character card: the facts from the screenplay, then the four questions to answer, Notes, tagged #character');
   ok(/^# Night Shift Scene 4A: INT\. DINER - NIGHT\n[\s\S]*- \*\*Characters:\*\* Maya, Sam, Waitress\n\n## Synopsis\n\nMaya closes up; Sam won't leave\.\n/.test(scc)&&/#scene\n$/.test(scc),'a scene card: who speaks in it and its synopsis lines, tagged #scene');
@@ -1631,6 +1631,9 @@ Hey.
     ok(C.addQuestions(more)===null&&JSON.stringify(C.missingQuestions(one))==='["Who is their best friend?"]'&&C.addQuestions('# X\n\nhi\n')==='# X\n\nhi\n\n## How do they see themselves?\n\n\n'+C.MORE_QUESTIONS.slice(1).map(q=>'## '+q+'\n\n\n').join(''),'it adds only the ones missing (none when it has them all); a card with no Notes gets them at the end');}
    ok(C.cardSummary('# Night Shift Scene 4A: INT. DINER - NIGHT\n\n- **Scene:** 4A\n').title==='INT. DINER - NIGHT','a scene\'s tile is titled with its heading (the scene number is one of its facts)');
    ok(C.sceneListFile('Night Shift')==='Night Shift-scncards.md'&&C.characterListFile('Pilot')==='Pilot-charcards.md'&&C.characterListFile('a/b:c')==='abc-charcards.md'&&JSON.stringify(C.legacyList('Character Cards.md','Pilot'))==='{"kind":"characters","to":"Pilot-charcards.md"}'&&JSON.stringify(C.legacyList('Night Shift Scene Cards.md','Pilot'))==='{"kind":"scenes","to":"Night Shift-scncards.md"}'&&C.legacyList('Pilot-charcards.md','X').to==='Pilot-charcards.md'&&C.legacyList('Maya.md','Pilot')===null,'the lists are <Binder>-charcards.md and <Title>-scncards.md; the names lists had before are recognized, to move them');
+   {const t='# x\n\n- **Screenplay:** Night Shift\n- **Scene:** 4A\n\n#scene\n',n=C.sceneCardName;
+    ok(n('Night Shift Scene 4A.md',t)==='Night Shift Scn 4A.md'&&n('diner.md',t)==='Night Shift Scn 4A.md'&&n('Owl Scene 3.md','# y\n\n#scene\n')==='Owl Scn 3.md','a Scene Card under another name gets <title> Scn <number>, from its own lines or its earlier name');
+    ok(n('Night Shift Scn 4A.md',t)===null&&n('Night Shift Scene 4A.md','my notes')===null&&n('thoughts.md','# y\n\n#scene\n')===null,'not one named so already, a note that isn\'t a card, or a card that says no scene')}
    {const f=(rel,text)=>({rel,text}),by=C.listsFromCards('scenes',[f('Scenes/A Scene 10.md','# A Scene 10: INT. X\n\n- **Screenplay:** A\n- **Scene:** 10\n'),f('Scenes/A Scene 2A.md','# A Scene 2A: INT. Y\n\n- **Screenplay:** A\n- **Scene:** 2A\n'),f('Scenes/B Scene 1.md','# Mine\n'),f('Scenes/loose.md','thought')],'Bin');
     ok(by.map(l=>l.file+'='+l.cards.map(c=>c.label)).join(';')==='A-scncards.md=Scene 2A: INT. Y,Scene 10: INT. X;B-scncards.md=Mine;Bin-scncards.md=loose','lists made again from the cards: one per screenplay, in scene order, every note on one');
     ok(!C.listsFromCards('characters',[f('Characters/x-charcards.md','# L\n\n#cards\n')],'Bin').length,'(a list isn\'t a card)');
@@ -2666,18 +2669,22 @@ console.log('\nThe Shelf\'s menu');
   fs.mkdirSync(B);fs.writeFileSync(path.join(B,'Pilot.fountain'),'INT. A - DAY\n');fs.writeFileSync(L,'INT. L - DAY\n');fs.mkdirSync(path.join(BB,'.bible'),{recursive:true});
   shelfM.rememberBible(BB,'series');
   LS.setItem('fountain:recent',JSON.stringify([B,L,BB]));
-  const labels=p=>C('shelfMenu('+JSON.stringify(p)+')').map(x=>x.header?'#':x.sep?'-':x.label);
+  const menuOf=(p,can)=>C('shelfMenu('+JSON.stringify(p)+(can?','+JSON.stringify(can):'')+')'),labels=p=>menuOf(p).map(x=>x.header?'#':x.sep?'-':x.disabled?'('+x.label+')':x.label);
   const lb=labels(B),ll=labels(L),lbb=labels(BB);
   ok(lb.includes('Rename…')&&lb.includes('Duplicate')&&lb.includes('Remove from Shelf')&&lb.includes('Move to Trash…')&&!lb.includes('Delete Bible…'),'a Binder\'s menu: Rename…, Duplicate, Remove from Shelf, Move to Trash… ('+lb.join(' | ')+')');
   ok(ll.includes('Move or copy to Binder…')&&ll.includes('Move to Trash…')&&!ll.includes('Make a Bible…'),'a loose screenplay\'s: Move or copy to Binder… and Move to Trash… (it used to have no menu)');
   ok(lbb.includes('Delete Bible…')&&lbb.includes('Yeet Bible…')&&!lbb.includes('Move to Trash…'),'a Bible\'s: Delete Bible… (which asks what becomes of its Binders), never a plain Move to Trash');
   ctx.isAndroid=()=>true;
-  ok(!labels(B).includes('Move to Trash…')&&labels(L).includes('Move to Trash…'),'on a phone a whole Binder isn\'t offered for the Trash (the app refuses it there); a loose file is');
+  ok(labels(B).includes('(Move to Trash…)')&&labels(L).includes('Move to Trash…'),'on a phone Move to Trash… is grayed out for a whole Binder (the app refuses it there), not for a loose file');
   ctx.isAndroid=()=>false;ctx.isWeb=()=>true;
   const lw=labels('/disk/Chosen');
-  ok(!lw.includes('Rename…')&&!lw.includes('Duplicate')&&!lw.includes('Move to Trash…')&&lw.includes('Remove from Shelf'),'in a browser, a folder chosen on this computer can only be opened or taken off the Shelf');
+  ok(lw.includes('(Rename…)')&&lw.includes('(Duplicate)')&&lw.includes('(Move to Trash…)')&&lw.includes('Remove from Shelf'),'in a browser, a folder chosen on this computer can only be opened or taken off the Shelf');
   ctx.isWeb=()=>false;
   ok(!lb.some(x=>/^Show in/.test(x)),'Show in… is only in the desktop app');
+  ctx.canShowInFolder=()=>true;
+  const off=(p,can)=>menuOf(p,can).filter(x=>x.disabled).map(x=>x.label).join();
+  ok(off(L,{there:true,change:true})===''&&off(L,{there:true,change:false})==='Rename…,Duplicate,Move to Trash…'&&off(L,{there:false,change:false})==='Rename…,Duplicate,Show in File Manager,Move to Trash…'&&menuOf(L,{there:true,change:false}).filter(x=>x.disabled).every(x=>x.title),'what can\'t be done is grayed out and says why; showing where a screenplay is works for any that\'s there');
+  ctx.canShowInFolder=()=>false;
   // Rename a Binder: on disk, and what InText remembers by its path follows it
   LS.setItem('fountain:last:'+B,'Pilot.fountain');LS.setItem('fountain:aliases'+path.join(B,'Pilot.fountain'),'{"BOB":"ROBERT"}');LS.setItem('fountain:pdfpath:'+B+':Pilot.fountain','/out/p.pdf');
   LS.setItem('fountain:kinds',JSON.stringify({[B]:'series'}));shelfM.hideFromShelf(path.join(B,'Old'));
