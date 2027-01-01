@@ -506,6 +506,7 @@ html.waiting .sp-actions,html.waiting #spRecent{opacity:.5;pointer-events:none}
 #list .fr.cardf{cursor:pointer}
 /* its arrow is a button of its own (it unfolds the cards; the rest of the row opens the grid): a bigger target, same look */
 #list .fr.cardf .tg{padding:8px 4px;margin:-8px -4px}
+#list .fr[data-bcards] .tg{padding:0;margin:0}                       /* (This Bible's grids: nothing to unfold, in line with the Binders above) */
 /* under an unfolded Scenes with several screenplays' cards: each screenplay's name, small, over its cards */
 #list .fsub{padding-top:6px;padding-bottom:2px;color:var(--mute);font:600 11px system-ui,sans-serif;letter-spacing:.03em}
 /* On Your Shelf's Create Binder: a quiet row under the Binders, styled like them */
@@ -1279,6 +1280,7 @@ button.fc:focus-visible{transform:translateY(-2px);box-shadow:0 6px 14px #0002}@
 /* the character's role beside the name, like the chips in the Characters tab */
 .fc .crole{flex:none;font:600 10px/1.5 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.05em;padding:0 6px;border-radius:var(--r);
   border:1px solid var(--accent);color:var(--accent)}
+.fc .cof{flex:none;font:600 11px/1.5 system-ui,sans-serif;color:var(--mute)}              /* whose card it is, in a Bible's grid */
 .fc .crole.lead{background:var(--accent);color:var(--paper)}
 .fc dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:12px;line-height:1.4}
 .fc dt{color:var(--mute)}

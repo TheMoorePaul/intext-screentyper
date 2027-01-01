@@ -10,11 +10,20 @@ the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, fo
 
 ## [Unreleased]
 
+### Added
+- Infodrawer, This Bible: **Cards**. **Characters** is one grid for the whole Bible: its own Character Cards, and the cards of
+  everyone who only has one in a Binder, each saying whose it is. **Scenes** opens the Scene Cards of any screenplay in the Bible.
+
 ### Changed
 - In a Mixed Bible, a Series Binder is called a **Season** ("Season 2" once it has a number, in its Binder Settings), as in a Series
   Bible, and New Screenplay suggests its next episode number. Taken out of the Bible, it's a Series again.
 
 ### Fixed
+- Infodrawer: a Binder's Characters or Scenes folder opened as a plain folder, with no way to its grid, when the list behind the
+  grid was missing (cards made in another app, or a sync that skips hidden folders). InText makes the list again from the cards in
+  the folder; an empty one offers to make the cards.
+- Infodrawer: right-clicking a Bible note no longer shows a file menu that did nothing for it. Bible notes in a folder inside Bible
+  Notes, and Bible cards opened in the main window, stay in their Bible, with their backups.
 - Title page panel: an empty Subtitle no longer shows at the bottom in a Series, where Episode and Episode Title take its place (nor
   those two, empty, anywhere else).
 

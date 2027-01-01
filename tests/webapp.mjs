@@ -1782,6 +1782,68 @@ try{
     await inCard('Fine now. ');await js(`document.getElementById('cardpX').click()`);await sleep(700);
     ok(await js(`document.getElementById('cardp').hidden&&document.getElementById('ask').hidden`)&&/Fine now/.test(await get('Tight/Characters/Maya.md')||'')&&await js(`!Object.keys(localStorage).some(k=>/^fountain:unsaved:.*Maya/.test(k)&&localStorage[k])`),'a card that saves closes without a question, and no old copy is left behind');
   }
+  // -- the card grids in a Bible: a Binder whose card list went missing, the whole Bible's Characters, every Binder's Scenes
+  {
+    const put=(p,text)=>js(`(async()=>{let d=await navigator.storage.getDirectory();const s=${JSON.stringify(p)}.split('/');for(const x of s.slice(0,-1))d=await d.getDirectoryHandle(x,{create:true});const f=await d.getFileHandle(s[s.length-1],{create:true}),w=await f.createWritable();await w.write(${JSON.stringify(text)});await w.close()})()`);
+    const read=p=>js(`(async()=>{try{let d=await navigator.storage.getDirectory();const s=${JSON.stringify(p)}.split('/');for(const x of s.slice(0,-1))d=await d.getDirectoryHandle(x);return await (await (await d.getFileHandle(s[s.length-1])).getFile()).text()}catch(e){return null}})()`);
+    const dis=()=>js(`['auditX','bkX','askX'].forEach(i=>{const e=document.getElementById(i);if(e&&e.getClientRects().length)e.click()})`);
+    const view=async v=>{await js(`document.getElementById('bScenes').click();document.querySelector('.tabs [data-t="f"]').click()`);await sleep(250);await js(`document.querySelector('#list .tv [data-tv="${v}"]').click()`);await sleep(900)};
+    const grid=()=>js(`({on:!document.getElementById('board').hidden,h:document.getElementById('boardH').textContent,cards:[...document.querySelectorAll('#boardGrid .fc')].map(c=>c.querySelector('h3').textContent+(c.classList.contains('gone')?' GONE':''))})`);
+    const click=async(sel,ms=1500)=>{await js(`document.querySelector(${JSON.stringify(sel)}).dispatchEvent(new MouseEvent('click',{bubbles:true,detail:0}))`);await sleep(ms);await dis();await sleep(200)};
+    const card=(n,t)=>`# ${n}\n\n- **Screenplay:** ${t}\n\n## Who are they?\n\n\n#character\n`,scn=(t,n,h)=>`# ${t} Scene ${n}: ${h}\n\n- **Screenplay:** ${t}\n- **Scene:** ${n}\n\n## Synopsis\n\n#scene\n`;
+    await put('Grids/.bible/bible.json','{"app":"InText","version":1,"label":"series","numbering":"season"}');
+    for(const n of [1,2]){
+      await put(`Grids/Year ${n}/.binder/binder.json`,`{"app":"InText","version":1,"kind":"series","season":${n},"backups":{"mode":"age","days":30}}`);
+      await put(`Grids/Year ${n}/Ep.fountain`,`Title: Ep${n}\n\nINT. BARN - DAY\n\nHay.\n\nIDA\nHello.\n`);
+      await put(`Grids/Year ${n}/Characters/Ida.md`,card('Ida','Ep'+n));
+    }
+    await put('Grids/Year 1/Characters/Bo.md',card('Bo','Ep1'));
+    for(const n of [10,2,1])await put(`Grids/Year 1/Scenes/Ep1 Scene ${n}.md`,scn('Ep1',n,'INT. BARN - DAY'));
+    await load();await sleep(1500);
+    await js(`document.querySelector('#spRecent .rc[data-p$="/Grids"]').click()`);await sleep(2200);await dis();await sleep(300);
+    await view('bible');await click('#list .bbin');await view('this');
+    ok(await js(`[...document.querySelectorAll('#list .fr[data-cards]')].map(r=>r.dataset.cards).join()==='characters,scenes'`),'Characters and Scenes are card folders in a Binder that has cards and no list of them');
+    await click('#list .fr[data-cards="characters"]');let g=await grid();
+    ok(g.on&&g.h==='Character Cards'&&g.cards.join()==='Bo,Ida'&&/Characters\/Bo\.md/.test(await read('Grids/Year 1/.binder/cards/Year 1-charcards.md')||''),'a click makes the list from the cards that are there, and opens the grid ('+JSON.stringify(g)+')');
+    await view('this');await click('#list .fr[data-cards="scenes"]');g=await grid();
+    const sl=await read('Grids/Year 1/.binder/cards/Ep1-scncards.md')||'';
+    ok(g.on&&g.h==='Ep1: Scene Cards'&&g.cards.length===3&&sl.indexOf('Scene 1:')<sl.indexOf('Scene 2:')&&sl.indexOf('Scene 2:')<sl.indexOf('Scene 10:'),'and Scenes too, in scene order ('+g.h+')');
+    await view('bible');
+    ok(await js(`[...document.querySelectorAll('#list .bsec')].map(x=>x.textContent).join()==='Binders,Cards,Bible Notes'&&[...document.querySelectorAll('#list [data-bcards]')].map(x=>x.textContent).join()==='Characters,Scenes'`),'This Bible has its Cards: Characters and Scenes');
+    await click('#list [data-bcards="scenes"]');g=await grid();
+    ok(g.on&&g.h==='Ep1: Scene Cards','Scenes opens the only Scene Cards there are');
+    await view('bible');await click('#list [data-bcards="characters"]',2000);g=await grid();
+    const lf='Grids/.bible/cards/Grids-charcards.md';
+    ok(g.on&&g.h==='Grids: Character Cards'&&g.cards.length===3&&g.cards.filter(c=>/Season 1/.test(c)).length===2&&g.cards.filter(c=>/Season 2/.test(c)).length===1,'Characters is one grid of every Binder’s cards, each saying whose it is ('+g.cards.join(' | ')+')');
+    await view('bible');ok(await js(`document.querySelector('#list [data-bcards="characters"]').classList.contains('cur')&&/Grids/.test(document.querySelector('.crumb').textContent)&&/Characters/.test(document.querySelector('.crumb').textContent)`),'its row is marked, and the Infodrawer still says where you are');
+    await js(`document.querySelector('#list [data-bcards="characters"]').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:50,clientY:200}))`);ok(await js(`document.getElementById('ctx').hidden`),'(and has no file menu that would do nothing)');
+    // a color on Ida, Bo taken off the list; then Ida gets a Bible card
+    await js(`[...document.querySelectorAll('#boardGrid .fc')].find(c=>/^Ida/.test(c.textContent)).dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:200,clientY:200}))`);await sleep(200);
+    await js(`[...document.querySelectorAll('#ctx button')].find(b=>/^Blue/.test(b.textContent)).click()`);await sleep(1800);
+    const colored=await read(lf);ok(/Year \d\/Characters\/Ida\.md>\) <!-- color: blue -->/.test(colored||''),'a card’s color in it is saved');
+    await js(`document.getElementById('bHome').click()`);await sleep(900);
+    await put(lf,colored.split('\n').filter(l=>!/Bo\.md/.test(l)).join('\n'));await put('Grids/Characters/Ida.md',card('Ida','Ep1'));
+    await js(`document.querySelector('#spRecent .rc[data-p$="/Grids"]').click()`);await sleep(2200);await dis();await view('bible');await click('#list [data-bcards="characters"]',2000);g=await grid();
+    ok(g.cards.join()==='Ida'&&/\.\.\/\.\.\/Characters\/Ida\.md>\) <!-- color: blue -->/.test(await read(lf)),'a Bible card takes the Binders’ place on the grid and keeps its color; a card taken off stays off ('+g.cards.join(' | ')+')');
+    await click('#boardGrid .fc',1500);
+    ok(await js(`/Ida/.test(document.querySelector('.cm-content').textContent)&&document.getElementById('board').hidden&&/Grids/.test((document.querySelector('.crumb')||{}).textContent||'')`),'a click on it opens the Bible card, still in the Bible');
+    // Scenes in two Binders: a menu asks which; and after the Bible is renamed its grid goes along
+    await put('Grids/Year 2/Scenes/Ep2 Scene 1.md',scn('Ep2',1,'INT. BARN - DAY'));await view('bible');await click('#list [data-bcards="scenes"]');
+    ok(await js(`[...document.querySelectorAll('#ctx button')].map(b=>b.textContent.replace('✓','')).join()==='Ep1,Ep2'`),'Scenes in several Binders: a menu of them, by Binder');
+    await js(`[...document.querySelectorAll('#ctx button')].find(b=>/Ep2/.test(b.textContent)).click()`);await sleep(2200);await dis();g=await grid();
+    ok(g.on&&g.h==='Ep2: Scene Cards','choosing one opens it, in its own Binder');
+    await view('bible');await js(`document.querySelector('#list .hint[data-bib] [data-bm]').click()`);await sleep(1200);await js(`[...document.querySelectorAll('#ctx button')].find(b=>/^Rename/.test(b.textContent)).click()`);await sleep(300);
+    await js(`document.getElementById('askI').value='Lattices';document.getElementById('askOk').click()`);await sleep(2200);await view('bible');await click('#list [data-bcards="characters"]',2000);g=await grid();
+    ok(g.h==='Lattices: Character Cards'&&g.cards.join()==='Ida'&&/color: blue/.test(await read('Lattices/.bible/cards/Lattices-charcards.md')||''),'a renamed Bible keeps its grid, under the new name ('+JSON.stringify(g)+')');
+    // a Bible with no cards at all: making them from there, straight to the grid
+    await put('Bare/.bible/bible.json','{"app":"InText","version":1,"label":"series","numbering":"season"}');
+    await put('Bare/One/.binder/binder.json','{"app":"InText","version":1,"kind":"series","season":1,"backups":{"mode":"age","days":30}}');await put('Bare/One/Ep.fountain','Title: Ep\n\nINT. BARN - DAY\n\nHay.\n\nIDA\nHello.\n');await put('Bare/One/Scenes/.keep','');
+    await load();await sleep(1500);await js(`document.querySelector('#spRecent .rc[data-p$="/Bare"]').click()`);await sleep(2200);await dis();await view('bible');await click('#list [data-bcards="characters"]');
+    ok(await js(`!document.getElementById('cardd').hidden&&/Character/.test(document.getElementById('cardH').textContent)`),'with no cards yet, it offers to make them');
+    await js(`if(!document.getElementById('cardGo').disabled)0;else document.getElementById('cardAll').click()`);await sleep(200);await js(`document.getElementById('cardGo').click()`);await sleep(2500);g=await grid();
+    ok(g.on&&g.h==='Bare: Character Cards'&&g.cards.length===1,'and opens the Bible’s grid with them ('+JSON.stringify(g)+')');
+    await dis();await js(`document.getElementById('bHome').click()`);await sleep(600);
+  }
   ok(await js(`window.__csp.length===0`),'still nothing blocked after using it (Binders, the Trash, the service worker)'+(await js(`window.__csp.join(', ')`).then(x=>x?': '+x:'')));
   // anything marked hidden really is hidden (a display rule in the stylesheet can override the hidden attribute; modals fade out instead)
   const shown=await js(`[...document.querySelectorAll('[hidden]')].filter(e=>!e.classList.contains('modal')&&!e.closest('.modal[hidden]')&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden').map(e=>e.id||e.className)`);

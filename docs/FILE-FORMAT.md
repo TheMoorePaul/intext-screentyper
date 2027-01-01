@@ -144,6 +144,9 @@ Night Owl/                 the Bible
 - `Characters/` (beside `Bible Notes`): the Bible's character cards, ordinary notes named like a Binder's (`Maya.md`), for what
   lasts about each character. A Binder's own `Characters/Maya.md` is that season's part; after Promote to Bible it's a short card
   whose link (`[Maya in Night Owl](<../../Characters/Maya.md>)`) leads to the Bible card.
+- `.bible/cards/`: the list behind the Bible's Characters grid (`Night Owl-charcards.md`), like a Binder's in `.binder/cards`; its
+  links start from the Bible's top (`../../Characters/Maya.md`, `../../Season 1/Characters/Sam.md`). `seen.json` lists the cards it
+  has had, so one the writer takes off isn't added back. Deleting the folder only loses the grid's order and colors.
 - `.bible/images/`: pictures shared by the Bible's Binders. `[[image: Diner.png]]` is looked for in the Binder's `.binder/images`
   first, then here; the width it's printed at stays in the Binder's `images.json`. `bible.json` may also have `"export":
   {"wmText", "textColors"}`: a watermark and Print Text Colors for every PDF from its Binders.

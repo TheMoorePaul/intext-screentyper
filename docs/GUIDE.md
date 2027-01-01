@@ -378,7 +378,12 @@ show), so it moves with the card when you reorder the list.
 In the Binder tab, **Characters** and **Scenes** show as card folders, each with its own icon (a stack of cards, a person or
 a film frame on the front). Click one (Enter, or a tap) to open its grid; Scenes with several screenplays' cards opens the
 one you're working on, or asks. Click the dot beside it, or double-click it (or ⋯ › Show cards), to unfold the cards its list links to, in the list's
-order, under it; anything else in the folder stays out of the way.
+order, under it; anything else in the folder stays out of the way. If the list is missing (a sync app that skips hidden folders,
+cards made in another app), opening the folder's grid makes it again from the notes in the folder; an empty folder offers to
+make cards.
+In a Bible, **This Bible** has both too, under **Cards**. **Characters** is one grid for all of it: the Bible's own cards, and the
+cards of anyone who only has one in a Binder, marked with whose it is. New cards join it when you open it, and one you take off
+its list stays off. **Scenes** opens a screenplay's Scene Cards, and asks which when there are several.
 
 **A card beside the screenplay**: right-click (or long-press) a scene heading or a character's cue › **Open Scene Card** or
 **Open Character Card** shows that card in a small panel floating over the page (drag it by its title, resize it from its
@@ -589,8 +594,8 @@ in the browser and the start page is skipped.
 ## Bibles: Binders that belong together
 
 A **Bible** holds several Binders, such as the seasons of a show or the films of a franchise. On the Shelf it's one stack of
-covers; open it and the Binder tab's **This Bible** view lists its Binders and its **Bible Notes**, notes that belong to the whole
-Bible rather than one Binder. A breadcrumb at the top of the Binder tab ("Night Owl › Season 2") says where you are; click the
+covers; open it and the Binder tab's **This Bible** view lists its Binders, its **Cards** (the
+whole Bible's Characters grid, and its Scenes) and its **Bible Notes**, notes that belong to the whole Bible rather than one Binder. A breadcrumb at the top of the Binder tab ("Night Owl › Season 2") says where you are; click the
 Bible's name for the Bible view.
 
 - **Making one.** Right-click (or long-press) a Binder on the Shelf for **Make a Bible…**, or **Select** to pick several (Shift-click

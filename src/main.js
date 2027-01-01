@@ -29,7 +29,7 @@ import {EP,EPT,episodeLines,episodeToSubtitle,subtitleToEpisode,retitle,hasEpiso
 import {ask,showCtx,hideCtx,initUi} from './ui.js';
 import {groupShelf,shelfHtml,wireShelf,isScriptPath,rememberKind,rememberBible,forgetBible,readBibles,isBiblePath,notHidden,hideFromShelf,unhideShelf,HIDDEN} from './shelf.js';
 import {BIBLE_LABELS,BIBLE_NOTES,nextEpisode,parentOf,readBible,saveBible,bibleIsCurrent,bibleOf,forgetBibleOf,bibleBinders,binderLabel,isSeason,labelFromKinds,mixedKind,holdsEpisodes,bibleFolderName} from './bible.js';
-import {cueName,characterFacts,cardFact,setCardRole,isCharacterCard,missingQuestions,addQuestions,isCardList,listLinks,setCardColor,removeCardLine,cardList,cardSummary,characterListFile,sceneListFile,CARDS_DIR,CARD_FOLDERS,cardHref,listKind,legacyList,relinkList,resolveRel,leadCharacter,charactersOf,scenesOf,isProperName,titleCase,renameCardLink,characterFile,sceneFile,characterCard,sceneCard,screenplayTitle} from './cards.js';
+import {cueName,characterFacts,cardFact,setCardRole,isCharacterCard,missingQuestions,addQuestions,isCardList,listLinks,setCardColor,removeCardLine,cardList,cardSummary,characterListFile,sceneListFile,CARDS_DIR,CARD_FOLDERS,cardHref,listKind,legacyList,relinkList,resolveRel,leadCharacter,charactersOf,scenesOf,isProperName,titleCase,renameCardLink,characterFile,sceneFile,characterCard,sceneCard,screenplayTitle,listsFromCards,bibleCardList,BIBLE_CARDS_DIR} from './cards.js';
 import {WEB_ROOT,hasDiskFolders,pickDiskFolder,keepStorage,trashList,restoreFromTrash,onServer} from './webfs.js';
 import {chooseBinder} from './movepanel.js';
 import {initExports,pdfDefaults,openPdfDialog,exportFdx,fillExportDefaults,exportPictures} from './exports.js';
@@ -1851,7 +1851,7 @@ async function freeBackup(dir,rel){
 }
 // Where the open file's backups go, and its name there (a Bible note's are in the Bible's own, .bible/backups, as
 // "Bible Notes/Show Rules <time>.md")
-function backupSpot(){var bn=bibleNoteHere();return {bible:bn,dir:bn?bibleBackupDir(bible):bpath('backups'),rel:bn?BIBLE_NOTES+'/'+fileRel:fileRel}}
+function backupSpot(){var bn=bibleRel();return {bible:!!bn,dir:bn?bibleBackupDir(bible):bpath('backups'),rel:bn||fileRel}}
 // Keeps one version of the open file's text in Backups, whether or not it's the one on the Writing Desk. st: its styling (styleNow),
 // when it is. A version that can't be kept is an error, not a shrug: the caller mustn't go on to replace it.
 async function keepVersion(text,st){
@@ -2560,7 +2560,7 @@ async function notesToSort(){
     if(rel.indexOf('/')>0&&cardDirs.indexOf(rel.split('/')[0])>-1){
       if(linked[rel])continue;
       var txt=await readText(absPath(rel)).catch(function(){return ''});
-      if(/(^|\n)#(character|scene)\s*$/m.test(txt)||isCardList(txt))continue;     // a card (or a card list) no list links to yet
+      if(/(^|\n)#(character|scene)\s*$/m.test(txt)||isCardList(txt)||isSeasonStub(txt))continue;     // a card (or a card list) no list links to yet
     }
     if(await isCode(dirOf(rel)))continue;
     moves.push(rel);
@@ -2781,7 +2781,11 @@ async function noteBible(b,notePath){
   var bb=null;
   try{
     if(b)bb=await bibleOf(b);
-    else if(notePath){var d=parentOf(notePath);if(baseName(d)===BIBLE_NOTES&&await exists(join(parentOf(d),'.bible')))bb=parentOf(d)}
+    else if(notePath){
+      // (from the file up: the folder with .bible in it, if the file is one that Bible's Binders share)
+      for(var d=parentOf(notePath),n=0;d&&d!==parentOf(d)&&n<12;d=parentOf(d),n++)
+        if(inBibleAt(d,notePath)&&await exists(join(d,'.bible')).catch(function(){return false})){bb=d;break}
+    }
   }catch(e){bb=null}
   bible=bb;bibleInfo=bb?await readBible(bb).catch(function(){return null}):null;
   if(bible&&bibleInfo){rememberBible(bible,bibleInfo.label);await loadBibleKids()}
@@ -2811,8 +2815,8 @@ function binderTitle(k){return sameAsLabel(k)?binderLabelOf(k):binderLabelOf(k)+
 // The top of the Binder tab in a Bible: "Night Owl › Season 2". The Bible's name shows the Bible view; the rest, this Binder.
 function bibleCrumb(){
   if(!bible)return '';
-  var here=loose?BIBLE_NOTES:bibleInfo.label==='mixed'?baseName(binder):binderTitle(binder);
-  return '<nav class="crumb" aria-label="Where you are"><button data-tv="bible" title="This Bible: its Binders and Bible Notes">'+esc(baseName(bible))+'</button><i aria-hidden="true">›</i>'
+  var here=loose?(/^Bible Notes\//.test(bibleRel()||BIBLE_NOTES+'/')?BIBLE_NOTES:CARD_FOLDERS.characters):bibleInfo.label==='mixed'?baseName(binder):binderTitle(binder);
+  return '<nav class="crumb" aria-label="Where you are"><button data-tv="bible" title="This Bible: its Binders, cards and Bible Notes">'+esc(baseName(bible))+'</button><i aria-hidden="true">›</i>'
     +(loose?'<span>'+esc(here)+'</span>':'<button data-tv="this" title="This Binder">'+esc(here)+'</button>')
     // the season switcher: the Bible's other Binders, one click away
     +(bibleKids.length>1?'<button class="sw" data-seasons="1" title="Switch to another '+(bibleInfo.label==='series'?'season':'Binder')+' in this Bible" aria-label="Switch Binder" aria-haspopup="menu">▾</button>':'')+'</nav>';
@@ -2825,6 +2829,11 @@ function bibleHtml(){
     var cur=k===binder&&!loose;
     return '<div class="fr bbin'+(cur?' cur':'')+'" data-bbin="'+esc(k)+'" title="'+esc(k)+'"><span class="tg"></span><span class="ficon dir">'+ICON_FOLDER+'</span><span class="fn">'+esc(baseName(k))+'</span>'+(sameAsLabel(k)?'':'<em class="blab">'+esc(binderLabelOf(k))+'</em>')+binderMo(k)+'</div>';
   }).join('')||'<div class="empty sm">No Binders in this Bible.</div>');
+  // the grids: everyone's Character Cards in one, and each Binder's Scene Cards
+  var onGrid=loose&&(bibleRel()||'').indexOf(BIBLE_CARDS_DIR+'/')===0;
+  h+='<h4 class="bsec">Cards</h4>'
+    +'<div class="fr cardf'+(onGrid?' cur':'')+'" data-bcards="characters" title="The Bible’s Character Cards, and its Binders’, in one grid"><span class="tg"></span><span class="ficon cards">'+ICON_CHARCARDS+'</span><span class="fn">Characters</span></div>'
+    +'<div class="fr cardf" data-bcards="scenes" title="The Scene Cards of a screenplay in this Bible"><span class="tg"></span><span class="ficon cards">'+ICON_SCNCARDS+'</span><span class="fn">Scenes</span></div>';
   h+='<h4 class="bsec">'+BIBLE_NOTES+'</h4>'+(bibleNotes.map(function(r){
     var p=r.split('/').reduce(join,join(bible,BIBLE_NOTES)),cur=loose&&filePath===p;
     return '<div class="fr bnote'+(cur?' cur':'')+'" data-bnote="'+esc(p)+'"><span class="tg"></span>'+fileIcon(r)+'<span class="fn">'+esc(r)+'</span></div>';
@@ -2927,6 +2936,67 @@ function castHtml(){
     return '<div class="ch whole"><div class="chh"><b class="rn cardable" data-cast="'+esc(n)+'" tabindex="0" role="button" title="Open '+esc(titleCase(n))+'’s card">'+esc(n)+'</b><span class="cn">'+o.total+(o.total===1?' speech':' speeches')+'</span></div>'
       +'<div class="chips">'+bibleKids.filter(function(k){return o.by[k]}).map(function(k){return '<button data-castb="'+esc(k)+'" title="'+esc(binderLabelOf(k)+' · '+baseName(k))+'">'+esc(short(k))+' · '+o.by[k]+'</button>'}).join('')+'</div></div>';
   }).join('');
+}
+/* The Bible's grids (Cards, in This Bible). Characters: one grid of the Bible's own cards and the cards of everyone who only has one
+   in a Binder (cards.js bibleCardList keeps its list). Scenes: a screenplay's grid belongs to its Binder, so this opens the only one
+   there is, or asks which. With no cards yet, both offer to make them. */
+async function notesIn(root,folder){
+  var out=[];
+  for(var r of flatRels(await readTree(join(root,folder)).catch(function(){return []}))){
+    if(!/\.(md|markdown|txt)$/i.test(r))continue;
+    var t=await readText(join2(root,folder+'/'+r)).catch(function(){return null});
+    if(t!==null&&!isCardList(t))out.push({rel:folder+'/'+r,text:t});
+  }
+  return out;
+}
+async function openBibleCharacters(){
+  var bib=bible;if(!bib)return;
+  await flush();if(!(await closeCardPanel()))return;         // what's being typed on a card, or in the list itself, is on disk first
+  var dir=CARD_FOLDERS.characters,cards=[],lab=function(f){return ((f.text.match(/^#\s+(.+)$/m)||[])[1]||baseName(f.rel).replace(SCRIPTX,'')).trim()},shared={};
+  (await notesIn(bib,dir)).forEach(function(f){cards.push({rel:f.rel,label:lab(f)});shared[baseName(f.rel).toLowerCase()]=1});
+  for(var k of await bibleBinders(bib))(await notesIn(k,dir)).forEach(function(f){
+    if(!shared[baseName(f.rel).toLowerCase()])cards.push({rel:baseName(k)+'/'+f.rel,label:lab(f)});   // (a season's part of a Bible card is a tap away on it)
+  });
+  if(bible!==bib)return;
+  if(!cards.length){await cardsForBible('characters',function(){return openBibleCharacters()});return}
+  var cdir=join2(bib,BIBLE_CARDS_DIR),lp=join(cdir,characterListFile(baseName(bib))),sp=join(cdir,'seen.json');
+  // (the list is named after the Bible; after a rename, the one it had carries on under the new name)
+  if(!(await exists(lp))){var was=(await listDir(cdir).catch(function(){return []})).filter(function(e){return !e.dir&&listKind(e.name)==='characters'})[0],wasName=was&&was.name.replace(/-charcards\.md$/i,'');if(was){await renameFile(join(cdir,was.name),lp);var wt=await readText(lp);if(wt.indexOf('# '+wasName+': Character Cards')===0)await writeText(lp,wt.replace('# '+wasName+':',function(){return '# '+baseName(bib)+':'}))}}
+  var old=await exists(lp)?await readText(lp):null,seen=await readJson(sp,[]).catch(function(){return []});if(!Array.isArray(seen))seen=[];
+  var next=bibleCardList(old===null?null:old.replace(/\r\n?/g,'\n'),seen,cards,baseName(bib));
+  await ensureDir(cdir);
+  if(old===null||next.text!==old.replace(/\r\n?/g,'\n'))await writeText(lp,next.text);
+  if(next.seen.join('\n')!==seen.join('\n'))await writeJson(sp,next.seen);
+  body.classList.remove('open');await openPath(lp);treeView='bible';renderDrawer();
+}
+async function openBibleScenes(x,y){
+  var bib=bible,found=[];if(!bib)return;
+  for(var k of bibleKids){var ls=await cardListsOf(k,'scenes');if(ls.length)found.push({k:k,lists:ls})}
+  if(bible!==bib)return;
+  var go=function(k,l){return function(){openListIn(k,l).catch(failed)}};
+  if(!found.length){await cardsForBible('scenes',openListIn);return}
+  if(found.length===1&&found[0].lists.length===1){await openListIn(found[0].k,found[0].lists[0]);return}
+  showCtx(x,y,found.reduce(function(o,f){
+    return o.concat([{header:binderTitle(f.k)}],f.lists.map(function(l){return {label:baseName(l).replace(/-scncards\.md$/i,''),hint:!loose&&f.k===binder&&fileRel===l?'✓':'',run:go(f.k,l)}}));
+  },[]));
+}
+// No cards in the Bible yet: the Create Cards panel, for the open Binder, the only one, or the one chosen. then(binder, list): what follows
+async function cardsForBible(kind,then){
+  var b=!loose&&bibleKids.indexOf(binder)>-1?binder:bibleKids.length===1?bibleKids[0]:null;
+  if(!bibleKids.length){toast('Add a Binder to this Bible first.',4000);return}
+  if(!b){
+    b=await ask({title:kind==='characters'?'No Character Cards yet':'No Scene Cards yet',message:'Make them from the screenplays in which Binder?',
+      choices:bibleKids.map(function(k){return {label:binderTitle(k),value:k}})});
+    if(!b)return;
+  }
+  await openCards(kind,b,then);
+}
+// A card list of a Binder in this Bible, opened as its grid. (A list isn't in the Binder's tree, so openBinder can't be asked for it
+// by name: the Binder first, then the list.)
+async function openListIn(b,rel){
+  body.classList.remove('open');
+  if(b!==binder||loose){await openBinder(b);if(binder!==b||loose)return}
+  await openScript(rel);treeView='bible';renderDrawer();
 }
 // A name in Whole show: their Bible card; else this Binder's card for them; else, if they're in this Binder, the usual offer
 async function openCastCard(n,x,y){
@@ -3298,7 +3368,14 @@ async function copiesOnLeaving(binders,bib){
    time one is open), in .bible/backups. They're thinned on the longest schedule among the Bible's Binders (by age if any Binder
    keeps backups by age, then the most days; else the most backups kept), together into one folder in the Trash, never deleted. */
 function bibleBackupDir(bib){return join(join(bib,'.bible'),'backups')}
-function bibleNoteHere(){return !!(loose&&bible&&filePath&&parentOf(filePath)===join(bible,BIBLE_NOTES))}
+// The open file's place in its Bible, when it's one the whole Bible shares (a Bible note, a Bible card, the Characters grid's list):
+// "Bible Notes/Rules.md". Otherwise null.
+function bibleRel(){return loose&&bible&&filePath?inBibleAt(bible,filePath):null}
+function inBibleAt(bib,path){
+  if(path.indexOf(bib)!==0||!/[\\/]/.test(path.charAt(bib.length)))return null;
+  var rel=path.slice(bib.length+1).replace(/\\/g,'/');
+  return [BIBLE_NOTES,CARD_FOLDERS.characters,BIBLE_CARDS_DIR].some(function(d){return rel.indexOf(d+'/')===0})?rel:null;
+}
 async function bibleRule(bib){
   var best=null;
   for(var k of await bibleBinders(bib)){
@@ -3314,8 +3391,8 @@ async function thinBibleBackups(bib){
   var rule=await bibleRule(bib);if(!rule)return;
   var dir=bibleBackupDir(bib),names=(await listDir(dir).catch(function(){return []})).filter(function(e){return !e.dir}).map(function(e){return e.name});
   var wanted=new Set();
-  (await listDir(join(bib,BIBLE_NOTES)).catch(function(){return []})).forEach(function(e){if(!e.dir)wanted.add(backupBaseOf(BIBLE_NOTES+'/'+e.name)+extOf(e.name))});
-  (await listDir(join(bib,CARD_FOLDERS.characters)).catch(function(){return []})).forEach(function(e){if(!e.dir)wanted.add(backupBaseOf(CARD_FOLDERS.characters+'/'+e.name)+extOf(e.name))});
+  for(var top of [BIBLE_NOTES,CARD_FOLDERS.characters,BIBLE_CARDS_DIR])
+    flatRels(await readTree(join2(bib,top)).catch(function(){return []})).forEach(function(r){wanted.add(backupBaseOf(top+'/'+r)+extOf(r))});
   var thin=backupsToThin(names,wanted,new Date(),rule);
   // together, as a Binder's are: one "Older backups …" folder in the Trash, put back in one step (it's gathered in .bible, so no
   // .binder folder is ever made inside the Bible, where it would look like a Binder)
@@ -3613,10 +3690,15 @@ async function auditBinder(){
     if(pr.dups.length)add('Cards','dup:'+g.list+':'+pr.dups.map(function(c){return c.rel}).join(','),gname+' lists '+list(pr.dups.map(function(c){return c.label}))+' more than once. Keep the first of each.',
       (function(lp){return async function(){await writeText(lp,pruneList(await readText(lp),CARDS_DIR,new Set()))}})(lp));
   }
+  // cards with no list at all: their grid makes one when it opens, and so does this
+  for(var k0 in CARD_FOLDERS)if(!cardKinds[k0].length){
+    var loners=(await notesIn(b,CARD_FOLDERS[k0])).filter(function(f){return new RegExp('(^|\\n)#'+(k0==='characters'?'character':'scene')+'\\s*$','m').test(f.text)}).length;
+    if(loners)add('Cards','nolist:'+k0,CARD_FOLDERS[k0]+' has '+(loners===1?'a card':loners+' cards')+' but no list for the grid. Make the list from '+(loners===1?'it':'them')+'.',(function(k){return function(){return cardListsOf(b,k)}})(k0));
+  }
   // cards no list has: a card in Characters or Scenes (tagged #character / #scene) that its list doesn't link to
   for(var r of rels){
     var top=r.split('/')[0],k2=top===CARD_FOLDERS.characters?'characters':top===CARD_FOLDERS.scenes?'scenes':null;
-    if(!k2||!/\.md$/i.test(r)||listed[k2].has(r))continue;
+    if(!k2||!cardKinds[k2].length||!/\.md$/i.test(r)||listed[k2].has(r))continue;
     var ct=await readText(absPath(r)).catch(function(){return ''});
     if(!new RegExp('(^|\\n)#'+(k2==='characters'?'character':'scene')+'\\s*$','m').test(ct))continue;
     var label=(ct.match(/^#\s+(.+)$/m)||[])[1]||baseName(r).replace(/\.md$/i,''),target=null;
@@ -3826,23 +3908,45 @@ async function cardListsIn(b){
 // list label (Maya, Scene 4: INT. DINER - NIGHT). Several screenplays' Scene Cards: a small heading for each.
 function cardKidsHtml(kind,n,depth){
   var have={};(function w(ns){(ns||[]).forEach(function(x){if(x.dir)w(x.children);else have[x.rel]=1})})(n.children);
+  // no list yet: the folder's own files, as in any folder
+  if(!(cardLinks[kind]||[]).length)return n.children&&n.children.length?treeHtml(n.children,depth+1):'<div class="fsub" style="padding-left:'+(4+(depth+1)*14)+'px">No cards yet</div>';
   var groups=cardLinks[kind]||[],pad='padding-left:'+(4+(depth+1)*14)+'px';
+  // a screenplay kept in here can't be a card, so it's shown after them: nowhere else would it be seen
+  var scripts=Object.keys(have).filter(function(r){return !isNoteName(r)}).map(function(r){
+    return '<div class="fr'+(r===fileRel?' cur':'')+'" data-rel="'+esc(r)+'" draggable="true" style="'+pad+'"><span class="tg"></span>'+fileIcon(r)+'<span class="fn">'+esc(baseName(r).replace(/\.fountain$/i,''))+'</span><button class="mo" aria-label="Actions">⋯</button></div>';
+  }).join('');
   return groups.map(function(g){
     var rows=g.cards.filter(function(c){return have[c.rel]}).map(function(c){
       return '<div class="fr card'+(c.rel===fileRel?' cur':'')+'" data-rel="'+esc(c.rel)+'" draggable="true" style="'+pad+'"><span class="tg"></span>'+fileIcon(c.rel)
         +'<span class="fn">'+esc(c.label||baseName(c.rel).replace(/\.md$/i,''))+'</span><button class="mo" aria-label="Actions">⋯</button></div>';
     }).join('');
     return (groups.length>1?'<div class="fsub" style="'+pad+'">'+esc(g.title)+'</div>':'')+rows;
-  }).join('')||'<div class="fsub" style="'+pad+'">No cards listed</div>';
+  }).join('')+scripts||'<div class="fsub" style="'+pad+'">No cards listed</div>';
 }
-// Is this row a card folder? Only Characters or Scenes at the top of the Binder, and only once it has a list
+// Is this row a card folder? Characters or Scenes at the top of the Binder, when it has a list, notes a list can be made from, or
+// nothing yet (its grid then starts with making cards). One that only holds screenplays is the writer's own folder.
 function cardFolderKind(n,depth){
   if(!n.dir||depth)return null;
-  for(var k in CARD_FOLDERS)if(n.name===CARD_FOLDERS[k]&&cardKinds[k].length)return k;
+  for(var k in CARD_FOLDERS)if(n.name===CARD_FOLDERS[k]){
+    var in0=flatRels(n.children||[]);return cardKinds[k].length||!in0.length||in0.some(isNoteName)?k:null;
+  }
   return null;
 }
+// A Binder's card lists of one kind. None, but there are cards in the folder (the list was lost, or the cards came from elsewhere):
+// it's made again from them (cards.js listsFromCards). Nothing that's there is written over.
+async function cardListsOf(b,kind){
+  var have=(await cardListsIn(b))[kind];if(have.length)return have;
+  var made=listsFromCards(kind,await notesIn(b,CARD_FOLDERS[kind]),baseName(b)),dir=join2(b,CARDS_DIR);
+  for(var l of made){var p=join(dir,l.file);if(!(await exists(p))){await ensureDir(dir);await writeText(p,cardList(null,l))}}
+  return made.length?(await cardListsIn(b))[kind]:[];
+}
 async function openCardFolder(kind){
-  var lists=cardKinds[kind]||[];if(!lists.length)return;
+  var b=binder,lists=cardKinds[kind]||[];
+  if(!lists.length){
+    lists=await cardListsOf(b,kind);if(b!==binder||loose)return;
+    if(!lists.length){await openCards(kind,b);return}         // an empty folder: make its cards
+    cardKinds[kind]=lists;
+  }
   var pick=lists[0];
   if(lists.length>1){
     // the open screenplay's Scene Cards if it has them; otherwise ask which
@@ -4238,7 +4342,8 @@ function binderMenu(b){
 // folder: the facts from the screenplay at the top, then room to write (cards.js says what goes in them). The panel shows
 // what will get a card, each with a checkbox. Cards that already exist are never touched: the writer may have filled them in.
 var cards=null;      // {kind, binder, scripts:[rel], rel, title, list:[{key, label, sub, file, text, on, proper}]}
-async function openCards(kind,b){
+// then(b, list): what follows once they're made, in place of opening the Binder's list (the Bible's grids)
+async function openCards(kind,b,then){
   var t=b===binder&&!loose?tree:await readTree(b),scripts=[];
   (function walk(ns){ns.forEach(function(n){if(n.dir)walk(n.children||[]);else if(/\.fountain$/i.test(n.name))scripts.push(n.rel)})})(t||[]);
   if(!scripts.length){toast('There are no screenplays in '+baseName(b)+' yet.',3500);return}
@@ -4247,7 +4352,7 @@ async function openCards(kind,b){
   // else the first
   var prev=cards&&cards.binder===b&&scripts.indexOf(cards.rel)>-1?cards.rel:null;
   var start=b===binder&&!loose&&fileRel&&scripts.indexOf(fileRel)>-1?fileRel:prev||scripts[0];
-  cards={kind:kind,binder:b,scripts:scripts};
+  cards={kind:kind,binder:b,scripts:scripts,then:then};
   $('cardH').textContent=kind==='characters'?'Create Character Cards':'Create Scene Cards';
   $('cardScript').innerHTML=scripts.map(function(r){return '<option value="'+esc(r)+'">'+esc(r.replace(/\.fountain$/i,''))+'</option>'}).join('');
   $('cardScript').value=start;$('cardScriptL').hidden=scripts.length<2;
@@ -4338,6 +4443,7 @@ $('cardGo').onclick=async function(){
   if(b===binder&&!loose){tree=await scanTree()}else delete otherTrees[b];
   renderDrawer();
   toast('Made '+made+(made===1?' card':' cards')+' in '+baseName(b)+' › '+folder+(kept?' ('+kept+' already there, left as they were)':'')+'.',4500);
+  if(listed&&cards.then){await cards.then(b,listed);return}
   if(listed&&b===binder&&!loose){body.classList.remove('open');await openScript(listed)}   // show them: the list opens as a grid of cards
 };
 
@@ -4368,13 +4474,15 @@ $('cardMore').onclick=function(){
 };
 // Draws a card list as its grid: each linked note is read for its title, facts and answers (cards.js cardSummary). boardRun
 // makes a slower, older drawing give way to the newest one.
+// In the Bible's grid the links start from the Bible's top, and a card that's a Binder's says which.
 async function renderBoard(){
-  var run=++boardRun,text=view.state.doc.toString(),dir=dirOf(fileRel),links=listLinks(text);
+  var inB=bibleRel(),run=++boardRun,text=view.state.doc.toString(),dir=dirOf(inB||fileRel),at=inB?join2.bind(null,bible):absPath,links=listLinks(text);
   $('boardH').textContent=((text.match(/^#\s+(.+)$/m)||[])[1]||baseName(fileRel).replace(SCRIPTX,'')).trim();
   $('boardN').textContent=links.length+(links.length===1?' card':' cards');
   var tiles=await Promise.all(links.map(async function(l){
     var rel=resolveRel(dir,l.href);                                  // from .binder/cards: ../../Characters/Maya.md
-    try{return {rel:rel,href:l.href,color:l.color,sum:cardSummary(await readText(absPath(rel)))}}catch(e){return {rel:rel,href:l.href,gone:true,label:l.label||l.href}}
+    var of=inB&&/\/Characters\//.test(rel)?bibleKids.find(function(k){return baseName(k)===rel.split('/')[0]}):null;
+    try{return {rel:rel,href:l.href,color:l.color,of:of&&binderLabelOf(of)&&binderTitle(of),sum:cardSummary(await readText(at(rel)))}}catch(e){return {rel:rel,href:l.href,gone:true,label:l.label||l.href}}
   }));
   if(run!==boardRun)return;                                   // a newer render (or another file) took over
   $('boardGrid').innerHTML=tiles.length?tiles.map(function(t){
@@ -4382,7 +4490,7 @@ async function renderBoard(){
     if(t.gone)return '<button class="fc gone" data-gone="'+esc(t.href)+'" data-label="'+esc(t.label)+'"><h3>'+esc(t.label)+'</h3><p>This card isn’t there any more (moved, renamed or removed). '+(mobile?'Tap':'Click')+' to take it off this list.</p></button>';
     var s=t.sum;
     return '<button class="fc'+(foldedCards[t.rel]?' fold':'')+'" data-card="'+esc(t.rel)+'" data-href="'+esc(t.href)+'"'+(t.color?' data-color="'+t.color+'"':'')+'><h3><span class="nm">'+esc(s.title||baseName(t.rel).replace(SCRIPTX,''))+'</span>'
-      +(s.role||[]).map(function(r){return '<span class="crole'+(r==='Lead'?' lead':'')+'">'+esc(r)+'</span>'}).join('')+'</h3>'
+      +(s.role||[]).map(function(r){return '<span class="crole'+(r==='Lead'?' lead':'')+'">'+esc(r)+'</span>'}).join('')+(t.of?'<span class="cof" title="This card is in one Binder. Promote to Bible, on the card, shares it with them all">'+esc(t.of)+'</span>':'')+'</h3>'
       +(s.facts.length?'<dl>'+s.facts.map(function(f){var v=esc(f[1]);return '<dt>'+esc(f[0])+'</dt><dd'+(/ˢ/.test(v)?' title="S: speaks in this scene"':'')+'>'+v.replace(/ˢ/g,'<sup>S</sup>')+'</dd>'}).join('')+'</dl>':'')
       +(s.qa?'<div class="qa">'+s.qa.map(function(q){return '<div class="q">'+esc(q[0])+'</div><div class="a">'+(q[1]?esc(q[1]):'<span class="na">Not answered yet</span>')+'</div>'}).join('')+'</div>':'')
       +(s.text?'<p>'+esc(s.text)+'</p>':'')+'</button>';
@@ -4409,7 +4517,11 @@ $('boardGrid').addEventListener('click',function(e){
     if(f)foldedCards[b.dataset.card]=1;else delete foldedCards[b.dataset.card];
     store('fountain:foldedcards',JSON.stringify(foldedCards));return;
   }
-  openScript(b.dataset.card).catch(failed);
+  var rel=b.dataset.card;
+  if(!bibleRel()){openScript(rel).catch(failed);return}
+  // the Bible's grid: the Bible's own card, or a Binder's (which opens that Binder)
+  var kid=rel.indexOf('/Characters/')>0&&bibleKids.find(function(k){return baseName(k)===rel.split('/')[0]});
+  (kid?openInBinder(kid,rel.slice(rel.indexOf('/')+1)):openPath(join2(bible,rel))).then(function(){if(bible){treeView='bible';renderDrawer()}}).catch(failed);
 });
 // Card color: right-click a card (a long press on a phone, or the Menu key on a focused card) for its background color, or
 // none. The color is written on the card's line in the list note (cards.js setCardColor), as one change Undo takes back,
@@ -4464,7 +4576,7 @@ async function openInBinder(b,rel){
 function rowMenu(rel,isDir){
   var go=function(act){return function(){fileAction(act,rel,isDir).catch(failed)}};
   // a card folder (Characters, Scenes) offers its grid first
-  var ck=isDir&&!rel.includes('/')&&Object.keys(CARD_FOLDERS).find(function(k){return CARD_FOLDERS[k]===rel&&cardKinds[k].length});
+  var node=isDir&&(tree||[]).find(function(n){return n.rel===rel}),ck=node&&cardFolderKind(node,0);
   var cardsOpen=ck?[{label:'Open '+(ck==='characters'?'Character':'Scene')+' Cards',run:function(){openCardFolder(ck).catch(failed)}},
     {label:expanded[rel]?'Hide cards':'Show cards',run:function(){var r=document.querySelector('#list .fr[data-cards][data-rel="'+rel+'"]');if(r)toggleCardFolder(r).catch(failed)}},{sep:1}]:[];
   return isDir
@@ -4491,6 +4603,8 @@ function treeClick(e){
     return true}
   // the Bible view: a Binder opens; a Bible note opens; a new Bible note; Bible Settings
   var bb=e.target.closest('[data-bbin]');if(bb){var bp=bb.dataset.bbin;if(bp===binder&&!loose){treeView='this';renderDrawer()}else openBinder(bp).then(function(){if(binder===bp){treeView='bible';renderDrawer()}}).catch(failed);return true}
+  var bc=e.target.closest('[data-bcards]');
+  if(bc){var bcr=bc.getBoundingClientRect();(bc.dataset.bcards==='characters'?openBibleCharacters():openBibleScenes(bcr.left,bcr.bottom)).catch(failed);return true}
   var bn=e.target.closest('[data-bnote]');if(bn){body.classList.remove('open');openPath(bn.dataset.bnote).then(function(){treeView='bible';renderDrawer()}).catch(failed);return true}
   if(e.target.closest('[data-newbnote]')){newBibleNote().catch(failed);return true}
   if(e.target.closest('[data-bset]')){openBibleSettings().catch(failed);return true}
@@ -4706,7 +4820,9 @@ $('list').addEventListener('contextmenu',function(e){
     e.preventDefault();var ob=row.dataset.ob,or=row.dataset.orel;if(row.dataset.dir||!ob)return;
     showCtx(e.clientX,e.clientY,[{header:baseName(or)},{label:'Open',run:function(){body.classList.remove('open');openInBinder(ob,or).catch(failed)}}]);return;
   }
-  e.preventDefault();showCtx(e.clientX,e.clientY,rowMenu(row.dataset.rel,!!row.dataset.dir));
+  e.preventDefault();
+  if(row.dataset.rel===undefined)return;                     // (This Bible's notes and grids: a click opens them, and a Binder's file menu isn't theirs)
+  showCtx(e.clientX,e.clientY,rowMenu(row.dataset.rel,!!row.dataset.dir));
 });
 // Drag a script or folder onto a folder (or onto the binder name at the top) to move it
 // Dragging rows: in This binder onto a folder or the binder's name (top level); in All binders onto any binder or any folder,
@@ -5566,11 +5682,11 @@ var IMGW=[['Small',2],['Medium',3],['Large',4],['Full width',6]];     // 6 in is
 function imgDir(){return bpath('images')}
 // In a Bible, pictures can also be the Bible's (.bible/images), shared by its Binders: a picture is looked for in the Binder's
 // own folder first, then the Bible's (bible.js)
-function bibleImgDir(){return bible&&(!loose||bibleNoteHere())?join(join(bible,'.bible'),'images'):null}
+function bibleImgDir(){return bible&&(!loose||bibleRel())?join(join(bible,'.bible'),'images'):null}
 async function imgFile(n){
   var p=join(imgDir(),n),q=bibleImgDir();
   // (a Bible's own note: the Bible's first)
-  if(q&&(bibleNoteHere()||!(await exists(p).catch(function(){return false})))&&await exists(join(q,n)).catch(function(){return false}))return join(q,n);
+  if(q&&(bibleRel()||!(await exists(p).catch(function(){return false})))&&await exists(join(q,n)).catch(function(){return false}))return join(q,n);
   return p;
 }
 // File names come from the script text, which could come from anybody, so a picture name may never point outside the images folder.
@@ -5669,7 +5785,7 @@ function insertPicItems(v,pos){
 // pictures folder is its own (home)
 function noteSpot(v){
   if(cardp&&cardp.view===v)return {root:cardp.bibleSide?bible:cardp.b,rel:cardp.rel,home:cardp.bibleSide?'.bible':'.binder'};
-  if(bibleNoteHere())return {root:bible,rel:BIBLE_NOTES+'/'+baseName(filePath),home:'.bible'};
+  var br=bibleRel();if(br)return {root:bible,rel:br,home:'.bible'};
   return {root:binder,rel:fileRel||'',home:'.binder'};
 }
 // The line that places a kept picture in that file: [[image: …]] in a screenplay, a Markdown picture in a note

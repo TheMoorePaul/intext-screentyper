@@ -334,3 +334,48 @@ export function setCardRole(md,label){
   lines.splice(sp+1,0,'- **Role:** '+label);
   return lines.join('\n');
 }
+
+/* --- A list for cards that have none ---
+   The grids open from lists in hidden folders (.binder/cards, .bible/cards), and a hidden folder can go missing: a sync app that
+   skips them, a folder copied by hand, cards made in another app. The cards themselves are still there, so the list can be made
+   again from them. */
+const sceneNo=f=>(cardFact(f.text,'Scene')||(f.rel.match(/Scene\s+(\S+)\.[^.]+$/i)||[])[1]||'').trim();
+const byName=(a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'});
+const cardTitle=f=>(String(f.text).match(/^#\s+(.+)$/m)||[])[1]||f.rel.split('/').pop().replace(/\.[^.]+$/,'');
+// files: every note in the folder, [{rel, text}]. Answers the lists to write, [{file, heading, cards:[{label, file}]}]: one for
+// Characters, by name; for Scenes one per screenplay (the card's Screenplay line, or its file name), in scene order.
+export function listsFromCards(kind,files,binderName){
+  files=files.filter(f=>!isCardList(f.text));if(!files.length)return [];
+  if(kind==='characters')return [{file:characterListFile(binderName),heading:'Character Cards',
+    cards:files.map(f=>({label:cardTitle(f).trim(),file:cardHref(f.rel)})).sort((a,b)=>byName(a.label,b.label))}];
+  const by=new Map();
+  for(const f of files){
+    const t=cardFact(f.text,'Screenplay')||(f.rel.split('/').pop().match(/^(.+) Scene \S+\.[^.]+$/i)||[])[1]||binderName;
+    const k=sceneListFile(t).toLowerCase();if(!by.has(k))by.set(k,{title:t,files:[]});by.get(k).files.push(f);   // (one file name, one list)
+  }
+  return [...by.values()].map(g=>({file:sceneListFile(g.title),heading:g.title+': Scene Cards',
+    cards:g.files.sort((a,b)=>byName(sceneNo(a)||'\uffff',sceneNo(b)||'\uffff')||byName(a.rel,b.rel))
+      .map(f=>({label:((cardTitle(f).match(/(Scene\s+\S+:\s*.+)$/)||[])[1]||cardTitle(f)).trim(),file:cardHref(f.rel)}))}));
+}
+
+/* --- The Bible's Characters grid ---
+   One list for the whole Bible, .bible/cards/<Bible>-charcards.md, brought up to date each time it's opened. cards: the ones it
+   should have, [{label, rel}] from the Bible's top (Characters/Maya.md, or Season 1/Characters/Sam.md for someone with no Bible
+   card). A card that moved (promoted to the Bible, its Binder renamed) keeps its line, color and place. seen: the cards the list
+   has had before, so one the writer took off stays off. Answers {text, seen}. */
+export const BIBLE_CARDS_DIR='.bible/cards';
+export function bibleCardList(existing,seen,cards,bibleName){
+  let text=existing&&isCardList(existing)?existing:null;
+  const want=new Map(cards.map(c=>[c.rel,c])),file=r=>r.split('/').pop().toLowerCase();
+  const relOf=l=>resolveRel(BIBLE_CARDS_DIR,l.href);
+  if(text)for(const l of listLinks(text)){
+    const rel=relOf(l);if(want.has(rel)||!/(^|\/)Characters\/[^/]+$/.test(rel))continue;     // right as it is, or the writer's own link
+    const on=new Set(listLinks(text).map(relOf)),same=cards.filter(c=>file(c.rel)===file(rel));
+    const to=same.find(c=>!on.has(c.rel));
+    if(to)text=renameCardLink(text,rel,to.rel);
+    else if(same.length)text=removeCardLine(text,l.href);                 // the same character's card is on the list already
+  }
+  const had=new Set(text?seen:[]),on=new Set(text?listLinks(text).map(relOf):[]);
+  const add=cards.filter(c=>!on.has(c.rel)&&!had.has(c.rel)).map(c=>({label:c.label,file:cardHref(c.rel)}));
+  return {text:cardList(text,{heading:bibleName+': Character Cards',cards:add}),seen:[...new Set([...had,...cards.map(c=>c.rel)])].sort()};
+}
