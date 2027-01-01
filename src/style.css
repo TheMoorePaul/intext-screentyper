@@ -870,9 +870,9 @@ body:not(.focus) #sc.has-notes{--pg:max(14px,min(24px,calc((100vw - 340px)/51)))
   background-image:radial-gradient(circle at 50% 22%,var(--paper) 0 2px,transparent 2.5px),radial-gradient(circle at 50% 50%,var(--paper) 0 2px,transparent 2.5px),radial-gradient(circle at 50% 78%,var(--paper) 0 2px,transparent 2.5px)}
 .shelf .rc.bible:focus-visible{box-shadow:var(--peek),0 6px 12px #0003}
 @media (hover:hover){.shelf .rc.bible:hover{box-shadow:var(--peek),0 6px 12px #0003}}
-/* as a spine: a wider one in the ink color, with a line down it for each Binder behind */
-.shelf.spines .rc.bible{width:44px;margin:0;background:var(--fg);border-color:transparent;
-  box-shadow:inset 3px 0 0 color-mix(in srgb,var(--paper) 35%,transparent),inset 6px 0 0 transparent,inset 8px 0 0 color-mix(in srgb,var(--paper) 35%,transparent),0 1px 2px #0002}
+/* as a spine: a wider one in the ink color, with a line down it for each Binder behind, and the name centered beside them */
+.shelf.spines .rc.bible{--ln:color-mix(in srgb,var(--paper) 45%,var(--fg));width:44px;margin:0;padding-left:8px;border-color:transparent;
+  background:linear-gradient(90deg,transparent 2px,var(--ln) 2px 4px,transparent 4px 6px,var(--ln) 6px 8px,transparent 8px) var(--fg);box-shadow:0 1px 2px #0002}
 .shelf.spines .rc.bible b{color:var(--paper)}
 .shelf.spines .rc.bible.open,.shelf.spines .rc.bible:focus-visible{width:104px;margin:8px 8px 0 0;background:var(--paper);border-color:var(--line);
   box-shadow:var(--peek),0 1px 2px #0002}
@@ -895,7 +895,10 @@ body:not(.focus) #sc.has-notes{--pg:max(14px,min(24px,calc((100vw - 340px)/51)))
 .shelf.spines .rc{width:36px;padding:10px 0;align-items:center;justify-content:flex-start;
   transition:width var(--t) var(--ease),transform var(--t-fast) var(--ease),box-shadow var(--t-fast) var(--ease),background-color var(--t) var(--ease)}
 .shelf.spines .rc b{writing-mode:vertical-rl;transform:rotate(180deg);font-size:12px;display:block;white-space:nowrap;
-  overflow:hidden;text-overflow:ellipsis;max-height:100%;-webkit-line-clamp:unset}
+  overflow:hidden;text-overflow:ellipsis;max-height:100%;-webkit-line-clamp:unset;
+  text-orientation:sideways;line-height:16px}   /* (sideways: or Japanese, emoji and curly quotes stand upright in vertical text, and the turn puts them on their heads. An even height keeps the letters on whole pixels) */
+/* the same without the turn, where the browser can run text up the page by itself: sharper, and centered */
+@supports (writing-mode:sideways-lr){.shelf.spines .rc b{writing-mode:sideways-lr;transform:none}}
 .shelf.spines .rc em,.shelf.spines .rc .spine{display:none}
 .shelf.spines .rc.binder{background:var(--accent);border-color:transparent}
 .shelf.spines .rc.binder b{color:var(--paper)}

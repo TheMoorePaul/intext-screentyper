@@ -1632,6 +1632,14 @@ try{
     ok(!/tram/.test(await now()),'nothing is saved yet');await press('Use the merged');await sleep(2000);f=await now();
     ok(/A tram idles/.test(f)&&/never close, slowly/.test(f)&&await get(cp2)===null,'the original has both, and the copy is in the Trash');
   }
+  // Names on the Shelf's spines: upright letters in every script, and centered (beside the lines, on a Bible)
+  {
+    const r=await js(`(()=>{const h=document.createElement('div');h.className='shelf spines';h.style.cssText='position:fixed;left:0;top:0;z-index:9999';
+      h.innerHTML='<div class="srow">'+['binder','bible','script loose','note loose'].map(k=>'<button class="rc '+k+'"><i class="spine"></i><b>夜の “仕事”</b><em>x</em></button>').join('')+'</div>';document.body.append(h);
+      const o=[...h.querySelectorAll('.rc')].map(e=>{const b=e.querySelector('b'),x=b.getBoundingClientRect(),c=e.getBoundingClientRect(),s=getComputedStyle(b),l=e.classList.contains('bible')?8:0;
+        return {side:s.textOrientation==='sideways',up:s.writingMode==='sideways-lr'&&s.transform==='none'||s.transform!=='none',off:Math.abs((x.left-c.left-l)-(c.right-x.right)),whole:Number.isInteger(x.width)}});h.remove();return o})()`);
+    ok(r.length===4&&r.every(x=>x.side&&x.up&&x.off<.01&&x.whole),'names on the Shelf’s spines run up the spine with no letter upside down, centered '+(r.every(x=>x.off<.01)?'':JSON.stringify(r)));
+  }
   // Running out of storage (space.js), with the browser's own limit turned down around what's stored
   {
     const used=()=>js(`navigator.storage.estimate().then(e=>e.usage)`),limit=async room=>send('Storage.overrideQuotaForOrigin',room===null?{origin:site.slice(0,-1)}:{origin:site.slice(0,-1),quotaSize:Math.round(await used()+room)});

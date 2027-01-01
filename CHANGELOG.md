@@ -8,6 +8,13 @@ Versions before 0.15.0 were assigned afterwards, by retracing the project's revi
 delivered. Dates are local (Pacific time). Separate from the app version, three file formats carry their own version numbers:
 the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, format 1) and the Bible (`.bible/bible.json`, format 1).
 
+## [0.49.2] - 2026-12-31
+
+### Fixed
+- Names on the Shelf's spines: Japanese, Chinese and Korean letters and emoji were upside down, and curly quotes lost their shape and
+  left gaps. Names are centered on the spine now, and a little sharper.
+- A Bible's spine shows a line for each of two Binders behind it, as it was meant to, in place of one wide band.
+
 ## [0.49.1] - 2026-12-31
 
 ### Changed
