@@ -8,7 +8,7 @@ Versions before 0.15.0 were assigned afterwards, by retracing the project's revi
 delivered. Dates are local (Pacific time). Separate from the app version, three file formats carry their own version numbers:
 the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, format 1) and the Bible (`.bible/bible.json`, format 1).
 
-## [Unreleased]
+## [0.49.3] - 2027-01-01
 
 ### Added
 - Rename a Binder or a Bible from the Infodrawer, open or not: **Rename…** in its ⋯ (or a right-click on its name) in This Binder, This
