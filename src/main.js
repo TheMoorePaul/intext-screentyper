@@ -1,5 +1,6 @@
 import {initA11y} from './a11y.js';
 import {initDialogQueue} from './dialogs.js';
+import {cutName,styleName} from './names.js';
 import {safeName,backupOwner,backupBaseOf,backupsToThin,backupRule,listProblems,pruneList,midTitlePageRepairs,applyMidRepairs} from './audit.js';
 import {EditorView} from '@codemirror/view';
 import {undo,redo} from '@codemirror/commands';
@@ -1242,12 +1243,13 @@ function stamp(d){d=d||new Date();var p=function(n){return String(n).padStart(2,
 // Characters no OS accepts in a file name taken out, and any dots or spaces it starts with: a name like ".hidden" makes a
 // hidden file, which the Binder (like the Finder) doesn't list, so the screenplay would vanish and the Binder check would
 // then take its backups for leftovers
-function cleanName(s){return s.replace(/[<>:"\/\\|?*\x00-\x1f]+/g,'').trim().replace(/^[.\s]+/,'')}
+// (and no longer than every system can hold: names.js)
+function cleanName(s){return cutName(s.replace(/[<>:"\/\\|?*\x00-\x1f]+/g,'').trim().replace(/^[.\s]+/,''))}
 // A screenplay's file name from its title page: "Title - Subtitle" (as the header shows it), each as one line of plain text
 // (emphasis markers off). Only the name is cleaned, never the title page itself: the characters no system accepts in a name
 // (< > : " / \ | ? * and control characters) are taken out, spaces closed up, and a name may not end in a dot or a space or be
-// one of Windows' device names (CON, NUL, COM1 ...), which get an underscore. Kept to 120 characters, well inside every
-// system's limit. Nothing usable left: "Untitled".
+// one of Windows' device names (CON, NUL, COM1 ...), which get an underscore. Kept to 120 characters, and fewer where they
+// take more room (cutName). Nothing usable left: "Untitled".
 function fileNameFrom(title,subtitle){
   var n=[oneLine(title),oneLine(subtitle)].filter(Boolean).join(' - ');
   n=cleanName(n).replace(/\s+/g,' ').slice(0,120).replace(/[. ]+$/,'').trim();
@@ -1474,7 +1476,9 @@ function dirRels(nodes){var o=[];nodes.forEach(function(n){if(n.dir)o=o.concat([
 function bpath(sub){var base=loose?centralBinder:absPath('.binder');return sub?sub.split('/').reduce(join,base):base}
 // Style files are named after the script's path in its binder. Loose files can come from anywhere, so their full path is used instead
 // (two loose "Draft.fountain" files in different folders must not share one).
-function styleKey(rel){return loose?absPath(rel).replace(/[\\\/:]+/g,'__').replace(/^_+/,''):rel.replace(/\//g,'__')}
+function styleKey(rel){return loose?looseKey(absPath(rel)):relKey(rel)}
+function relKey(rel){return styleName(rel.replace(/\//g,'__'))}
+function looseKey(p){return styleName(p.replace(/[\\\/:]+/g,'__').replace(/^_+/,''))}
 function styleFile(rel){return bpath('styles/'+styleKey(rel)+'.json')}
 // "Name.fountain", or "Name 2.fountain" ... if that exists in that folder; nothing is ever overwritten
 async function uniqueRel(dir,base,ext){
@@ -1535,34 +1539,46 @@ var journalT,retryT,saveFailed=false;
 function journalKey(p){return 'fountain:unsaved:'+(p||filePath)}
 // b: the text the edits started from. If the file has changed by the time they're restored (written offline, or a crash with a
 // co-writer at work), the two can then be merged. It doubles the size, so when there's no room for both, the edits alone.
-function journal(){
-  if(!native||!filePath||!dirty)return false;
-  var j={t:composeText(),at:Date.now()};
-  return store(journalKey(),JSON.stringify(Object.assign({b:diskText},j)))!==null||store(journalKey(),JSON.stringify(j))!==null;
+function journal(){return native&&!!filePath&&dirty&&journalOf(openNow())}
+function journalOf(f){
+  var j={t:f.text,at:Date.now()};
+  return store(journalKey(f.path),JSON.stringify(Object.assign({b:f.base},j)))!==null||store(journalKey(f.path),JSON.stringify(j))!==null;
 }
+// The open file as it stands (cardNow is the same for a card beside it): where, its text now, and the text on disk it grew from
+function openNow(){return {path:filePath,text:composeText(),base:diskText,name:cleanName(scriptBase())||'Screenplay',ext:extOf(fileRel||'.fountain'),label:mdMode?'Note':'Fountain'}}
 // The safety copy after a failed save (e: why). True only when it's known to be kept.
 var netCopy=false;                                          // unsaved.json has something in it
-async function safetyCopy(e){
-  if(!filePath)return false;
-  var kept=journal();
+var netQ=Promise.resolve();                                 // the open file and a card share unsaved.json: one change to it at a time
+function safetyCopy(e,f){
+  if(!f.path)return Promise.resolve(false);
+  return netQ=netQ.then(function(){return safetyCopyNow(e,f)}).catch(function(){return false});
+}
+async function safetyCopyNow(e,f){
+  var kept=journalOf(f);
   if(!tauri)return kept&&(server||!isFull(e));          // a browser: its own word for it, unless its storage is what's full
   try{
     var p=join(await appConfigPath(),'unsaved.json'),all=await readJson(p,{})||{};
-    all[filePath]={t:composeText(),b:diskText,at:Date.now()};
+    all[f.path]={t:f.text,b:f.base,at:Date.now()};
     await ensureDir(await appConfigPath());await writeText(p,JSON.stringify(all));netCopy=true;return true;
   }catch(x){console.warn('safety copy',x);return false}
 }
-async function dropSafetyCopy(path){
+function dropSafetyCopy(path){return netQ=netQ.then(function(){return dropNow(path)}).catch(function(){})}
+async function dropNow(path){
   if(!tauri)return;
   var p=join(await appConfigPath(),'unsaved.json'),all=await readJson(p,null);if(!all||!all[path])return;
   delete all[path];await writeText(p,JSON.stringify(all));netCopy=Object.keys(all).length>0;
 }
 // The file isn't being saved, so its text goes where the writer says: another drive, a memory stick. (A phone can't choose a
 // place outside its own storage, so there the text is copied, to paste into a message or another app.)
-async function copyElsewhere(){
-  if(mobile){copyText();return false}
-  var ext=extOf(fileRel||'.fountain'),name=(cleanName(scriptBase())||'Screenplay')+' (copy '+stamp()+')'+ext;
-  var p=await saveAs({name:name,label:mdMode?'Note':'Fountain',ext:ext.slice(1)},composeText());
+// f: which file (the strip's button: whatever isn't saving, the open file and then the card)
+async function copyElsewhere(f){
+  if(!f){
+    var card=cardp&&cardp.failed;
+    if(card&&saveFailed&&!mobile)return await copyElsewhere(openNow())&&await copyElsewhere(cardNow(cardp));
+    f=card&&!saveFailed?cardNow(cardp):openNow();
+  }
+  if(mobile){copyText(f);return false}
+  var p=await saveAs({name:f.name+' (copy '+stamp()+')'+f.ext,label:f.label,ext:f.ext.slice(1)},f.text);
   if(p)toast('Saved a copy: '+baseName(p),4000);
   return !!p;
 }
@@ -1571,31 +1587,37 @@ function clearJournal(p){if(store(journalKey(p)))store(journalKey(p),'');if(netC
 // as it's so, and tried again every 15 seconds, with the safety copy brought up to date each time. When a save works again, it says so.
 function saveFailedNow(e){
   saveFailed=true;
-  safetyCopy(e).then(function(kept){if(saveFailed)saveBroke(e,kept)});
+  safetyCopy(e,openNow()).then(function(kept){if(saveFailed)saveBroke(e,kept)});
   clearTimeout(retryT);retryT=setTimeout(function(){flush().catch(saveFailedNow)},15000);
 }
 function savedOk(){clearTimeout(retryT);if(saveFailed){saveFailed=false;saveWorks();toast('Saved',2500)}}
-// Opening a file: is there a journal copy from a session that ended before it could save?
-async function checkUnsaved(p,disk){
+// Changes to a file that a session ended without saving: {t: the text, b: what it grew from, at}, or null
+async function unsavedOf(p,disk){
   var j=storeJson(journalKey(p),null);
   // after a full disk the file (safetyCopy) may be newer than the journal, or all there is
   if(tauri){
     var kept=(await readJson(join(await appConfigPath(),'unsaved.json'),null).catch(function(){return null})||{})[p];
     if(kept&&typeof kept.t==='string'){netCopy=true;if(!j||typeof j.t!=='string'||(kept.at||0)>(j.at||0))j=kept}
-    if(p!==filePath)return;
   }
-  if(!j||typeof j.t!=='string')return;
-  var norm=function(s){return s.replace(/\r\n?/g,'\n')};
-  if(norm(j.t)===norm(disk)){clearJournal(p);return}
+  if(!j||typeof j.t!=='string')return null;
+  if(lf(j.t)===lf(disk)){clearJournal(p);return null}
+  return j;
+}
+function askUnsaved(p,j){
   var name=baseName(p),when=new Date(j.at||Date.now()).toLocaleString();
-  var c=await ask({title:'Unsaved changes found',message:'InText closed before it could save your last changes to “'+name+'” ('+when+'). What would you like to do?',choices:[
+  return ask({title:'Unsaved changes found',message:'InText closed before it could save your last changes to “'+name+'” ('+when+'). What would you like to do?',choices:[
     {label:'Restore my unsaved changes',value:'restore'},
     {label:'Keep the file as it is (the unsaved text is kept in Backups)',value:'keep'}]});
+}
+// Opening a file: is there a journal copy from a session that ended before it could save?
+async function checkUnsaved(p,disk){
+  var j=await unsavedOf(p,disk);if(!j||p!==filePath)return;
+  var c=await askUnsaved(p,j);
   if(p!==filePath)return;                                      // another file was opened meanwhile: ask again next time
   if(c==='restore'){
     // the file has changed since these were written: the next save finds that, and merges the two (resolveConflict)
     if(typeof j.b==='string'&&!sameText(j.b,disk))diskText=j.b;
-    var s=isNoteName(fileRel)?{meta:{},blocks:[],body:norm(j.t)}:splitMeta(norm(j.t));
+    var s=isNoteName(fileRel)?{meta:{},blocks:[],body:lf(j.t)}:splitMeta(lf(j.t));
     if(!mdMode){takeMeta(s);setMetaInputs()}
     view.dispatch({changes:{from:0,to:view.state.doc.length,insert:s.body}});    // one change, so Undo takes it back
     queueSave();toast('Restored your unsaved changes',3000);
@@ -1609,7 +1631,7 @@ async function checkUnsaved(p,disk){
 // Saves now (autosave calls this a second after typing stops; switching files, closing and exporting call it first so nothing
 // is lost). It never overwrites a change someone else made to the file: see resolveConflict.
 async function flush(){
-  await flushCard().catch(failed);                          // a card open beside the screenplay saves with it
+  await flushCard();                                        // a card open beside the screenplay saves with it
   clearTimeout(saveT);
   if(!native||!filePath||!dirty)return;
   if(moving){saveT=setTimeout(function(){flush().catch(failed)},500);return}   // mid-rename: saved once it has its new name
@@ -2146,7 +2168,7 @@ async function repairBinder(d,scripts){
     return o;
   });
   // styling: one readable {fonts:[...], sizes:[...]} per script that still exists
-  var keys=scripts?scripts.map(function(r){return r.replace(/\//g,'__')+'.json'}):null;
+  var keys=scripts?scripts.map(function(r){return relKey(r)+'.json'}):null;
   for(var e of await listDir(join(d,'styles'))){
     var p=join(join(d,'styles'),e.name);
     if(e.dir||!/\.json$/i.test(e.name)){continue}
@@ -3003,7 +3025,7 @@ function shelfOpenNow(p){
 // Let go of what's open, once it's been renamed or moved to the Trash: nothing can save to its old place (autosave, backups and
 // the outside-change check all need an open file), and it opens afresh, from its cover, at its new place
 async function letGoOfDesk(){
-  await flush();await closeCardPanel().catch(function(){});
+  await flush();await cardAway();
   clearTimeout(saveT);clearTimeout(renameT);dirty=false;clearJournal();      // (saved just now: nothing for the unsaved journal to keep)
   fileRel=filePath=null;binder=null;bible=null;bibleInfo=null;
 }
@@ -3020,7 +3042,7 @@ async function shelfMoved(from,to,k){
 }
 // A loose screenplay's styling file in the central .binder, named by its full path (styleKey's way)
 async function centralHome(){return centralBinder||join(await appConfigPath(),'.binder')}
-function looseStyle(cb,p){return join(join(cb,'styles'),p.replace(/[\\\/:]+/g,'__').replace(/^_+/,'')+'.json')}
+function looseStyle(cb,p){return join(join(cb,'styles'),looseKey(p)+'.json')}
 function swapPath(x,from,to){return x===from?to:(x.indexOf(from+'/')===0||x.indexOf(from+'\\')===0)?to+x.slice(from.length):x}
 function redrawShelf(){if(!$('splash').classList.contains('closed'))$('spRecent').innerHTML=shelfHtml(shelfAll())}
 async function renameShelf(p){
@@ -3150,7 +3172,7 @@ async function makeBible(name,binders,label){
   for(var b of binders){
     var to=join(dir,baseName(b));
     try{
-      if(b===wasOpen){await flush();await closeCardPanel().catch(function(){})}
+      if(b===wasOpen){await flush();await cardAway()}
       await moveBinderTo(b,to);
       carryPathKeys(b,to);forgetBibleOf(b);forgetBibleOf(to);
       moved.push(to);if(b===wasOpen)reopen=to;
@@ -3243,7 +3265,7 @@ async function thinBibleBackups(bib){
 // its path follows it. If it was open, it opens again at its new place.
 async function takeOutOfBible(b){
   var wasOpen=b===binder&&!loose,bib=parentOf(b);
-  if(wasOpen){await flush();await closeCardPanel().catch(function(){})}
+  if(wasOpen){await flush();await cardAway()}
   await copiesOnLeaving([b],bib);
   var to=await leaveBibleFolder(b);
   carryPathKeys(b,to);forgetBibleOf(b);forgetBibleOf(to);addRecent(to);
@@ -3265,7 +3287,7 @@ async function deleteBible(b){
     if(!sure)return;
   }
   var inside=binder&&(binder===b||parentOf(binder)===b||(loose&&filePath&&(filePath.indexOf(b+'/')===0||filePath.indexOf(b+'\\')===0))),reopen=null;
-  await flush();await closeCardPanel().catch(function(){});
+  await flush();await cardAway();
   if(v==='keep'){
     await copiesOnLeaving(kids,b);
     for(var k of kids){
@@ -3297,7 +3319,7 @@ async function intoBible(b,bib,copy){
   var name=baseName(b),to=join(bib,name),k=1;
   while(await exists(to))to=join(bib,name+' '+(++k));
   var wasOpen=b===binder&&!loose;
-  if(wasOpen){await flush();await closeCardPanel().catch(function(){})}
+  if(wasOpen){await flush();await cardAway()}
   if(copy)await copyFolder(b,to);
   else{await moveBinderTo(b,to);carryPathKeys(b,to);forgetBibleOf(b)}
   forgetBibleOf(to);addRecent(to);
@@ -3843,7 +3865,7 @@ function srcCtx(b){
   if(b===binder)return {styleOf:styleFile,imgDir:imgDir(),imgs:function(){return Promise.resolve(images)},
     font:function(f){return Promise.resolve({entry:fontEntryOf(f),dir:bpath('fonts')})}};
   var bd=join(b,'.binder');
-  return {styleOf:function(rel){return join(join(bd,'styles'),rel.replace(/\//g,'__')+'.json')},imgDir:join(bd,'images'),
+  return {styleOf:function(rel){return join(join(bd,'styles'),relKey(rel)+'.json')},imgDir:join(bd,'images'),
     imgs:function(){return readJson(join(bd,'images.json'),{})},
     font:function(f){return readJson(join(bd,'fonts.json'),[]).then(function(l){return {entry:l.filter(function(x){return x.family===f})[0],dir:join(bd,'fonts')}})}};
 }
@@ -3879,7 +3901,7 @@ async function moveFileAcross(srcB,rel,dest,destDir,copy){
     // (any of it: sizes or remembered co-authors without custom fonts used to stay behind)
     var sty=await readJson(c.styleOf(rel),null);
     if(sty&&((sty.fonts&&sty.fonts.length)||(sty.sizes&&sty.sizes.length)||(sty.colors&&sty.colors.length)||sty.authors)){
-      await ensureDir(join(db,'styles'));await writeJson(join(join(db,'styles'),nrel.replace(/\//g,'__')+'.json'),sty);
+      await ensureDir(join(db,'styles'));await writeJson(join(join(db,'styles'),relKey(nrel)+'.json'),sty);
     }
     if(sty&&sty.fonts&&sty.fonts.length){
       var df=await readJson(join(db,'fonts.json'),[]),need={};sty.fonts.forEach(function(m){need[m.font]=1});
@@ -3894,7 +3916,7 @@ async function moveFileAcross(srcB,rel,dest,destDir,copy){
     // a note: no fonts, but its text colors go with it, and its pictures' addresses follow it to its new folder
     text=moveNotePictures(text,dirOf(rel),dirOf(nrel));
     var nsty=await readJson(c.styleOf(rel),null);
-    if(nsty&&nsty.colors&&nsty.colors.length){await ensureDir(join(db,'styles'));await writeJson(join(join(db,'styles'),nrel.replace(/\//g,'__')+'.json'),nsty)}
+    if(nsty&&nsty.colors&&nsty.colors.length){await ensureDir(join(db,'styles'));await writeJson(join(join(db,'styles'),relKey(nrel)+'.json'),nsty)}
   }
   await writeText(join(ddir,nm),text);
   keepPerFile(srcB,rel,dest,nrel,copy);                             // its folds and PDF place go with it (a copy gets them too)
@@ -4137,7 +4159,7 @@ async function loadCards(rel){
   else{
     its=parse((await readText(path)).replace(/\r\n?/g,'\n').split('\n'));
     al=storeJson('fountain:aliases'+path,{});
-    var sf=await readJson(join(join(join(b,'.binder'),'styles'),rel.replace(/\//g,'__')+'.json'),null);   // its roles, kept with its styles
+    var sf=await readJson(join(join(join(b,'.binder'),'styles'),relKey(rel)+'.json'),null);   // its roles, kept with its styles
     if(sf&&sf.roles&&typeof sf.roles==='object')rl=sf.roles;
   }
   if(run!==cardsRun)return;                                  // another screenplay was chosen meanwhile
@@ -4708,8 +4730,8 @@ async function reportProblem(){
 }
 // Copies the whole screenplay (title page included) as plain Fountain text
 // Where the browser won't allow copying, the same text can be saved as a .fountain file instead, rather than ending at "failed".
-function copyText(){
-  var txt=composeText();
+function copyText(f){                                        // f: a card's text rather than the open file's (cardNow)
+  var txt=f&&f.text||composeText();
   var instead=function(why){
     toast('Copy failed: '+why,3000);
     ask({title:'Couldn’t copy the Fountain text',message:'This browser '+why+'. Save it as a Fountain file instead?',ok:'Save as Fountain…'}).then(function(go){
@@ -5108,7 +5130,7 @@ async function openCardPanel(rel,side){
   drawerAside();
   var onBible=side==='bible'&&!!bibleCardPath(rel);
   if(cardp&&cardp.b===binder&&cardp.rel===rel&&!!cardp.bibleSide===onBible){cardp.view.focus();return}
-  await closeCardPanel();
+  if(!(await closeCardPanel()))return;
   if(fileRel===rel&&!onBible){view.focus();return}         // it's the file the editor is showing: nothing to float
   var path=onBible?bibleCardPath(rel):absPath(rel),text=await readDoc(path);
   var c={b:binder,rel:rel,path:path,disk:text,eol:/\r\n/.test(text)?'\r\n':'\n',dirty:false,t:0,bibleSide:onBible,bible:bible};
@@ -5117,22 +5139,51 @@ async function openCardPanel(rel,side){
   $('cardpT').textContent=kd+(onBible?' · Bible':'');$('cardpT').title=nm;$('cardp').setAttribute('aria-label',kd+(onBible?' in the Bible':'')+': '+nm);$('cardp').hidden=false;placeCardPanel();
   cardSides(rel,onBible).catch(function(){});
   c.view=createEditor($('cardpEd'),{mode:'md',pictureFile:function(f){return picFileIn(onBible?bible:binder,dirOf(rel),f)},doc:text.replace(/\r\n?/g,'\n'),
-    onChange:function(){c.dirty=true;clearTimeout(c.t);c.t=setTimeout(function(){flushCard().catch(failed)},800)},
-    onRenamed:function(){},onFocus:function(){},onBlur:function(){flushCard().catch(failed)}});
+    onChange:function(){c.dirty=true;clearTimeout(c.t);c.t=setTimeout(flushCard,800);clearTimeout(c.jt);c.jt=setTimeout(function(){if(c.dirty)journalOf(cardNow(c))},400)},
+    onRenamed:function(){},onFocus:function(){},onBlur:function(){flushCard()}});
   cardp=c;
   if(!mobile)c.view.focus();                                // (on a phone, no keyboard until the writer taps into the card)
+  checkCard(c).catch(failed);
 }
 // Save the open card if it has changes. If its file changed outside InText meanwhile (a sync service, another device),
 // the two are merged as a screenplay's are, and only what both changed is asked about.
-async function flushCard(){
-  var c=cardp;if(!c||!c.dirty||c.asking)return;              // (while its question is open, typing waits in the panel)
+// A card that can't be saved is treated as the open file is: the strip says so, a safety copy is kept, and it's tried again every
+// 15 seconds (cardFailed). Answers whether everything in it is saved. One save at a time, so the answer is about all of it.
+function flushCard(){
+  var c=cardp;if(!c)return Promise.resolve(true);
+  return c.q=(c.q||Promise.resolve()).then(function(){return saveCard(c)}).then(function(){if(!c.dirty)cardSaved(c);return !c.dirty},function(e){cardFailed(c,e);return false});
+}
+function cardText(c){var t=c.view.state.doc.toString();return c.eol!=='\n'?t.replace(/\n/g,c.eol):t}
+function cardNow(c){return {path:c.path,text:cardText(c),base:c.disk,name:cleanName(baseName(c.rel).replace(/\.md$/i,''))||'Card',ext:'.md',label:'Note'}}
+function cardSaved(c){
+  clearTimeout(c.rt);clearTimeout(c.jt);clearJournal(c.path);
+  if(c.failed){c.failed=null;saveWorks('card');toast('Saved',2500)}
+}
+function cardFailed(c,e){
+  c.failed=e||new Error('it couldn’t be saved');
+  safetyCopy(e,cardNow(c)).then(function(kept){if(c.failed&&cardp===c)saveBroke(e,kept,cardNow(c).name)});
+  clearTimeout(c.rt);c.rt=setTimeout(function(){if(cardp===c)flushCard()},15000);
+}
+// Opening a card: changes to it that were never saved (checkUnsaved, for a card)
+async function checkCard(c){
+  var j=await unsavedOf(c.path,c.disk);if(!j||cardp!==c||c.dirty)return;
+  var a=await askUnsaved(c.path,j);if(cardp!==c)return;       // (closed meanwhile: asked again next time)
+  if(a==='restore'){
+    // the card has changed since these were written: its next save finds that, and merges the two
+    if(typeof j.b==='string'&&!sameText(j.b,c.disk))c.disk=j.b;
+    c.view.dispatch({changes:{from:0,to:c.view.state.doc.length,insert:lf(j.t)}});c.dirty=true;
+    if(await flushCard())toast('Restored your unsaved changes',3000);
+  }else if(a==='keep'){await keepCardText(c,j.t);clearJournal(c.path);toast('Kept the unsaved text in Backups',4000)}
+}
+async function saveCard(c){
+  if(!c.dirty||c.asking)return;                             // (while its question is open, typing waits in the panel)
   clearTimeout(c.t);c.dirty=false;
-  var text=c.view.state.doc.toString();if(c.eol!=='\n')text=text.replace(/\n/g,c.eol);
+  var text=cardText(c);
   try{
     var disk=await exists(c.path)?await readText(c.path):null;
     if(disk!==null&&disk!==c.disk&&disk!==text){
       var m=mergeTexts(c.disk,text,disk,true);
-      if(m.clashes.length){askCard(c,m,text,disk);return}
+      if(m.clashes.length){askCard(c,m,disk);return}
       await keepCard(c,disk,text,false);
       if(cardp===c){
         // (with anything typed meanwhile)
@@ -5158,32 +5209,55 @@ async function keepCardText(c,t){
 }
 // What both changed in a card. Asked once, and nothing waits for the answer: the screenplay goes on saving (flush calls
 // flushCard), and what's typed in the card meanwhile is saved once it's answered, by the choice made.
-function askCard(c,m,text,disk){
+function askCard(c,m,disk){
   c.asking=true;c.dirty=true;
-  var open=function(){return cardp===c},mineNow=function(){var t=open()?c.view.state.doc.toString():lf(text);return c.eol!=='\n'?t.replace(/\n/g,c.eol):t};
+  var open=function(){return cardp===c},mineNow=function(){return cardText(c)};   // (a closed panel's text is still there to read)
   var title='This card changed outside InText';
   askClashes({title:title,intro:'“'+baseName(c.rel)+'”: '+clashIntro(m).replace(/^You/,'you'),clashes:m.clashes,mine:'Mine',theirs:'Theirs',whole:true}).then(async function(p){
     var ch=p==='whole'?await whichWins(title,baseName(c.rel),mineNow,disk):p;
-    c.asking=false;if(!ch)return;                             // (no answer: asked again at the next save)
+    c.asking=false;if(!ch)return;                             // (no answer: asked again at the next save, or when the card next opens)
     var now=mineNow(),there=await readText(c.path).catch(function(){return disk});
     if(Array.isArray(ch)){
       var again=mergeTexts(c.disk,now,there,true);
       if(JSON.stringify(again.clashes)!==JSON.stringify(m.clashes)){c.dirty=true;return flushCard()}      // the places changed meanwhile: asked anew
       await keepCard(c,there,now,true);
       if(open()){mergeIn(c.view,again.text(ch));c.disk=there;c.dirty=true;return flushCard()}
-      return writeText(c.path,c.eol!=='\n'?again.text(ch).replace(/\n/g,c.eol):again.text(ch));
+      await writeText(c.path,c.eol!=='\n'?again.text(ch).replace(/\n/g,c.eol):again.text(ch));clearJournal(c.path);return;
     }
-    if(ch==='mine'){await keepCardText(c,there);c.disk=there;c.dirty=true;return flushCard()}
+    if(ch==='mine'){await keepCardText(c,there);if(open()){c.disk=there;c.dirty=true;return flushCard()}await writeText(c.path,now);clearJournal(c.path);return}
     if(ch==='both'&&c.b===binder&&!c.bibleSide){var rel=await uniqueRel(dirOf(c.rel),baseName(c.rel).replace(/\.md$/i,'')+' (mine)','.md');await writeText(absPath(rel),now);tree=await scanTree();renderDrawer();toast('Your version is kept as “'+baseName(rel)+'”.',4000)}
     else{await keepCardText(c,now);toast('Your version of the card is in Backups.',4000)}
-    c.disk=there;c.dirty=false;if(open())resetDoc(c.view,lf(there),'md');
-  }).catch(function(e){c.asking=false;c.dirty=true;failed(e)});
+    c.disk=there;c.dirty=false;clearJournal(c.path);if(open())resetDoc(c.view,lf(there),'md');
+  }).catch(function(e){c.asking=false;c.dirty=true;if(open())cardFailed(c,e);else{journalOf(cardNow(c));failed(e)}});
 }
+// Closes the card beside the screenplay, saving it first. One that can't be saved is asked about, as closing the window asks about
+// the open file. Answers false when it stays open, and then whatever needed it closed doesn't go ahead.
 async function closeCardPanel(){
-  var c=cardp;if(!c)return;
-  await flushCard().catch(failed);
-  if(cardp!==c)return;
-  cardp=null;clearTimeout(c.t);c.view.destroy();$('cardpEd').textContent='';$('cardp').hidden=true;
+  var c=cardp;if(!c)return true;
+  await flushCard();
+  if(cardp!==c)return true;
+  if(c.dirty&&!c.asking){
+    var e=c.failed||new Error('it couldn’t be saved'),kept=await safetyCopy(e,cardNow(c));
+    var go=await askUnsafe(e,kept,'card','“'+cardNow(c).name+'” couldn’t be saved',function(){return cardNow(c)});
+    if(cardp!==c)return true;
+    if(!go)return false;
+    if(!kept)clearJournal(c.path);
+  }
+  if(c.dirty&&c.asking)journalOf(cardNow(c));                // (its question is still open: what's typed waits with it)
+  if(c.failed){c.failed=null;saveWorks('card')}
+  cardp=null;clearTimeout(c.t);clearTimeout(c.rt);clearTimeout(c.jt);c.view.destroy();$('cardpEd').textContent='';$('cardp').hidden=true;
+  return true;
+}
+// Before its Binder moves or goes: the card closed, or an error that stops the move
+async function cardAway(){if(!(await closeCardPanel()))throw new Error('Nothing was moved: the open card isn’t saved yet.')}
+// Something is about to close with changes that can't be saved. Answers whether it may: a copy was saved elsewhere, or the writer
+// chose to. f(): the text, as it is when it's asked for.
+async function askUnsafe(e,kept,kind,title,f){
+  var go=await ask({title:title,message:((e&&e.message)||e)+'\n\n'+(kept?'If you close anyway, InText keeps a copy and offers it back the next time you open this '+kind+'.':'There’s no safety copy either, so closing now loses your latest changes.'),choices:[
+    {label:mobile?'Copy the text':'Save a copy elsewhere…',value:'copy'},{label:kept?'Close anyway':'Close and lose my latest changes',value:'close'}]});
+  // (a copy saved elsewhere: nothing is lost by closing)
+  if(go==='copy')return copyElsewhere(f()).catch(function(x){failed(x);return false});
+  return go==='close';
 }
 // Where the panel was last put (and how big), kept on screen; the first time, at the right, clear of the header
 function placeCardPanel(){
@@ -5207,8 +5281,8 @@ $('cardpH').addEventListener('pointerdown',function(e){
   $('cardpH').addEventListener('pointermove',mv);$('cardpH').addEventListener('pointerup',up);$('cardpH').addEventListener('pointercancel',up);
 });
 $('cardp').addEventListener('pointerup',function(){keepCardPlace()});          // (after a resize from the corner)
-$('cardpX').onclick=function(){closeCardPanel().then(function(){view.focus()}).catch(failed)};
-$('cardpOpen').onclick=function(){var c=cardp;if(!c)return;var rel=c.rel,bp=c.bibleSide?c.path:null;closeCardPanel().then(function(){return bp?openPath(bp):openScript(rel)}).catch(failed)};
+$('cardpX').onclick=function(){closeCardPanel().then(function(ok){if(ok)view.focus()}).catch(failed)};
+$('cardpOpen').onclick=function(){var c=cardp;if(!c)return;var rel=c.rel,bp=c.bibleSide?c.path:null;closeCardPanel().then(function(ok){return !ok?null:bp?openPath(bp):openScript(rel)}).catch(failed)};
 /* A character's card in a Bible: this season's part (the Binder's own card) and the Bible card (what lasts), one tap apart.
    The panel's title bar has the switch; a character with no Bible card yet gets Promote to Bible… there instead: the card's text
    moves up to the Bible card (merged under a heading if the Bible already has one), and the Binder keeps a short card for this
@@ -5233,11 +5307,10 @@ $('cardpSw').onclick=function(){
 };
 async function promoteCard(rel){
   var bp=bibleCardPath(rel);if(!bp)return;
-  await flushCard().catch(failed);
+  if(!(await flushCard()))return;                            // (not saved: the strip says so)
   var head=cardHead(await readText(absPath(rel)),rel);
   var ok=await ask({title:'Promote '+head+'’s card to the Bible?',message:'What this card says moves to '+head+'’s card in “'+baseName(bible)+'”, shared by its Binders'+(await exists(bp)?' (added under its own heading, since the Bible already has a card for '+head+')':'')+'. This Binder keeps a short card for '+head+' here, linking to it. A backup of this card is kept first.',ok:'Promote'});
-  if(!ok)return;
-  await closeCardPanel();
+  if(!ok||!(await closeCardPanel()))return;
   await promoteCardFile(binder,rel,bible,bibleInfo.label);
   await openCardPanel(rel,'bible');
   toast(head+'’s card is in the Bible now; this Binder keeps a short card for '+(bibleInfo.label==='series'?'this season':'here')+'.',5000);
@@ -6208,12 +6281,9 @@ if(tauri&&!mobile){
     w.onCloseRequested(async function(e){
       journal();
       try{await flush()}catch(err){
-        var kept=await safetyCopy(err),go=await ask({title:'Your latest changes couldn’t be saved',message:((err&&err.message)||err)+'\n\n'+(kept?'If you close anyway, InText keeps a copy and offers it back the next time you open this '+(mdMode?'note':'screenplay')+'.':'InText couldn’t keep a copy either. If you close now, what you wrote since the last save is lost.'),choices:[
-          {label:'Save a copy elsewhere…',value:'copy'},{label:kept?'Close anyway':'Close and lose my latest changes',value:'close'}]});
-        // (a copy saved elsewhere: nothing is lost by closing)
-        if(go==='copy')go=await copyElsewhere().catch(function(x){failed(x);return false})?'close':null;
-        if(go!=='close')e.preventDefault();
+        if(!(await askUnsafe(err,await safetyCopy(err,openNow()),mdMode?'note':'screenplay','Your latest changes couldn’t be saved',openNow))){e.preventDefault();return}
       }
+      if(!(await closeCardPanel()))e.preventDefault();       // (a card beside it that can't be saved asks too)
     });
     $('winCtl').addEventListener('click',function(e){
       var b=e.target.closest('button');if(!b)return;
@@ -6235,6 +6305,7 @@ function notesText(s){s=(s||'').replace(/^#+\s*/gm,'').replace(/`/g,'').trim();r
 // InText closes and an update ends the app abruptly on Windows
 async function readyToRestart(version,auto){
   await flush();
+  if(!(await closeCardPanel()))throw new Error('InText didn’t restart: the open card isn’t saved yet.');
   var at={b:loose?null:binder,p:loose?filePath:null,v:version};if(auto)at.auto=1;
   store('fountain:resume',JSON.stringify(at));
   try{var ws=await import('@tauri-apps/plugin-window-state');await ws.saveWindowState(ws.StateFlags.ALL)}catch(e){}

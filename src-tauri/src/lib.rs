@@ -437,25 +437,163 @@ async fn empty_binder_trash(binder: String) -> Result<usize, String> {
     tauri::async_runtime::spawn_blocking(move || trash_empty(&binder_root(&binder)?)).await.map_err(|e| e.to_string())?
 }
 
-// Saving writes a hidden ".Name.fountain.saving" beside the file, then swaps it in (writeText in src/native.js). In a Binder the
-// whole folder is open to the page. A screenplay opened on its own is the only file there the page may touch, so its .saving file
-// has to be allowed too, or it could never be saved. Only for a file the page may already write, and only that one name.
+// ---- Saving (writeText in src/native.js) ----
+// The page writes the text to a hidden ".Name.fountain.saving" beside the file, through the file access every read and write goes
+// through, and finish_save then swaps it in.
+//
+// In a Binder the whole folder is open to the page. A screenplay opened on its own is the only file there the page may touch, so
+// its .saving file has to be allowed too, or it could never be saved. Only for a file the page may already write, and only a
+// .saving file beside it.
 #[tauri::command]
-fn allow_saving(app: tauri::AppHandle, path: String) -> bool {
+fn allow_saving(app: tauri::AppHandle, path: String, tmp: String) -> bool {
     use tauri_plugin_fs::FsExt;
-    let p = std::path::Path::new(&path);
-    let (Some(scope), Some(tmp)) = (app.try_fs_scope(), saving_name(p)) else { return false };
-    scope.is_allowed(p) && scope.allow_file(&tmp).is_ok() && {
+    let (p, t) = (std::path::Path::new(&path), std::path::Path::new(&tmp));
+    let Some(scope) = app.try_fs_scope() else { return false };
+    is_saving(p, t) && scope.is_allowed(p) && scope.allow_file(t).is_ok() && {
         // the check follows links in the folders above (/var is /private/var on a Mac), so the real place is allowed as well
-        match (tmp.parent().and_then(|d| std::fs::canonicalize(d).ok()), tmp.file_name()) {
+        match (t.parent().and_then(|d| std::fs::canonicalize(d).ok()), t.file_name()) {
             (Some(d), Some(n)) => scope.allow_file(d.join(n)).is_ok(),
             _ => false,
         }
     }
 }
-fn saving_name(p: &std::path::Path) -> Option<std::path::PathBuf> {
-    Some(p.with_file_name(format!(".{}.saving", p.file_name()?.to_str()?)))
+// A hidden .saving file in the same folder (its name is cut short when the file's own is as long as the system allows)
+fn is_saving(path: &std::path::Path, tmp: &std::path::Path) -> bool {
+    let name = tmp.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    path.file_name().is_some() && path != tmp && path.parent() == tmp.parent() && name.starts_with('.') && name.ends_with(".saving")
 }
+
+// Puts the finished .saving file in the real one's place. The page could only have written the .saving file where it may write, and
+// this only ever moves one onto a file beside it, or onto the file a link beside it stands for, if that's InText's to write.
+#[tauri::command]
+async fn finish_save(app: tauri::AppHandle, path: String, tmp: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri_plugin_fs::FsExt;
+        let may = |p: &std::path::Path| app.try_fs_scope().is_some_and(|s| s.is_allowed(p)) || ours(&app, &p.to_string_lossy()).is_some();
+        swap_in(std::path::Path::new(&path), std::path::Path::new(&tmp), may).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+fn swap_in(path: &std::path::Path, tmp: &std::path::Path, may: impl Fn(&std::path::Path) -> bool) -> std::io::Result<()> {
+    use std::io::{Error, ErrorKind};
+    if !is_saving(path, tmp) || !std::fs::symlink_metadata(tmp)?.is_file() {
+        return Err(Error::new(ErrorKind::InvalidInput, "That isn't a save to finish."));
+    }
+    settle(tmp)?;
+    let linked = std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink());
+    // (a link to nothing is replaced, like any file that's gone)
+    let Some(real) = linked.then(|| std::fs::canonicalize(path).ok()).flatten() else { return replace(path, tmp) };
+    // A link: the file it stands for is saved, and the link stays. That file may be on another drive, which nothing can be moved to
+    // in one step, so the text is copied beside it first, under a name nothing there has.
+    if !real.is_file() || !may(&real) {
+        return Err(Error::new(ErrorKind::PermissionDenied, format!("This is a link to a file InText can't write to: {}", real.display())));
+    }
+    let name = real.file_name().unwrap_or_default().to_string_lossy().chars().take(40).collect::<String>();
+    let near = (0..100)
+        .map(|n| real.with_file_name(format!(".{name}.{n}.saving")))
+        .find(|p| std::fs::symlink_metadata(p).is_err())
+        .ok_or_else(|| Error::new(ErrorKind::AlreadyExists, "Too many unfinished saves beside that file."))?;
+    let done = (|| {
+        let mut out = std::fs::File::options().write(true).create_new(true).open(&near)?;
+        std::io::copy(&mut std::fs::File::open(tmp)?, &mut out)?;
+        drop(out);
+        settle(&near)?;
+        replace(&real, &near)
+    })();
+    // InText's own temporary files, never the writer's: the copy that wasn't used, or the one that was copied from
+    let _ = std::fs::remove_file(if done.is_ok() { tmp } else { near.as_path() });
+    done
+}
+// Waits until what was written is on the disk itself, not only in the system's memory. Otherwise a power cut just after the swap
+// could leave the new name on an empty file. Some drives (network folders, a few memory cards) can't promise that and say so:
+// only a real failure to write stops the save.
+fn settle(p: &std::path::Path) -> std::io::Result<()> {
+    match std::fs::File::options().write(true).open(p)?.sync_all() {
+        Err(e) if lost(&e) => Err(e),
+        _ => Ok(()),
+    }
+}
+fn lost(e: &std::io::Error) -> bool {
+    #[cfg(unix)]
+    let codes = [libc::EIO, libc::ENOSPC, libc::EDQUOT];
+    #[cfg(not(unix))]
+    let codes = [112, 39, 1117, 1295]; // disk full (two ways), device error, over a quota
+    e.raw_os_error().is_some_and(|c| codes.contains(&c))
+}
+// Moves a finished file onto the one it replaces, in one step, keeping what the old one had besides its text
+fn replace(path: &std::path::Path, tmp: &std::path::Path) -> std::io::Result<()> {
+    if path.is_file() {
+        // (Windows does both in one call, with the file's permissions, tags and creation date. Where that isn't to be had, such as
+        // a network folder, the plain swap below does)
+        #[cfg(windows)]
+        {
+            use windows::{core::HSTRING, core::PCWSTR, Win32::Storage::FileSystem as w};
+            let flags = w::REPLACEFILE_IGNORE_MERGE_ERRORS | w::REPLACEFILE_IGNORE_ACL_ERRORS;
+            if unsafe { w::ReplaceFileW(&HSTRING::from(path.as_os_str()), &HSTRING::from(tmp.as_os_str()), PCWSTR::null(), flags, None, None) }.is_ok() {
+                return Ok(());
+            }
+        }
+        #[cfg(unix)]
+        dress(path, tmp);
+    }
+    std::fs::rename(tmp, path).inspect_err(|_| {
+        // (it stays for the next try, which has to be able to write it)
+        #[cfg(unix)]
+        let _ = std::fs::set_permissions(tmp, std::os::unix::fs::PermissionsExt::from_mode(0o600));
+    })?;
+    // the folder's own record of the swap. If that can't be waited for, a power cut brings back the previous save, whole.
+    #[cfg(unix)]
+    if let Some(d) = path.parent().and_then(|d| std::fs::File::open(d).ok()) {
+        let _ = d.sync_all();
+    }
+    Ok(())
+}
+// Gives the new file what the old one had: its group, who may read and write it, its tags, and on a Mac when it was made. What a
+// drive doesn't have (a memory card, a phone's shared storage) is left out; none of it is worth failing a save for.
+#[cfg(unix)]
+fn dress(from: &std::path::Path, to: &std::path::Path) {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let (Ok(was), Ok(now)) = (std::fs::metadata(from), std::fs::metadata(to)) else { return };
+    let mut mode = was.mode() & 0o777;
+    if was.gid() != now.gid() && std::os::unix::fs::chown(to, None, Some(was.gid())).is_err() {
+        mode = (mode & 0o707) | ((mode & 0o007) << 3); // (a different group now: it gets no more than everyone else)
+    }
+    tags(from, to);
+    #[cfg(target_os = "macos")]
+    if let (Ok(made), Ok(f)) = (was.created(), std::fs::File::options().write(true).open(to)) {
+        use std::os::macos::fs::FileTimesExt;
+        let _ = f.set_times(std::fs::FileTimes::new().set_created(made));
+    }
+    let _ = std::fs::set_permissions(to, std::fs::Permissions::from_mode(mode));
+}
+// Finder tags, comments and access lists
+#[cfg(target_os = "macos")]
+fn tags(from: &std::path::Path, to: &std::path::Path) {
+    use std::os::unix::ffi::OsStrExt;
+    let c = |p: &std::path::Path| std::ffi::CString::new(p.as_os_str().as_bytes()).ok();
+    if let (Some(a), Some(b)) = (c(from), c(to)) {
+        unsafe { libc::copyfile(a.as_ptr(), b.as_ptr(), std::ptr::null_mut(), libc::COPYFILE_ACL | libc::COPYFILE_XATTR) };
+    }
+}
+// Linux: what file managers keep (tags, ratings, comments) and access lists
+#[cfg(target_os = "linux")]
+fn tags(from: &std::path::Path, to: &std::path::Path) {
+    use std::os::unix::ffi::OsStrExt;
+    let c = |p: &std::path::Path| std::ffi::CString::new(p.as_os_str().as_bytes()).ok();
+    let (Some(a), Some(b)) = (c(from), c(to)) else { return };
+    let mut names = vec![0u8; 65536];
+    let n = unsafe { libc::listxattr(a.as_ptr(), names.as_mut_ptr().cast(), names.len()) };
+    for name in names[..n.max(0) as usize].split(|x| *x == 0).filter(|x| x.starts_with(b"user.") || *x == b"system.posix_acl_access") {
+        let (Ok(k), mut v) = (std::ffi::CString::new(name), vec![0u8; 65536]) else { continue };
+        let n = unsafe { libc::getxattr(a.as_ptr(), k.as_ptr(), v.as_mut_ptr().cast(), v.len()) };
+        if n >= 0 {
+            unsafe { libc::setxattr(b.as_ptr(), k.as_ptr(), v.as_ptr().cast(), n as usize, 0) };
+        }
+    }
+}
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "linux"))))]
+fn tags(_from: &std::path::Path, _to: &std::path::Path) {}
 
 // How much room is left on the drive a folder is on, and how big the drive is, in bytes: (free, total). Only for the warning that
 // space is running low (src/space.js) and before big copies; saving never depends on it. None when the system can't say.
@@ -1079,7 +1217,7 @@ pub fn run() {
             refresh_icon_after_update(_app);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![set_dock_icon, allow_saving, free_space, find_binders, make_bible, rename_shelf_item, duplicate_shelf_item, trash_shelf_item, show_in_folder, trash_moved_binder, leave_bible, trash_bible, email_file, move_to_trash, trash_moved_loose, binder_trash, empty_binder_trash, report_problem, open_guide, open_releases, install_version])
+        .invoke_handler(tauri::generate_handler![set_dock_icon, allow_saving, finish_save, free_space, find_binders, make_bible, rename_shelf_item, duplicate_shelf_item, trash_shelf_item, show_in_folder, trash_moved_binder, leave_bible, trash_bible, email_file, move_to_trash, trash_moved_loose, binder_trash, empty_binder_trash, report_problem, open_guide, open_releases, install_version])
         .run(tauri::generate_context!())
         .expect("error while running InText");
 }
@@ -1087,19 +1225,80 @@ pub fn run() {
 // same_files decides whether the original of a Binder moved across drives may go to the Trash, so it's checked on real folders
 #[cfg(all(test, desktop))]
 mod tests {
-    use super::{as_given, copy_new, disk_room, plain_name, same_files, saving_name};
+    use super::{as_given, copy_new, disk_room, is_saving, plain_name, same_files, swap_in};
     #[test]
     fn room_on_a_drive() {
         let (free, total) = disk_room(&std::env::temp_dir()).expect("the temporary folder is on a drive");
         assert!(total > 0 && free <= total);
         assert!(disk_room(std::path::Path::new("/no/such/folder/anywhere")).is_none());
     }
-    // The one extra file a screenplay opened on its own needs, named as writeText names it
+    fn room(name: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("intext-{name}-{}-{:?}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+    // Only a hidden .saving file in the same folder is ever allowed or swapped in
     #[test]
     fn the_saving_file() {
         let p = std::path::Path::new("/a/b/Night Owl.fountain");
-        assert_eq!(saving_name(p).unwrap(), std::path::Path::new("/a/b/.Night Owl.fountain.saving"));
-        assert!(saving_name(std::path::Path::new("/")).is_none());
+        assert!(is_saving(p, std::path::Path::new("/a/b/.Night Owl.fountain.saving")));
+        for bad in ["/a/b/Night Owl.fountain", "/a/b/Other.fountain", "/a/b/.Other", "/a/.Night Owl.fountain.saving", "/a/b/c/.x.saving", "/a/b/x.saving", "/"] {
+            assert!(!is_saving(p, std::path::Path::new(bad)), "{bad}");
+        }
+    }
+    #[test]
+    fn a_save_replaces_the_file() {
+        let d = room("save");
+        let (f, t) = (d.join("A.fountain"), d.join(".A.fountain.saving"));
+        for text in ["first", "second"] {
+            std::fs::write(&t, text).unwrap();
+            swap_in(&f, &t, |_| false).unwrap(); // (not a link: nothing more to ask)
+            assert_eq!(std::fs::read_to_string(&f).unwrap(), text);
+            assert!(!t.exists());
+        }
+        assert!(swap_in(&f, &t, |_| true).is_err(), "nothing to finish");
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "second");
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_save_keeps_permissions_and_follows_links() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = room("keep");
+        let (f, t, l) = (d.join("real/A.fountain"), d.join(".L.fountain.saving"), d.join("L.fountain"));
+        std::fs::create_dir(d.join("real")).unwrap();
+        std::fs::write(&f, "old").unwrap();
+        std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o600)).unwrap();
+        std::os::unix::fs::symlink("real/A.fountain", &l).unwrap();
+        // a file there that's nothing to do with this save
+        std::fs::write(d.join("real/.A.fountain.0.saving"), "someone's").unwrap();
+        std::fs::write(&t, "new").unwrap();
+        assert!(swap_in(&l, &t, |_| false).is_err(), "a link to somewhere InText may not write");
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "old");
+        swap_in(&l, &t, |p| p.ends_with("real/A.fountain")).unwrap();
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "new");
+        assert!(std::fs::symlink_metadata(&l).unwrap().file_type().is_symlink() && !t.exists());
+        assert_eq!(std::fs::metadata(&f).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(std::fs::read_dir(d.join("real")).unwrap().count(), 2);
+        assert_eq!(std::fs::read_to_string(d.join("real/.A.fountain.0.saving")).unwrap(), "someone's");
+    }
+    // (a drive without tags, as some temporary folders are, has nothing to keep)
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_save_keeps_tags() {
+        use std::os::unix::ffi::OsStrExt;
+        let d = room("tags");
+        let (f, t) = (d.join("A.fountain"), d.join(".A.fountain.saving"));
+        std::fs::write(&f, "old").unwrap();
+        std::fs::write(&t, "new").unwrap();
+        let (c, k) = (std::ffi::CString::new(f.as_os_str().as_bytes()).unwrap(), c"user.xdg.tags");
+        if unsafe { libc::setxattr(c.as_ptr(), k.as_ptr(), b"Draft".as_ptr().cast(), 5, 0) } != 0 {
+            println!("no tags on this drive: not checked");
+            return;
+        }
+        swap_in(&f, &t, |_| false).unwrap();
+        let mut v = [0u8; 16];
+        let n = unsafe { libc::getxattr(c.as_ptr(), k.as_ptr(), v.as_mut_ptr().cast(), v.len()) };
+        assert_eq!((n, &v[..5]), (5, &b"Draft"[..]));
     }
     // Rename and Make a Bible: only a plain name, trimmed
     #[test]

@@ -19,16 +19,16 @@ export const isFull=e=>{
 };
 export const sizeText=n=>n>=1073741824?(n/1073741824).toFixed(1).replace(/\.0$/,'')+' GB':n>=1048576?Math.round(n/1048576)+' MB':n>0?'under 1 MB':'nothing';
 
-// What the strip says. s: {save: null or {msg, full, kept}, backup: null or {msg, full}, free: null or {free, total}, server}
+// What the strip says. s: {save: null or {msg, full, kept, what: the card's name when it's a card that isn't saving}, backup: null or {msg, full}, free: null or {free, total}, server}
 // Returns null (nothing to say) or {tone: 'yellow' | 'red', kind, text, copy: offer to save a copy, close: it may be put away}
 export function notice(s){
   const it=s.server?'The server’s storage':'Storage',out=!!(s.free&&s.free.total>0&&s.free.free<FULL);
   if(s.save){
-    const full=s.save.full,why=String(s.save.msg||'').replace(/[.\s]+$/,'');
-    if(!s.save.kept)return {tone:'red',kind:'lost',copy:true,text:(full?it+' is full, and your latest changes aren’t safely kept. Don’t close InText: free up some space, or save a copy elsewhere.'
-      :'Your latest changes couldn’t be saved, and there’s no safety copy. Don’t close InText. ('+why+')')};
-    return {tone:full?'red':'yellow',kind:'unsaved',copy:true,text:full?it+' is full, so your latest changes aren’t in the file yet. InText keeps a copy of them and keeps trying.'
-      :'Couldn’t save: '+why+'. InText keeps a copy of your text and keeps trying.'};
+    const full=s.save.full,on=s.save.what?' to “'+s.save.what+'”':'',why=String(s.save.msg||'').replace(/[.\s]+$/,'');
+    if(!s.save.kept)return {tone:'red',kind:'lost',copy:true,text:(full?it+' is full, and your latest changes'+on+' aren’t safely kept. Don’t close InText: free up some space, or save a copy elsewhere.'
+      :'Your latest changes'+on+' couldn’t be saved, and there’s no safety copy. Don’t close InText. ('+why+')')};
+    return {tone:full?'red':'yellow',kind:'unsaved',copy:true,text:full?it+' is full, so your latest changes'+on+' aren’t in the file yet. InText keeps a copy of them and keeps trying.'
+      :'Couldn’t save'+(s.save.what?' “'+s.save.what+'”':'')+': '+why+'. InText keeps a copy of your text and keeps trying.'};
   }
   if(out||(s.backup&&s.backup.full))return {tone:'red',kind:'full',close:true,text:it+' is full. '+(s.backup?'No new backups can be made, and the':'The')+' next save may fail. Free up some space.'};
   if(s.backup)return {tone:'yellow',kind:'backup',close:true,text:'New backups can’t be made: '+String(s.backup.msg||'').replace(/[.\s]+$/,'')+'. Your writing is still being saved.'};
@@ -57,8 +57,14 @@ function draw(){
   if($('spT').textContent!==n.text)$('spT').textContent=n.text;                                    // (said once by a screen reader)
   $('spCopy').hidden=!n.copy;$('spX').hidden=!n.close;
 }
-export function saveBroke(e,kept){S.save={msg:(e&&e.message)||String(e),full:isFull(e),kept};draw();if(S.save.full)look()}
-export function saveWorks(){if(!S.save)return;S.save=null;draw();look()}
+// The open file and a card beside it save on their own, so either can fail: what: the card's name ('' for the open file). The strip
+// has room for one, so the worse of the two: text that isn't kept, then a full disk, then the open file.
+const broken=new Map();
+function worst(){S.save=[...broken.values()].sort((a,b)=>a.kept-b.kept||b.full-a.full||!!a.what-!!b.what)[0]||null}
+export function saveBroke(e,kept,what=''){
+  broken.set(what?'card':'file',{msg:(e&&e.message)||String(e),full:isFull(e),kept:!!kept,what});worst();draw();if(S.save.full)look();
+}
+export function saveWorks(what=''){if(!broken.delete(what?'card':'file'))return;worst();draw();look()}
 export function backupBroke(e){S.backup={msg:(e&&e.message)||String(e),full:isFull(e)};draw()}
 export function backupWorks(){if(!S.backup)return;S.backup=null;draw();H.said('Backups are working again.')}
 // How much room there is where the Binder is. Unknown (a folder a browser was given, an unusual drive) says nothing.

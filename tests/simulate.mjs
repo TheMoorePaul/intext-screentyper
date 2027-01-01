@@ -219,6 +219,7 @@ const parserStub=await import(pathToFileURL(path.join(root,'src/parser.js')).hre
 const picsStub=await import(pathToFileURL(path.join(root,'src/pictures.js')).href);   // picture lines, in screenplays and notes
 const versStub=await import(pathToFileURL(path.join(root,'src/versions.js')).href);   // two versions of a file
 const mergeStub=await import(pathToFileURL(path.join(root,'src/merge.js')).href);   // merging two versions of a file
+const namesStub=await import(pathToFileURL(path.join(root,'src/names.js')).href);   // how long a name may be
 const spaceStub=await import(pathToFileURL(path.join(root,'src/space.js')).href);   // running out of storage (the strip itself is tested in the browser)
 const strip={save:null,backup:null,said:[]};
 const readCount={};          // how often each file was read (backups needn't re-read unchanged pictures)
@@ -230,7 +231,7 @@ const ctx=vm.createContext(Object.assign({
   esc:s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'),store:(()=>{const m=new Map();return (k,v)=>v===undefined?(m.has(k)?m.get(k):null):void m.set(k,v)})(),
   toast:(t)=>toasts.push(t),save:(n,d)=>saved.push(n),showCtx(){},ask:async o=>{asked.push(o.title);return answers.length?answers.shift():null},
   ...cardsStub,...colorsStub,findComments:commentsStub.findComments,setCommentColors(){},recolor:{of:()=>null},commentInitials:t=>{const m=/^([\p{L}\p{N}.\-]{1,6}): /u.exec(t||'');return m?m[1]:''},
-  getItems:st=>parserStub.parse(String(st&&st.doc!=null?st.doc.toString():'').split('\n')),...tpStub,...auditStub,...picsStub,...versStub,...mergeStub,isFull:spaceStub.isFull,saveBroke(e,kept){strip.save={msg:e.message,kept,full:spaceStub.isFull(e)};strip.said.push(spaceStub.notice(strip))},saveWorks(){strip.save=null},backupBroke(e){strip.backup={msg:e.message,full:spaceStub.isFull(e)}},backupWorks(){strip.backup=null},lookAtSpace(){},roomFor:async()=>{},loadRoles(){},titleChecks(){},
+  getItems:st=>parserStub.parse(String(st&&st.doc!=null?st.doc.toString():'').split('\n')),...tpStub,...auditStub,...namesStub,...picsStub,...versStub,...mergeStub,isFull:spaceStub.isFull,saveBroke(e,kept){strip.save={msg:e.message,kept,full:spaceStub.isFull(e)};strip.said.push(spaceStub.notice(strip))},saveWorks(){strip.save=null},backupBroke(e){strip.backup={msg:e.message,full:spaceStub.isFull(e)}},backupWorks(){strip.backup=null},lookAtSpace(){},roomFor:async()=>{},loadRoles(){},titleChecks(){},
   // the merge panel (mergebox.js): the next answer is the list of choices, 'whole', or null; one choice stands for every place
   askClashes:async o=>{asked.push(o.title);ctx.__clash=o;const a=answers.length?answers.shift():null;return a==='whole'||!a?a:Array.isArray(a)?a:o.clashes.map(()=>a)},
   mergeIn:(v,t)=>{docText=t},getPreamble:()=>null,setTitleFlags(){},setShowFlags(){},wireShelf(){},chooseBinder:async(name,list)=>{asked.push('move:'+name+':'+list.length);const a=answers.length?answers.shift():null;return a===null||a===undefined?null:typeof a==='object'?a:{to:a,copy:false}},   // (the panel answers {to, copy})
@@ -437,6 +438,18 @@ ok(C('CONFLICT').test("SunsetNights (Pat's conflicted copy 2026-12-13).fountain"
 ok(/class="cfl"/.test(C("treeHtml([{name:\"SunsetNights (Pat's conflicted copy 2026-12-13).fountain\",rel:'c.fountain'}],0)")),'and marked ! in the Binder tab');
 fs.unlinkSync(path.join(tmp,"SunsetNights (Pat's conflicted copy 2026-12-13).fountain"));
 
+// How long a name may be (names.js): counted in bytes, as Linux, Android and most servers do
+{
+  const {cutName,bytesOf,keyName,styleName,savingName}=namesStub,fits=n=>bytesOf(n)<=255;
+  for(const [what,ch] of [['English','a'],['Russian','Ж'],['Japanese','夜'],['emoji','👩‍🚀']]){
+    const t=C('fileNameFrom')(ch.repeat(200),''),dated=t+' (my version 2026-12-31 16-14-05) 12.fountain',bk=auditStub.backupBaseOf('Act 1/Drafts/'+t+'.fountain')+' 2026-12-31 16-14-05.markdown.json';
+    ok(t.length>0&&t===ch.repeat(t.length/ch.length)&&[dated,savingName(dated),savingName(bk),'.'+styleName('Act 1__Drafts__'+t+'.fountain')+'.json.saving'].every(fits),'a very long title in '+what+' makes a name every system can hold, with its backups and everything else kept for it ('+bytesOf(t)+' bytes, no letter cut in half)');
+  }
+  ok(cutName('Night Owl')==='Night Owl'&&styleName('Archive__Draft.fountain')==='Archive__Draft.fountain'&&auditStub.backupBaseOf('Act 1/Pilot.fountain')==='Act 1 - Pilot'&&savingName('A.fountain')==='.A.fountain.saving','ordinary names are left exactly as they were');
+  const deep='Folder with a long name/'.repeat(12),k1=keyName(deep+'A',213),k2=keyName(deep+'B',213);
+  ok(k1!==k2&&k1===keyName(deep+'A',213)&&bytesOf(k1)<=213,'two files many folders deep never share a backup or styling name');
+  ok(fits(savingName('夜'.repeat(82)+'.fountain'))&&/\.fountain\.saving$/.test(savingName('夜'.repeat(82)+'.fountain')),'and a file from elsewhere whose name is already at the limit can still be saved');
+}
 // writeText (native.js) itself, on a pretend disk with the installed app's rules
 {
   const src=fs.readFileSync(path.join(root,'src/native.js'),'utf8'),a=src.indexOf('export async function writeText('),body=src.slice(a+7,src.indexOf('\n}',a)+2)
@@ -445,9 +458,11 @@ fs.unlinkSync(path.join(tmp,"SunsetNights (Pat's conflicted copy 2026-12-13).fou
     const d={files:{'/d/Foo.fountain':'old'},allowed:new Set(o.allowed),asked:[],log:[]};
     const may=p=>{if(!d.allowed.has(p))throw 'forbidden path: '+p+', maybe it is not allowed on the scope'};
     const fsx={writeTextFile:async(p,t)=>{may(p);d.log.push('write '+p);if(o.full&&t){d.files[p]=t.slice(0,3);throw 'No space left on device (os error 28)'}d.files[p]=t},
-      rename:async(f,t)=>{may(f);may(t);d.log.push('swap');d.files[t]=d.files[f];delete d.files[f]}};
-    const core={invoke:async(c,v)=>{d.asked.push(c+' '+v.path);if(o.refuse)return false;d.allowed.add('/d/.Foo.fountain.saving');return true}};
-    d.write=new Function('fsx','core','isTauri','W',body+'\nreturn writeText')(fsx,core,()=>true,null);return d;
+    };
+    const core={invoke:async(c,v)=>{
+      if(c==='finish_save'){may(v.tmp);d.log.push('swap');d.files[v.path]=d.files[v.tmp];delete d.files[v.tmp];return}
+      d.asked.push(c+' '+v.path);if(o.refuse)return false;d.allowed.add('/d/.Foo.fountain.saving');return true}};
+    d.write=new Function('fsx','core','isTauri','W','savingName',body+'\nreturn writeText')(fsx,core,()=>true,null,namesStub.savingName);return d;
   };
   const both=['/d/Foo.fountain','/d/.Foo.fountain.saving'];
   let d=disk({allowed:both});await d.write('/d/Foo.fountain','new');
@@ -458,8 +473,8 @@ fs.unlinkSync(path.join(tmp,"SunsetNights (Pat's conflicted copy 2026-12-13).fou
   ok(d.files['/d/Foo.fountain']==='two'&&d.asked.join()==='allow_saving /d/Foo.fountain','a screenplay opened on its own (the only file there InText may touch) can be saved: its .saving file is asked for, once');
   d=disk({allowed:[],refuse:true});err=await d.write('/d/Foo.fountain','x').then(()=>null,e=>e);
   ok(/forbidden path/.test(err)&&d.files['/d/Foo.fountain']==='old','and a file InText was never given stays out of reach');
-  const lib=fs.readFileSync(path.join(root,'src-tauri/src/lib.rs'),'utf8'),f=lib.slice(lib.indexOf('fn allow_saving'),lib.indexOf('fn saving_name'));
-  ok(/scope\.is_allowed\(p\) && scope\.allow_file/.test(f)&&!/allow_directory/.test(f),'allow_saving gives that one file, and only beside one the page may already write');
+  const lib=fs.readFileSync(path.join(root,'src-tauri/src/lib.rs'),'utf8'),f=lib.slice(lib.indexOf('fn allow_saving'),lib.indexOf('fn is_saving'));
+  ok(/is_saving\(p, t\) && scope\.is_allowed\(p\) && scope\.allow_file/.test(f)&&!/allow_directory/.test(f),'allow_saving gives that one file, and only beside one the page may already write');
 }
 ok(fs.existsSync(path.join(root,'docs/FILE-FORMAT.md'))&&/"version": 1/.test(fs.readFileSync(path.join(root,'docs/FILE-FORMAT.md'),'utf8'))&&C('BINDER_FORMAT')===1,'the Binder format is documented, and the code and the documentation agree on its number');
 // -- the Binder format: a Binder from a newer InText, and fields this version doesn't know
@@ -826,7 +841,7 @@ section('Binders found on this computer, and the All binders view');
   const removed=await shelfM.scanShelf(async p=>!p.startsWith('/x/zeta'));
   ok(removed.includes('/x/zeta')&&!shelfM.shelf().includes('/x/zeta'),'a found binder that disappears is dropped at the next launch too');
   const bsrc=fs.readFileSync(path.join(root,'src/boot.js'),'utf8'),rs=fs.readFileSync(path.join(root,'src-tauri/src/lib.rs'),'utf8');
-  ok(/invoke\('find_binders'\)/.test(bsrc)&&/setFound/.test(bsrc)&&/fn find_binders/.test(rs)&&/generate_handler!\[set_dock_icon, allow_saving, free_space, find_binders(, make_bible(, rename_shelf_item, duplicate_shelf_item, trash_shelf_item, show_in_folder)?, trash_moved_binder)?(, leave_bible, trash_bible)?(, email_file)?(, move_to_trash)?(, trash_moved_loose)?(, binder_trash, empty_binder_trash)?(, report_problem)?(, open_guide)?(, open_releases)?(, install_version)?\]/.test(rs),'launch runs the binder search in the background and puts what it finds on the shelf');
+  ok(/invoke\('find_binders'\)/.test(bsrc)&&/setFound/.test(bsrc)&&/fn find_binders/.test(rs)&&/generate_handler!\[set_dock_icon, allow_saving, finish_save, free_space, find_binders(, make_bible(, rename_shelf_item, duplicate_shelf_item, trash_shelf_item, show_in_folder)?, trash_moved_binder)?(, leave_bible, trash_bible)?(, email_file)?(, move_to_trash)?(, trash_moved_loose)?(, binder_trash, empty_binder_trash)?(, report_problem)?(, open_guide)?(, open_releases)?(, install_version)?\]/.test(rs),'launch runs the binder search in the background and puts what it finds on the shelf');
   // the app's view of the shelf and the All binders view
   const other=fs.mkdtempSync(path.join(os.tmpdir(),'intext-other-'));fs.mkdirSync(path.join(other,'.binder'));fs.mkdirSync(path.join(other,'Act 1'));
   fs.writeFileSync(path.join(other,'Act 1','Pilot.fountain'),'INT. A - DAY\n');fs.writeFileSync(path.join(other,'Ideas.md'),'# x\n');
@@ -1300,7 +1315,7 @@ console.log('\nBug hunt fixes');
   ok(seq('Title: X').every(x=>x==='Title: X\n\n')&&seq('Title: X\n\n\n').every(x=>x==='Title: X\n\n'),'a screenplay with only a title page saves the same every time (it gained a blank line on each save)');
   ok(save('Title: X\n\nINT. A - DAY\n')==='Title: X\n\nINT. A - DAY\n','with a script below it, the title page and its blank line are untouched');
   const mj=fs.readFileSync(path.join(root,'src/main.js'),'utf8'),cn=mj.match(/function cleanName\(s\)\{[^\n]*\}/)[0];
-  const cleanName=new Function('s',cn.replace(/^function cleanName\(s\)\{/,'').replace(/\}$/,''));
+  const cleanName=new Function('cutName','s',cn.replace(/^function cleanName\(s\)\{/,'').replace(/\}$/,'')).bind(null,namesStub.cutName);
   ok(cleanName('.hidden')==='hidden'&&cleanName(' ..Draft')==='Draft'&&cleanName('Act 1.5')==='Act 1.5'&&cleanName('A/B: Test?')==='AB Test','a name can\'t start with a dot (a hidden file the Binder wouldn\'t list): ".hidden" is saved as "hidden"');
   const {fountainToFdx}=await import(pathToFileURL(path.join(root,'src/fdx.js')).href);
   const x=fountainToFdx('INT. A - DAY\n\nBro\u0000ken \uD83D text\u0007 here.\n');
@@ -2212,7 +2227,7 @@ section('Title pages: any capitalization, repairs, title pages further down, tex
   ok(/agreed=true;\n\s*await readyToRestart\(up\.version\);/.test(mjs)&&/async function readyToRestart\(version,auto\)\{\n\s*await flush\(\);/.test(mjs)&&/if\(agreed\)failedAt=e;/.test(mjs)&&/if\(failedAt\)updateFailed\(/.test(mjs),'a quiet update check stays quiet, but a failed install after "Install and restart" says so (and offers Try again and the release page)');
   {  // readyToRestart, run for real: saved first, then where the writer is (a Binder, or a loose screenplay), auto only when automatic
     const fn=mjs.slice(mjs.indexOf('async function readyToRestart('),mjs.indexOf('async function checkForUpdate('));
-    const st=new Map(),order=[],sb={store:(k,v)=>{order.push('store');st.set(k,v)},flush:async()=>{order.push('flush')},loose:false,binder:'/b/Night Owl',filePath:'/b/Night Owl/Pilot.fountain'};
+    const st=new Map(),order=[],sb={store:(k,v)=>{order.push('store');st.set(k,v)},closeCardPanel:async()=>true,flush:async()=>{order.push('flush')},loose:false,binder:'/b/Night Owl',filePath:'/b/Night Owl/Pilot.fountain'};
     vm.createContext(sb);vm.runInContext(fn,sb);
     await vm.runInContext("readyToRestart('9.9.9')",sb);const r1=JSON.parse(st.get('fountain:resume'));
     sb.loose=true;sb.filePath='/d/Loose.fountain';await vm.runInContext("readyToRestart('9.9.9',true)",sb);const r2=JSON.parse(st.get('fountain:resume'));

@@ -18,12 +18,21 @@ the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, fo
 - When a save fails, InText only says it keeps a copy once that copy is really written (in the apps, to a file of its own), and
   **Save a copy elsewhere…** puts one wherever you like. On a phone, it copies the text. Closing the window offers it too.
 - Timed backups say when they stop working, and when they work again.
+- A Scene or Character Card that can't be saved is looked after like the screenplay: the strip says so by name, a safety copy is
+  kept, it's tried again every 15 seconds, and closing it asks first. After a crash, opening the card offers what wasn't saved.
+- The installed apps wait until a save is really on the disk before it replaces the old file, so a power cut just after one can't
+  leave an empty file.
 - Copying a Binder or bringing in a Bible checks there's room first, rather than stopping halfway.
 
 ### Fixed
 - The desktop apps couldn't save, or rename from the Binder tab, a screenplay opened on its own from outside a Binder (Open
   Screenplay…) unless it was in Documents › InText, or somewhere InText already had access to.
 - The installed apps didn't write words added to Your Dictionary to disk.
+- Changes to a card that couldn't be saved were lost when the card, or InText, was closed.
+- Very long titles in languages whose letters take more room (Russian, Japanese, Hindi and many more) made names Linux, Android
+  and most servers refuse, so the screenplay couldn't be saved.
+- Saving a screenplay that's a symbolic link replaced the link with a separate file. Now the file it stands for is saved.
+- Saving reset a file's permissions and, on a Mac, its Finder tags and creation date.
 - Save (Ctrl/Cmd+S) said "Saved" when the save had been called off, and stopped trying after one that failed.
 - A save cut short by a full disk no longer leaves part of the text behind in its hidden .saving file.
 

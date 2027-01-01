@@ -444,7 +444,8 @@ decided to update itself. I've been there. Never again. A timecoded backup copy 
 - **Red (✕)** means storage is full, or a save failed and your latest changes aren't safely kept. Free up some space, or press
   **Save a copy elsewhere…** and put one on another drive (on a phone, **Copy the text**, to paste somewhere else).
 
-InText tries a failed save again every 15 seconds, and the strip goes when one works. The file itself is never left half-written:
+InText tries a failed save again every 15 seconds, and the strip goes when one works. A card open beside the screenplay is
+looked after the same way. The file itself is never left half-written:
 until a save works, it's still your last good one. Copying a Binder, or bringing one in, checks for room before it starts.
 Chrome and Edge don't tell web apps how much room is really left, so there you're only told once something can't be saved.
 

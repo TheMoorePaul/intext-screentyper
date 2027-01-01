@@ -2,6 +2,7 @@
 import {repairTop} from './titlepage.js';
 import {listLinks,resolveRel} from './cards.js';
 import {parse} from './parser.js';
+import {keyName} from './names.js';
 
 // ---- Names that break on other computers ----
 // Windows refuses < > : " / \ | ? * and control characters in a name, a name ending in a dot or a space, and its old device
@@ -24,7 +25,8 @@ export function backupOwner(file){
   return m?{base:m[1],ext:m[2]}:null;
 }
 // The backup name of a file in the Binder (as main.js backupBase): its path, folders joined with " - ", no extension
-export const backupBaseOf=rel=>String(rel).replace(/\.[^./]+$/,'').replace(/\//g,' - ');
+// (213 bytes leaves room for the date, the extension and the styling file's own, in a name of 255: names.js)
+export const backupBaseOf=rel=>keyName(String(rel).replace(/\.[^./]+$/,'').replace(/\//g,' - '),213);
 
 // ---- Thinning backups ----
 // A backup is made when a file opens and every 30 minutes (Settings › Saving) while it changes, so a screenplay worked on for a year piles up

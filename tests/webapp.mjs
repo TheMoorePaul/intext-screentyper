@@ -1635,7 +1635,7 @@ try{
     const type=async t=>{await js(`document.querySelector('.cm-content').focus()`);await send('Input.insertText',{text:t})};
     const put=(p,text)=>js(`(async()=>{let d=await navigator.storage.getDirectory();const q=${JSON.stringify(p)}.split('/'),n=q.pop();for(const x of q)d=await d.getDirectoryHandle(x,{create:true});const w=await (await d.getFileHandle(n,{create:true})).createWritable();await w.write(${JSON.stringify(text)});await w.close()})()`);
     const get=p=>js(`(async()=>{try{let d=await navigator.storage.getDirectory();const q=${JSON.stringify(p)}.split('/'),n=q.pop();for(const x of q)d=await d.getDirectoryHandle(x);return await (await (await d.getFileHandle(n)).getFile()).text()}catch(e){return null}})()`);
-    await put('Tight/.binder/binder.json','{"app":"InText","version":1,"kind":"feature","backups":{"mode":"age","days":30}}');await put('Tight/Tight.fountain','Title: Tight\n\nINT. CLOSET - DAY\n\nNo room.\n');
+    await put('Tight/.binder/binder.json','{"app":"InText","version":1,"kind":"feature","backups":{"mode":"age","days":30}}');await put('Tight/Tight.fountain','Title: Tight\n\nINT. CLOSET - DAY\n\nNo room.\n\nMAYA\nNone at all.\n');
     // (Chrome never gives the real figure, for privacy; a browser that does is played here. The full part below is real.)
     const est=await send('Page.addScriptToEvaluateOnNewDocument',{source:`navigator.storage.estimate=async()=>({usage:9e6,quota:9e6+120*1048576})`});
     await load();await js(`document.querySelector('#spRecent .rc[data-p$="/Tight"]').click()`);await until(`document.getElementById('splash').classList.contains('closed')`);await sleep(1500);
@@ -1659,6 +1659,24 @@ try{
     await send('Emulation.clearDeviceMetricsOverride');await sleep(300);
     await limit(null);await type('Room again. ');await until(`document.getElementById('space').hidden`,15000);await sleep(500);
     ok(!(await strip()).on&&/Room again/.test(await get('Tight/Tight.fountain')||''),'once there’s room the next save goes through, with everything written meanwhile, and the strip goes');
+    // a card beside the screenplay is looked after the same way: it once got a passing message, and closing it lost the changes
+    const shownAsk=()=>js(`document.getElementById('ask').hidden?'':document.getElementById('askT').textContent`),pick=t=>js(`(()=>{const b=[...document.querySelectorAll('#ask button')].find(b=>b.offsetParent&&b.textContent.startsWith(${JSON.stringify(t)}));if(b)b.click();return !!b})()`);
+    const openMaya=async()=>{await infobar('c');await js(`document.querySelector('#list .rn[data-rn="MAYA"]').click()`);await until(`!document.getElementById('cardp').hidden`);await sleep(500)};
+    const inCard=async t=>{await js(`document.querySelector('#cardpEd .cm-content').focus()`);await send('Input.insertText',{text:t})};
+    await put('Tight/Characters/Maya.md','# Maya\n\nClaustrophobic.\n');
+    await openMaya();await limit(0);await inCard('Afraid of lifts. '.repeat(400));await until(`document.getElementById('space').className==='red'&&!document.getElementById('space').hidden`,15000);x=await strip();
+    ok(/your latest changes to “Maya” aren’t safely kept/.test(x.text)&&x.copy&&!x.close,'a card that can’t be saved gets the strip too, by name ('+x.text+')');
+    await js(`document.getElementById('cardpX').click()`);await until(`!document.getElementById('ask').hidden`);
+    ok(/“Maya” couldn’t be saved/.test(await shownAsk())&&await js(`[...document.querySelectorAll('#ask button')].some(b=>/Save a copy elsewhere/.test(b.textContent))`),'closing it asks first, and offers a copy elsewhere');
+    await js(`document.getElementById('askX').click()`);await sleep(300);
+    ok(await js(`!document.getElementById('cardp').hidden&&/Afraid of lifts/.test(document.querySelector('#cardpEd .cm-content').innerText)`),'canceling keeps it open, with everything in it');
+    // InText gone at that moment: the next time the card opens, its changes are offered back
+    await limit(null);await load();await js(`document.querySelector('#spRecent .rc[data-p$="/Tight"]').click()`);await until(`document.getElementById('splash').classList.contains('closed')`);await sleep(1500);
+    await js(`document.getElementById('auditd').hidden||document.getElementById('auditX').click()`);await sleep(400);
+    await openMaya();await until(`!document.getElementById('ask').hidden`);ok(/Unsaved changes found/.test(await shownAsk()),'after a crash, opening the card offers what wasn’t saved');
+    await pick('Restore');await sleep(1500);ok(/Afraid of lifts/.test(await get('Tight/Characters/Maya.md')||'')&&/Claustrophobic/.test(await get('Tight/Characters/Maya.md')||''),'and Restore puts it in the card, and in its file');
+    await inCard('Fine now. ');await js(`document.getElementById('cardpX').click()`);await sleep(700);
+    ok(await js(`document.getElementById('cardp').hidden&&document.getElementById('ask').hidden`)&&/Fine now/.test(await get('Tight/Characters/Maya.md')||'')&&await js(`!Object.keys(localStorage).some(k=>/^fountain:unsaved:.*Maya/.test(k)&&localStorage[k])`),'a card that saves closes without a question, and no old copy is left behind');
   }
   ok(await js(`window.__csp.length===0`),'still nothing blocked after using it (Binders, the Trash, the service worker)'+(await js(`window.__csp.join(', ')`).then(x=>x?': '+x:'')));
   // anything marked hidden really is hidden (a display rule in the stylesheet can override the hidden attribute; modals fade out instead)

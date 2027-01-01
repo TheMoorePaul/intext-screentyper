@@ -64,6 +64,11 @@ try{
   r=await (await fetch(B+'/api/fs/space',{headers:C})).json();ok(r===null||(r.total>0&&r.free>=0&&r.free<=r.total&&Object.keys(r).join()==='free,total'),'it says how much room its disk has, and nothing else about it');
   ok((await fetch(B+'/api/fs/space',{headers:H})).status===401,'only to someone signed in');
 
+  // a save keeps who may read the file, and a name at the system's limit still saves
+  fs.writeFileSync(path.join(data,'Private.fountain'),'a');fs.chmodSync(path.join(data,'Private.fountain'),0o600);
+  r=await fetch(B+'/api/fs/write?p=Private.fountain',{method:'PUT',headers:C,body:'b'});ok(r.ok&&fs.readFileSync(path.join(data,'Private.fountain'),'utf8')==='b'&&(fs.statSync(path.join(data,'Private.fountain')).mode&0o777)===0o600,'a file kept private stays private when it\'s saved');
+  {const n='夜'.repeat(82)+'.fountain';r=await fetch(B+'/api/fs/write?p='+encodeURIComponent(n),{method:'PUT',headers:C,body:'x'});ok(r.ok&&fs.readFileSync(path.join(data,n),'utf8')==='x','and a file with the longest name the system allows can be saved');fs.unlinkSync(path.join(data,n));fs.unlinkSync(path.join(data,'Private.fountain'))}
+
   // saving
   r=await fetch(B+'/api/fs/write?p='+encodeURIComponent('Pilot/Scene 1.fountain'),{method:'PUT',headers:C,body:'INT. DINER - NIGHT\n'});
   ok(r.ok&&fs.readFileSync(path.join(data,'Pilot/Scene 1.fountain'),'utf8')==='INT. DINER - NIGHT\n','a save writes the file into the data folder, folders made as needed');

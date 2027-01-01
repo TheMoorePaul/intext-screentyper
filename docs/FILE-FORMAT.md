@@ -218,6 +218,13 @@ Two things are added:
 - The browser's storage also holds `.config` (the central `.binder` for screenplays opened on their own) and `Documents/InText`
   (where new loose screenplays go), as the app does in its configuration folder and Documents.
 
+## Long names
+
+Names InText makes, and names typed into it, stop at 160 bytes (160 letters in English, about 80 in Russian, 53 in Japanese):
+Linux, Android and most servers allow 255 for a whole name, and backups add a date. When a backup's or a styling file's name,
+built from the path, is too long even so (folders many levels deep), it's cut short and ends in `~` and eight characters made
+from the whole path (`src/names.js`).
+
 ## Getting your work back
 
 InText saves about a second after you stop typing. Things that can still go wrong, and what happens:
@@ -225,7 +232,7 @@ InText saves about a second after you stop typing. Things that can still go wron
 | What happened | What InText does | What you do |
 | --- | --- | --- |
 | The app crashed, the computer lost power, or you quit in the second before a save | Unsaved changes are also kept in InText's own storage until the file is saved. Next time you open that file, InText offers them back. | Choose **Restore my unsaved changes**, or **Keep the file as it is** (the unsaved text then goes to Backups). |
-| A save was interrupted halfway | Saves are written to a hidden `.<name>.saving` file first, which then replaces the real file in one step. The real file is never half-written. | Nothing. |
+| A save was interrupted halfway | Saves are written to a hidden `.<name>.saving` file first, which replaces the real file in one step once it's safely on the disk. The real file is never half-written. | Nothing. |
 | The disk is full, the folder went away (an unplugged drive), or there's no permission | The file stays as it was at the last good save. A strip along the bottom says what's wrong and whether InText holds a safety copy (red if it doesn't, or if storage is full), and it tries again every 15 seconds. Closing the window asks first. | Free some space or reconnect the drive, or **Save a copy elsewhere…**; InText says **Saved** when it works again. |
 | Someone else (or a sync service) changed the file while you had unsaved edits | InText merges the two, and asks only about paragraphs or speeches you both changed. Both versions go to Backups. You can also choose one whole version, or keep both as separate files. | Choose, if it asks. |
 | Someone else changed it while you had nothing unsaved | InText puts the version you had in Backups, then loads theirs and says so. If Backups can't be written, it loads nothing. | Nothing. |

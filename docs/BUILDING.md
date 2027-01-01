@@ -44,6 +44,7 @@ Where things live (each file starts with a comment saying what it's for, and why
 - `src/meta.js`  the title page block; `src/episode.js` Series episodes on the title page; `src/margins.js` and
   `src/comments.js` comments in the margins
 - `src/pictures.js`  how a picture is written in a screenplay and in a note; `src/today.js` and `src/todaybox.js` the Today count
+- `src/names.js`  how long a file's name may be, and the names InText builds itself
 - `src/space.js`  running out of storage: the yellow or red strip, and what it says
 - `src/markdown.js` notes' Markdown styling; `src/emphasis.js` Fountain's bold, italic and underline; `src/folding.js`
   collapsing scenes; `src/scenes.js` scene lengths and running time; `src/complete.js` suggestions while you type a cue or a

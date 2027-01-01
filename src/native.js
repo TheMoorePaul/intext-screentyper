@@ -29,6 +29,7 @@ export const ANDROID_STORAGE='/storage/emulated/0';
 let folderBrowser=null;
 import {TREE_FILES,TREE_DIRS,TREE_SKIP,treeBudget,tooBig} from './limits.js';
 import {sizeText} from './space.js';
+import {savingName} from './names.js';
 export const setFolderBrowser=fn=>{folderBrowser=fn};
 
 // Ask for a file and return {file, path}. Wrapping the bytes in a File lets the existing importer (which expects a
@@ -93,17 +94,16 @@ function download(name,data){
 // text, and the next save reuses it. (Every InText file goes through here: screenplays, notes, and the files in .binder.)
 export async function writeText(path,text){
   if(!isTauri())return (await W()).writeText(path,text);
-  const {writeTextFile,rename}=await import('@tauri-apps/plugin-fs');
+  const {writeTextFile}=await import('@tauri-apps/plugin-fs');
   const cut=Math.max(path.lastIndexOf('/'),path.lastIndexOf('\\'))+1;
-  const tmp=path.slice(0,cut)+'.'+path.slice(cut)+'.saving';
+  const tmp=path.slice(0,cut)+savingName(path.slice(cut)),{invoke}=await import('@tauri-apps/api/core');
   try{
     try{await writeTextFile(tmp,text)}
     catch(e){
       // A screenplay opened on its own, outside any Binder: InText may touch that one file, not the hidden one beside it, until
       // it asks (allow_saving in lib.rs, which remembers the answer).
       if(!/forbidden path/i.test(String((e&&e.message)||e)))throw e;
-      const {invoke}=await import('@tauri-apps/api/core');
-      if(!(await invoke('allow_saving',{path})))throw e;
+      if(!(await invoke('allow_saving',{path,tmp})))throw e;
       await writeTextFile(tmp,text);
     }
   }
@@ -112,7 +112,9 @@ export async function writeText(path,text){
     // doesn't offer half a screenplay as an unfinished save.
     await writeTextFile(tmp,'').catch(()=>{});throw e;
   }
-  await rename(tmp,path);
+  // The swap itself is done in lib.rs: it waits until the text is really on the disk, keeps what the file had (who may read it,
+  // its tags, when it was made), and follows a link to the file it stands for.
+  await invoke('finish_save',{path,tmp});
 }
 // Room left where a folder is: {free, total} in bytes, or null when it can't be known (see space.js for what it's used for)
 export async function freeSpace(path){

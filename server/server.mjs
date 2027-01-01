@@ -140,9 +140,12 @@ const kindOf=async abs=>{try{const s=await fsp.stat(abs);return s.isDirectory()?
 // Atomic save: write ".Name.saving" next to the file, flush it to disk, then rename it over the real one
 async function atomicWrite(abs,bytes){
   await fsp.mkdir(path.dirname(abs),{recursive:true});
-  const tmp=path.join(path.dirname(abs),'.'+path.basename(abs)+'.saving');
+  // (as src/names.js savingName: a name already as long as the system allows loses its end, never past the middle of a letter)
+  const x=path.extname(abs),ext=x.length<=13?x:'';let stem=path.basename(abs,ext);
+  while(Buffer.byteLength(stem+ext)>246)stem=Array.from(stem).slice(0,-1).join('');
+  const tmp=path.join(path.dirname(abs),'.'+stem+ext+'.saving'),was=await fsp.stat(abs).catch(()=>null);
   const fh=await fsp.open(tmp,'w');
-  try{await fh.writeFile(bytes);await fh.sync()}
+  try{await fh.writeFile(bytes);if(was)await fh.chmod(was.mode&0o777).catch(()=>{});await fh.sync()}
   catch(e){await fh.truncate(0).catch(()=>{});throw e}               // (a full disk: the piece that fitted is no use, and its room is)
   finally{await fh.close()}
   await fsp.rename(tmp,abs);
