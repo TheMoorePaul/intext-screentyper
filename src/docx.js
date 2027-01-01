@@ -12,7 +12,7 @@
 //
 // A .docx is a zip of XML parts; zipSync (fflate, already here for Binders) packs it.
 import {zipSync,strToU8} from 'fflate';
-import {rcleanC,upR,CB,IND,WID,COLS,CONTD,contCue} from './pdf.js';
+import {rcleanC,upR,wrapR,CB,IND,WID,COLS,LINES,CONTD,contCue} from './pdf.js';
 import {episodeLines} from './episode.js';
 // (every piece of text and every name goes through escXml: escaped, and without the characters XML can't hold)
 import {escXml as esc} from './html.js';
@@ -73,26 +73,33 @@ const para=(style,inner,pPr='')=>'<w:p><w:pPr><w:pStyle w:val="'+style+'"/>'+pPr
 const breakBefore=p=>p.replace(/(<w:pPr><w:pStyle w:val="[^"]*"\/>(<w:keepNext\/>)?)/,'$1<w:pageBreakBefore/>');
 
 // The title page: centered a third of the way down (as the PDF's, line 16), the contact in the bottom left corner and the
-// draft date and notes in the bottom right (each in a frame anchored to the foot of the page, as Word's own templates do).
+// draft date and notes in the bottom right. Every line is one line of the page (wrapped here, as in the PDF), so the corners are
+// placed by counting lines: the space above their first line brings them to the foot of the page. They were once in frames pinned
+// there, which Word for the web and other apps ignore, and the date came straight after the author.
 function titleXml(m,opts,last){
-  const lines=v=>String(v||'').split('\n').map(l=>l.trim()).filter(Boolean);
-  const rich=(l,up)=>{const r=rcleanC(l);return up?upR(r):r};
-  const out=[];let gap=15;
-  const mid=(v,before,up)=>lines(v).forEach((l,k)=>{out.push(para('TitlePage',runsXml(rich(l,up),opts),'<w:spacing w:before="'+((k?0:before)*LINE)+'"/>'));});
-  mid(m.title,gap,true);
+  const rows=(v,w,up)=>String(v||'').split('\n').map(l=>l.trim()).filter(Boolean).flatMap(l=>wrapR(up?upR(rcleanC(l)):rcleanC(l),w));
+  const gapXml=n=>n?'<w:spacing w:before="'+n*LINE+'"/>':'',blank={t:'',s:[]};
+  const out=[];let ln=0;                                                // lines used so far
+  const mid=(v,before,up)=>rows(v,COLS,up).forEach((l,k)=>{const g=k?0:before;out.push(para('TitlePage',runsXml(l,opts),gapXml(g)));ln+=g+1});
+  mid(m.title,16,true);
   if(m.subtitle)mid(m.subtitle,1);
   episodeLines(m).forEach((l,k)=>mid(l,k?0:1));
   if(m.credit)mid(m.credit,2);
   const au=m.author||m.authors;if(au)mid(au,1);
   if(m.source)mid(m.source,2);
-  const frame=x=>'<w:framePr w:w="'+(TEXTW/2-TW)+'" w:hAnchor="margin" w:vAnchor="margin" w:xAlign="'+x+'" w:yAlign="bottom"/>';
-  const left=[...lines(m.contact),...(m.copyright?['',...lines(m.copyright)]:[])];
-  const right=[...lines(m.notes),...(m['draft date']?[...(m.notes?['']:[]),...lines(m['draft date'])]:[])];
-  left.forEach(l=>out.push('<w:p><w:pPr><w:pStyle w:val="Normal"/>'+frame('left')+'</w:pPr>'+runsXml(rcleanC(l),opts)+'</w:p>'));
-  right.forEach(l=>out.push('<w:p><w:pPr><w:pStyle w:val="Normal"/>'+frame('right')+'<w:jc w:val="right"/></w:pPr>'+runsXml(rcleanC(l),opts)+'</w:p>'));
-  // the page ends with the section: no header on the title page, and the screenplay's pages are numbered from 1 after it.
-  // The section's mark goes in a paragraph of its own: in the last corner's frame it would take the corners to the next page.
-  if(last&&out.length)out.push('<w:p><w:pPr><w:pStyle w:val="Normal"/>'+sectPr(false)+'</w:pPr></w:p>');
+  const left=rows(m.contact,30).concat(m.copyright?[blank,...rows(m.copyright,30)]:[]);
+  const right=rows(m.notes,30).concat(m['draft date']?[...(m.notes?[blank]:[]),...rows(m['draft date'],30)]:[]);
+  // (they end a line above the margin: an app that measures a line a hair taller would otherwise push the last to a new page)
+  const n=Math.max(left.length,right.length),first=Math.max(1,LINES-1-n-ln);
+  for(let k=0;k<n;k++){
+    const l=left[k-n+left.length]||blank,r=right[k-n+right.length]||blank,g=gapXml(k?0:first);
+    // one side only: an ordinary line, set left or right. Both: the right one at a tab stop on the right margin.
+    out.push(l.t&&r.t?para('Normal',runsXml(l,opts)+'<w:r><w:tab/></w:r>'+runsXml(r,opts),'<w:tabs><w:tab w:val="right" w:pos="'+TEXTW+'"/></w:tabs>'+g)
+      :para('Normal',runsXml(l.t?l:r,opts),g+(r.t?'<w:jc w:val="right"/>':'')));
+  }
+  // the page ends with the section, marked in its last line: no header on the title page, and the screenplay's pages are numbered
+  // from 1 after it
+  if(last&&out.length)out[out.length-1]=out[out.length-1].replace('</w:pPr>',sectPr(false)+'</w:pPr>');
   return out;
 }
 function sectPr(numbered){

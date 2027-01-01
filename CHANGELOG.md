@@ -17,6 +17,8 @@ the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, fo
 - Android: the same kept Open Screenplay, imports, Yeeted Binders and fonts from knowing what was chosen. A screenplay in the phone's
   own storage opens where it is; one from a cloud drive is copied in.
 - A picture whose name has the wrong ending (a JPEG called .png) is taken for what it is. A HEIC photo is refused with the reason.
+- Export to Word: the draft date and notes, and the contact and copyright, could come straight after the author instead of at the foot
+  of the title page, depending on the app that opened the file (Word for the web, for one). They're placed without frames now.
 
 ## [0.49.2] - 2026-12-31
 

@@ -2890,6 +2890,15 @@ section('Opening a PDF or laid-out text: this screenplay, exported and read back
   const nScenes=orig.filter(e=>/^scene\t/.test(e)).length,nChars=orig.filter(e=>/^char\t/.test(e)).length;
   ok((docXml.match(/<w:pStyle w:val="SceneHeading"\/>/g)||[]).length===nScenes&&(docXml.match(/<w:pStyle w:val="Character"\/>/g)||[]).length===nChars,'one Scene Heading paragraph for each of the '+nScenes+' scenes, one Character for each of the '+nChars+' speeches');
   ok(/<w:titlePg\/>/.test(docXml)&&/<w:pgNumType w:start="1"\/>/.test(docXml)&&/ PAGE /.test(dtx('word/header1.xml')),'page numbers in the header, from the second page of the screenplay (as the PDF)');
+  // the title page's corners reach the foot of the page by counting lines, not in frames (Word for the web ignores those, and put
+  // the date straight after the author)
+  {
+    const xml=tp=>[new TextDecoder().decode(fflateM.unzipSync(dx.buildDocx(Object.assign(itemsM.slice(0,3),{meta:tp}),{}))['word/document.xml'])];
+    const upTo=d=>{const ps=[...d.slice(0,d.indexOf('<w:sectPr>')).matchAll(/<w:pPr>/g)].length,t=d.slice(0,d.indexOf('</w:sectPr>')+400).split('</w:p>').slice(0,ps);return t.reduce((n,p)=>n+1+(+(/w:before="(\d+)"/.exec(p)||[0,0])[1])/240,0)};
+    const base={title:'Rent Check Hero',credit:'Written by',author:'Paul Edward Moore'},T=[[{...base,'draft date':'January 1, 2027'}],[{...base,contact:'A\nB\nC','draft date':'January 1, 2027',notes:'Blue draft'}],[{...base,contact:'paul@example.com'}],[{...base,subtitle:'Pilot',copyright:'2027 Me',contact:'x','draft date':'May 1'}]].map(x=>x[0]);
+    const lines=T.map(t=>upTo(xml(t)[0]));
+    ok(lines.every(n=>n===53)&&!/framePr/.test(xml(T[1])[0]),'in Word, the draft date and contact end at the foot of the title page, in any app that opens it '+(lines.every(n=>n===53)?'':lines.join()));
+  }
   // the order Word insists on in a paragraph's properties
   const order=['pStyle','keepNext','pageBreakBefore','framePr','tabs','spacing','ind','jc','sectPr'];
   const bad=[...docXml.matchAll(/<w:pPr>(.*?)<\/w:pPr>/g)].map(m=>[...m[1].matchAll(/<w:(\w+)/g)].map(x=>x[1]).filter(n=>order.includes(n))).find(l=>l.some((n,k)=>k&&order.indexOf(n)<order.indexOf(l[k-1])));

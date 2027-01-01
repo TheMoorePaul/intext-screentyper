@@ -176,7 +176,9 @@ export function docxToFountain(doc,stylesDoc){
     // tenth of an inch a space)
     const lead=(plain.match(/^[\t ]*/)||[''])[0];
     const left=(ind?wnum(ind,'left','start'):(st.left||0))+(ind?wnum(ind,'firstLine'):0)+[...lead].reduce((n,c)=>n+(c==='\t'?TWIP/2:TWIP/10),0);
-    ps.push({text:text.replace(/^[\t ]+/,'').replace(/[\t ]+$/,'').replace(/\t/g,' '),plain:plain.trim(),left,jc:(jc&&jc.getAttributeNS(W,'val'))||st.jc||'',type:st.type,brk,dual});
+    ps.push({text:text.replace(/^[\t ]+/,'').replace(/[\t ]+$/,'').replace(/\t/g,' '),plain:plain.trim(),left,jc:(jc&&jc.getAttributeNS(W,'val'))||st.jc||'',type:st.type,brk,dual,
+      // (a line with something at a right-hand tab stop: a title page's two corners side by side, as InText writes them)
+      corners:(Array.from((wkid(pPr,'tabs')||{childNodes:[]}).childNodes).some(t=>t.localName==='tab'&&/^(right|end)$/.test(t.getAttributeNS(W,'val')||''))&&/^(.*\S)\s*\t\s*(\S.*)$/.exec(plain))||null});
   });
   if(!ps.some(p=>p.plain))throw new Error('empty');
   const meta=wordTitle(ps);                                            // (takes the title page's paragraphs out of ps)
@@ -187,7 +189,7 @@ export function docxToFountain(doc,stylesDoc){
 function wordTitle(ps){
   const at=ps.findIndex(p=>p.brk),scene=ps.findIndex(p=>p.type==='scene'||SCENE.test(p.plain));
   if(at<=0||(scene>=0&&scene<at))return {};
-  const page=ps.slice(0,at).filter(p=>p.plain);
+  const page=ps.slice(0,at).filter(p=>p.plain).flatMap(p=>p.corners?[{plain:p.corners[1],text:p.corners[1],jc:''},{plain:p.corners[2],text:p.corners[2],jc:'right'}]:[p]);
   if(!page.length||page.length>15)return {};
   ps.splice(0,at);ps[0].brk=false;
   // set right (a draft date, notes) is told apart from the rest; the title keeps its bold and italic
