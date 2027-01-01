@@ -480,7 +480,7 @@ whole version.
 This isn't live co-writing. InText merges when it saves and finds a change; it doesn't show someone else's typing as it happens.
 
 **Conflict copies.** When two devices save at once, Dropbox, Syncthing, Nextcloud and others keep both, one under a longer name
-("Pilot (Pat's conflicted copy …)"). The Binder tab marks it **!** and the Binder check lists it. Click the **!**, press
+("Pilot (Pat's conflicted copy …)"). The Binder tab marks it with a yellow **!** and the Binder check lists it. Click the **!**, press
 **Compare…** in the check, or choose **Compare with the original…** in its ⋯ menu to see the two together. Then:
 
 - **Merge…** puts the two together. InText looks in Backups for the version both came from. If there isn't one, it keeps whatever

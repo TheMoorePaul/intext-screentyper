@@ -262,8 +262,9 @@ $('mgo').onclick=function(){
 // A new message replaces the one showing, and gets its own full time on screen (an older message's timer can't cut it short)
 var toastT,recentProblems=[];       // the last few error messages, for Report a problem
 // act: {label, run}, a button in the message (See what came in)
-function toast(t,ms,act){
-  if(/couldn’t|could not|can’t|failed|error|not available/i.test(t)){recentProblems.push(new Date().toTimeString().slice(0,5)+' '+t);if(recentProblems.length>5)recentProblems.shift()}var el=$('toast');el.textContent=t;el.classList.toggle('act',!!act);
+// bad: something failed or needs care, so it's yellow with a ! like the storage strip, not the color every passing word has
+function toast(t,ms,act,bad){
+  if(/couldn’t|could not|can’t|failed|error|not available/i.test(t)){recentProblems.push(new Date().toTimeString().slice(0,5)+' '+t);if(recentProblems.length>5)recentProblems.shift()}var el=$('toast');el.textContent=t;el.classList.toggle('act',!!act);el.classList.toggle('bad',!!bad);
   if(act){var tb=document.createElement('button');tb.textContent=act.label;tb.onclick=function(){el.classList.remove('on');act.run()};el.appendChild(tb)}
   el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(function(){el.classList.remove('on')},ms||1600)}
 // Closing also resets the two-step 'New script' confirmation so a stale tap can't wipe the script.
@@ -505,8 +506,8 @@ async function getLanguage(code){
     mine.push({code:code,name:langName(code),version:v,license:typeof meta.license==='string'?meta.license:'see its package',on:true});
     await saveLanguages();
     toast(langName(code)+' added to spelling. It loads in the background; its words stop being underlined once it’s ready.',5000);
-    startLanguage(code).catch(function(e){toast(langName(code)+' couldn’t be loaded: '+((e&&e.message)||e)+'. Remove it, or try another.',8000)});
-  }catch(e){toast('Couldn’t get '+langName(code)+': '+((e&&e.message)||e)+'.',6000)}
+    startLanguage(code).catch(function(e){toast(langName(code)+' couldn’t be loaded: '+((e&&e.message)||e)+'. Remove it, or try another.',8000,null,true)});
+  }catch(e){toast('Couldn’t get '+langName(code)+': '+((e&&e.message)||e)+'.',6000,null,true)}
   finally{delete langBusy[code];fillLanguages().catch(failed)}
 }
 $('dictAvail').addEventListener('click',function(e){var b=e.target.closest('[data-lget]');if(b&&!b.disabled)getLanguage(b.dataset.lget)});
@@ -619,7 +620,7 @@ async function useObtainium(sure,rel){
   var apk=rel&&(rel.assets||[]).filter(function(a){return APK.test(a.name)})[0];
   var tag=apk?rel.tag_name:'v'+__APP_VERSION__,file=apk?apk.name:'InText_'+__APP_VERSION__+'_droid_aarch64.apk';
   var opened=false;try{opened=!!window.InTextObtainium.add(tag,file,earlyOn())}catch(e){}
-  if(!opened){toast('Couldn’t open Obtainium. Is it still on this phone?',5000);fillObtainium();return false}
+  if(!opened){toast('Couldn’t open Obtainium. Is it still on this phone?',5000,null,true);fillObtainium();return false}
   store(OBT,'1');apkPending=null;                        // a download waiting for the idle half hour is Obtainium's now
   toast('In Obtainium, confirm the import. Obtainium keeps InText updated from now on.',7000);
   fillObtainium();return true;
@@ -1250,7 +1251,7 @@ var images={};          // pictures: name -> {width in inches, px:[w,h]}, kept i
 var imgUrls={};         // name -> blob URL once the file has been read ('' when it is missing)
 var dictBase={binder:new Set(),central:new Set()},dictGone={binder:new Set(),central:new Set()};   // for merging dictionary edits (see saveDict)
 
-function failed(e){toast((e&&e.message)||String(e),6000)}
+function failed(e){toast((e&&e.message)||String(e),6000,null,true)}
 // Local date and time safe for file names (no colons, which Windows forbids): 2026-12-07 14-30-05
 function stamp(d){d=d||new Date();var p=function(n){return String(n).padStart(2,'0')};return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+'-'+p(d.getMinutes())+'-'+p(d.getSeconds())}
 // Characters no OS accepts in a file name taken out, and any dots or spaces it starts with: a name like ".hidden" makes a
@@ -1513,16 +1514,16 @@ function queueSave(){
 }
 // A browser too old for files (no Binders) keeps the screenplay in its small settings storage (about 5 MB, shared with InText's
 // settings). If that's full the save fails: InText makes room by letting go of settings it no longer needs (pruneStore) and
-// tries again, and if it still can't, says so once, plainly, rather than losing the writing without a word.
-var browserFullSaid=false;
+// tries again, and if it still can't, the strip along the bottom says so for as long as it's so (space.js), and saves a copy elsewhere.
+var browserFull=false;
 function storeTry(k,v){try{localStorage.setItem(k,v);return true}catch(e){return false}}
 function saveInBrowser(){
   if(!mdMode)stampDraft();
   var t=composeText(),okS=storeTry(KEY,t);
   if(!okS){pruneStore();okS=storeTry(KEY,t)}
   storeTry(KEY+':mode',mdMode?'md':'fountain');
-  if(okS)browserFullSaid=false;
-  else if(!browserFullSaid){browserFullSaid=true;toast('This browser’s storage is full, so this screenplay isn’t being saved. Export it now (the ⋯ menu › Export…) to keep a copy.',15000)}
+  if(!okS){browserFull=true;saveBroke(new Error('QuotaExceeded: the browser’s storage is full'),false)}
+  else if(browserFull){browserFull=false;saveWorks();toast('Saved',2500)}
 }
 // Settings kept for files and Binders InText no longer knows (not on the Shelf, not recent): which scenes were folded, which
 // folders open, the file used last, the Old Drafts choice. They pile up over years; this lets them go. Run when a save in the
@@ -2446,7 +2447,7 @@ async function openBinder(path){
     var last=store(LAST+path),all=flatRels(t);
     // the one used last, or the first; one too big to open (limits.js) is passed over, with a word about it
     var tries=(last&&all.indexOf(last)>-1?[last]:[]).concat(all.filter(function(x){return x!==last}).slice(0,20)),opened=false;
-    for(var tr of tries){try{await openScript(tr);opened=true;break}catch(e){if(!e.tooBig)throw e;toast(e.message,8000)}}
+    for(var tr of tries){try{await openScript(tr);opened=true;break}catch(e){if(!e.tooBig)throw e;toast(e.message,8000,null,true)}}
     var offer=false;if(!opened){await newScriptIn('');offer=true}  // (its title page is offered below, once the Binder is open)
     $('splash').classList.add('closed');
     warmSpell();
@@ -2463,7 +2464,7 @@ async function openBinder(path){
       .then(function(){if(offer&&fileRel)offerTitlePage(fileRel)})
       .then(function(){return runAudit()}).catch(function(e){console.warn('audit',e)}).then(function(){return offerOldDrafts()}).catch(failed);
     // sync conflict copies are listed by the structure audit (runAudit), and marked ! in the Binder tab
-  }catch(e){toast('Could not open that Binder: '+((e&&e.message)||e),6000)}
+  }catch(e){toast('Could not open that Binder: '+((e&&e.message)||e),6000,null,true)}
 }
 $('spOpen').onclick=$('spNew').onclick=function(){pickFolder().then(function(p){if(p)openBinder(p)}).catch(failed)};
 // Pick a cover to open it (shelf.js handles scrolling, dragging and spines on a touch screen)
@@ -2511,7 +2512,7 @@ async function tooBigBinder(path){
 async function scanTree(){
   if(loose)return fileRel?[{name:baseName(fileRel),rel:fileRel,dir:false}]:[];
   var t=await readTree(binder);
-  if(t.over&&!tooBigSaid[binder]){tooBigSaid[binder]=1;toast('This Binder is too big to list in full: the Binder tab shows the first '+TREE_FILES.toLocaleString()+' screenplays and notes.',6000)}
+  if(t.over&&!tooBigSaid[binder]){tooBigSaid[binder]=1;toast('This Binder is too big to list in full: the Binder tab shows the first '+TREE_FILES.toLocaleString()+' screenplays and notes.',6000,null,true)}
   cardKinds=await cardListsIn(binder).catch(function(){return {characters:[],scenes:[]}});
   return t;
 }
@@ -2808,7 +2809,7 @@ function bibleHtml(){
 // Opening a Bible (its stack on the Shelf): the Binder in it used most recently (or the first), with the Binder tab on the Bible
 async function openBible(p){
   unhideShelf(p);                                           // taken off the Shelf, then opened: back on it
-  if(!(await bibleIsCurrent(p))){toast('“'+baseName(p)+'” was made by a newer version of InText. Update InText to open it.',8000);return}
+  if(!(await bibleIsCurrent(p))){toast('“'+baseName(p)+'” was made by a newer version of InText. Update InText to open it.',8000,null,true);return}
   var kids=await bibleBinders(p);
   if(!kids.length){toast('“'+baseName(p)+'” has no Binders in it.',5000);return}
   var rec=recents(),pick=kids.slice().sort(function(a,b){var i=rec.indexOf(a),j=rec.indexOf(b);return (i<0?1e9:i)-(j<0?1e9:j)})[0];
@@ -3191,12 +3192,12 @@ async function makeBible(name,binders,label){
       moved.push(to);if(b===wasOpen)reopen=to;
     }catch(e){kept.push(baseName(b)+' ('+((e&&e.message)||e)+')')}
   }
-  if(!moved.length){toast('No Binder could move into the Bible: '+kept.join('; '),9000);return}
+  if(!moved.length){toast('No Binder could move into the Bible: '+kept.join('; '),9000,null,true);return}
   await combineIntoBible(moved,dir);
   if(reopen||wasOpen===null||binders.indexOf(wasOpen)>-1){await openBible(dir)}
   else{await noteBible(binder);renderDrawer()}
   showSplashIfOpen();
-  toast('Made the Bible “'+name+'” with '+(moved.length===1?'1 Binder':moved.length+' Binders')+(kept.length?'. Kept where they were: '+kept.join('; '):'')+'.',kept.length?9000:4500);
+  toast('Made the Bible “'+name+'” with '+(moved.length===1?'1 Binder':moved.length+' Binders')+(kept.length?'. Kept where they were: '+kept.join('; '):'')+'.',kept.length?9000:4500,null,kept.length>0);
 }
 /* Leaving a Bible: copies of what a Binder uses from it, so it works the same on its own (asked once, before it moves out).
    Its characters' Bible cards (a short season card gets the Bible card's text back above its own; a Binder without a card gets
@@ -3305,7 +3306,7 @@ async function deleteBible(b){
     await copiesOnLeaving(kids,b);
     for(var k of kids){
       try{var to=await leaveBibleFolder(k);carryPathKeys(k,to);forgetBibleOf(k);forgetBibleOf(to);addRecent(to);if(k===binder&&!loose)reopen=to}
-      catch(e){toast('Couldn’t move “'+baseName(k)+'” out, so the Bible was kept: '+((e&&e.message)||e),9000);return}
+      catch(e){toast('Couldn’t move “'+baseName(k)+'” out, so the Bible was kept: '+((e&&e.message)||e),9000,null,true);return}
     }
   }
   await trashBible(b);
@@ -3328,7 +3329,7 @@ function intoBibleItems(b){
   return (web?[]:[{label:'Move to Bible',sub:list(false)}]).concat([{label:'Copy to Bible',sub:list(true)}]);
 }
 async function intoBible(b,bib,copy){
-  if(!(await bibleIsCurrent(bib))){toast('“'+baseName(bib)+'” was made by a newer version of InText, so nothing was added to it.',7000);return}
+  if(!(await bibleIsCurrent(bib))){toast('“'+baseName(bib)+'” was made by a newer version of InText, so nothing was added to it.',7000,null,true);return}
   var name=baseName(b),to=join(bib,name),k=1;
   while(await exists(to))to=join(bib,name+' '+(++k));
   var wasOpen=b===binder&&!loose;
@@ -3729,7 +3730,7 @@ $('auditGo').onclick=async function(){
   store('fountain:auditleft:'+binder,JSON.stringify(auditFound.filter(function(f){return picks.indexOf(f)<0}).map(function(f){return f.id})));
   closeAudit();
   tree=await scanTree();renderDrawer();
-  toast('Fixed '+ok+(ok===1?' thing':' things')+(bad.length?'. Couldn’t fix: '+bad.join('; '):'')+'.',bad.length?8000:4000);
+  toast('Fixed '+ok+(ok===1?' thing':' things')+(bad.length?'. Couldn’t fix: '+bad.join('; '):'')+'.',bad.length?8000:4000,null,bad.length>0);
 };
 
 /* --- Card folders: Characters and Scenes in the Binder tab ---
@@ -3827,7 +3828,7 @@ async function openPath(path,auto){
     await useCentral();
     tree=await scanTree();setScript(fileRel,text,!!auto);if(!bible)addRecent(path);else dropRecent(path);renderDrawer();   // (a Bible note: off the Shelf, reached from its Bible)
     $('splash').classList.add('closed');warmSpell();
-  }catch(e){toast('Could not open that '+(isNoteName(path)?'note':'screenplay')+': '+((e&&e.message)||e),6000)}
+  }catch(e){toast('Could not open that '+(isNoteName(path)?'note':'screenplay')+': '+((e&&e.message)||e),6000,null,true)}
 }
 // "New Screenplay" (the start page, or the menu with a loose screenplay open): a script in Documents/InText. tp: its title page
 // (askTitlePage), which names it "Title - Subtitle"; without one it's Untitled, named from its title once one is written.
@@ -4020,7 +4021,7 @@ async function moveAcross(srcB,rel,isDir,dest,destDir,copy){
   if(follow!==null){store(LAST+dest,follow);fileRel=filePath=null;await openBinder(dest)}   // the open script moved: go with it
   else{if(srcB===binder||dest===binder)tree=await scanTree();renderDrawer()}
   // what happened, in the words of what was asked: Copied, Moved, or (an original that had to stay) copied, and where it still is
-  if(leftAt)toast('Copied “'+name+'” to '+baseName(dest)+'. The original couldn’t go to the Trash, so it’s still at '+leftAt+'; remove it yourself if you like.',9000);
+  if(leftAt)toast('Copied “'+name+'” to '+baseName(dest)+'. The original couldn’t go to the Trash, so it’s still at '+leftAt+'; remove it yourself if you like.',9000,null,true);
   else toast((copy?'Copied “':'Moved “')+name+'”'+(isDir?' ('+count+' file'+(count===1?'':'s')+')':'')+' to '+baseName(dest),4000);
   return isDir?null:n;                                            // where a file went in dest (New Binder… opens it there)
 }
@@ -4690,7 +4691,7 @@ async function loadFile(f){
       if(rpt&&rpt.renames)r.text=renamePictures(r.text,rpt.renames);
       await writeText(absPath(rel),r.text);
       tree=await scanTree();setScript(rel,r.text,false);store(LAST+binder,rel);renderDrawer();
-      toast('Imported '+f.name+(asNote?' as a new note':' as a new screenplay')+(rpt&&rpt.missing.length?'. Not available, shown in the default font: '+rpt.missing.join(', '):''),rpt&&rpt.missing.length?7000:3500);
+      toast('Imported '+f.name+(asNote?' as a new note':' as a new screenplay')+(rpt&&rpt.missing.length?'. Not available, shown in the default font: '+rpt.missing.join(', '):''),rpt&&rpt.missing.length?7000:3500,null,!!(rpt&&rpt.missing.length));
     }else{
       var s=asNote?{meta:{},blocks:[],body:r.text}:splitMeta(r.text);takeMeta(s);closeTitlePanel();setMetaInputs();
       if(asNote!==mdMode){                                           // the other editor variant: a fresh state (no Undo across the switch)
@@ -4703,7 +4704,7 @@ async function loadFile(f){
       aliases={};saveAl();
       setTitleFlags(view,{pre:null});if(!asNote)titleChecks(r.text);      // a title page that needs a hand (titlepage.js)
     }
-  }catch(e){toast(e.message||'Could not open that file',4500)}
+  }catch(e){toast(e.message||'Could not open that file',4500,null,true)}
 }
 // Native: system open dialog. Browser: the hidden <input type=file>. Both end up in loadFile.
 async function openDoc(){
@@ -4746,7 +4747,7 @@ async function reportProblem(){
 function copyText(f){                                        // f: a card's text rather than the open file's (cardNow)
   var txt=f&&f.text||composeText();
   var instead=function(why){
-    toast('Copy failed: '+why,3000);
+    toast('Copy failed: '+why,3000,null,true);
     ask({title:'Couldn’t copy the Fountain text',message:'This browser '+why+'. Save it as a Fountain file instead?',ok:'Save as Fountain…'}).then(function(go){
       if(go)saveAs({name:(cleanName(scriptBase())||'Screenplay')+'.fountain',label:'Fountain',ext:'fountain'},txt).then(function(p){if(p)toast('Saved '+baseName(p),4000)}).catch(failed);
     });
@@ -6214,7 +6215,7 @@ async function checkAndroid(manual){
       // happen, so the message says where to add InText again)
       if(asked){toast('Obtainium is looking for a new version of InText. Nothing there? Settings › Updates › Add It Again puts InText in Obtainium’s list.',7000);return}
     }
-    var rel;try{rel=(await releasesWith(function(n){return APK.test(n)},30))[0]}catch(e){if(manual)toast(e.message,4000);return}
+    var rel;try{rel=(await releasesWith(function(n){return APK.test(n)},30))[0]}catch(e){if(manual)toast(e.message,4000,null,true);return}
     var v=rel&&rel.tag_name.slice(1);
     if(!rel||semverCmp(v,__APP_VERSION__)<=0){if(manual)toast('You have the newest version of InText ('+__APP_VERSION__+').',3500);return}
     if(!manual&&store(SKIP_V)===v)return;
@@ -6250,11 +6251,11 @@ async function getApk(v,apk,page){
   if(how==='ok'){store(APK_GOT,v);toast('Downloading InText '+v+'. When Android says it’s done, tap the notification to install it.',8000);return}
   if(!how&&openLink(apk.browser_download_url)){store(APK_GOT,v);toast('The download opened in your browser. When it’s done, open it to install.',6000);return}
   var why=how&&how!=='refused'?how.replace(/^error:\s*/,''):'the download couldn’t start';
-  toast('Couldn’t download InText '+v+': '+why+'.',6000);         // (kept for Report a problem too)
+  toast('Couldn’t download InText '+v+': '+why+'.',6000,null,true);         // (kept for Report a problem too)
   var c=await ask({title:'Download InText '+v+' yourself',message:'The download couldn’t start here ('+why+'). The file is '+apk.name+', at:\n\n'+apk.browser_download_url,
     choices:[{label:'Copy the link',value:'copy'},{label:'Open the release page',value:'page'}],ok:'OK'});
-  if(c==='copy'){try{await navigator.clipboard.writeText(apk.browser_download_url);toast('Link copied. Paste it into your browser.',4000)}catch(e){toast('Couldn’t copy it. The release page is github.com/TheMoorePaul/intext-screentyper/releases',6000)}}
-  else if(c==='page'&&!openLink(page||'https://github.com/TheMoorePaul/intext-screentyper/releases'))toast('Couldn’t open the browser. The release page is github.com/TheMoorePaul/intext-screentyper/releases',6000);
+  if(c==='copy'){try{await navigator.clipboard.writeText(apk.browser_download_url);toast('Link copied. Paste it into your browser.',4000)}catch(e){toast('Couldn’t copy it. The release page is github.com/TheMoorePaul/intext-screentyper/releases',6000,null,true)}}
+  else if(c==='page'&&!openLink(page||'https://github.com/TheMoorePaul/intext-screentyper/releases'))toast('Couldn’t open the browser. The release page is github.com/TheMoorePaul/intext-screentyper/releases',6000,null,true);
 }
 // Opens one of InText's own GitHub pages in the phone's browser (the InTextLinks bridge, scripts/android-patch.mjs, which
 // refuses any other address). Returns false where there's no bridge (an older test build).
@@ -6462,13 +6463,13 @@ $('updX').onclick=function(){$('updd').hidden=true};
 // download the installer and run it by hand. (The message before it is kept for Report a problem.)
 async function updateFailed(v,e){
   var why=String((e&&e.message)||e||'something went wrong').replace(/\.\s*$/,'');
-  toast('Couldn’t install InText '+(v||'')+': '+why+'.',4000);
+  toast('Couldn’t install InText '+(v||'')+': '+why+'.',4000,null,true);
   var c=await ask({title:'InText '+(v||'the update')+' couldn’t be installed',message:why+'.\n\nInText is still the version you had, and your work is saved. Try again, or download the installer from InText’s release page and run it yourself.',
     choices:[{label:'Try again',value:'again'},{label:'Open the release page',value:'page'}],cancel:'Close'});
   if(c==='again')openUpdates().catch(failed);
   else if(c==='page'){
     try{await (await import('@tauri-apps/api/core')).invoke('open_releases')}
-    catch(err){toast('Couldn’t open the browser. The release page is github.com/TheMoorePaul/intext-screentyper/releases',8000)}
+    catch(err){toast('Couldn’t open the browser. The release page is github.com/TheMoorePaul/intext-screentyper/releases',8000,null,true)}
   }
 }
 $('updGo').onclick=async function(){

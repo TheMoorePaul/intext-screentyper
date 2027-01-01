@@ -8,6 +8,17 @@ Versions before 0.15.0 were assigned afterwards, by retracing the project's revi
 delivered. Dates are local (Pacific time). Separate from the app version, three file formats carry their own version numbers:
 the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, format 1) and the Bible (`.bible/bible.json`, format 1).
 
+## [0.49.1] - 2026-12-31
+
+### Changed
+- A message that something failed, or needs care, is yellow with a ! instead of looking like "Saved".
+- The ! on a sync service's conflict copy is the same warning yellow, not the color of ordinary buttons.
+- In a browser too old for Binders, running out of storage shows the strip along the bottom, with **Save a copy elsewhere…**, until a
+  save works. It was a message that went away after 15 seconds.
+
+### Fixed
+- The storage strip was dimmed while the Infodrawer was open over the page, and its button couldn't be clicked.
+
 ## [0.49.0] - 2026-12-31
 > **The Kuleshov Update:** two versions of a screenplay put together into one, pictures in notes, character facts, a quiet count of today's words, scene bookmarks in PDFs, and safer saving.
 

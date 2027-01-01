@@ -8,7 +8,8 @@
      or grows (the Infodrawer sliding in, folders opening, the start page fading, a choice's highlight sliding over). The easing
      starts quickly and settles gently, which reads as smooth both ways. "Reduce motion" turns all of it off (see the end). */
   --t-fast:120ms;--t:180ms;--t-slow:260ms;--ease:cubic-bezier(.2,.7,.2,1);
-  --bg:#f5f6f8;--paper:#fff;--fg:#1b1f2a;--mute:#666c7b;--line:#e2e5ec;--accent:#007b6b;--logo:#2aa996;
+  --bg:#f5f6f8;--paper:#fff;--fg:#1b1f2a;--mute:#666c7b;--line:#e2e5ec;--accent:#007b6b;--logo:#2aa996;--warn:#ffe08a;--warn-ink:#3a2a00;   /* (a warning is the same yellow in every theme: the strip, a message, a conflict copy's !) */
+ 
   --mono:"Courier Prime","Courier New",Courier,monospace;
   box-sizing:border-box;padding-top:var(--sat);padding-bottom:var(--sab);color-scheme:light;
   /* Room for a notch and the home indicator, as the browser reports it (iPhone, iPad). On Android the app's activity already
@@ -100,8 +101,9 @@ main{flex:1;min-height:0;position:relative;background:color-mix(in srgb,var(--bg
 /* dual dialogue (as columns) and pictures aren't lines, so they need dimming too; they open into lines when the caret goes in */
 .focus .dual-grp,.focus .img-wrap{opacity:.3;transition:opacity var(--t-fast) var(--ease)}
 
-#sh{position:fixed;inset:0;background:#0006;opacity:0;pointer-events:none;transition:opacity var(--t-slow) var(--ease);z-index:10}
-/* The scenes drawer slides over the page; #sh is the dimmed backdrop that closes it. */
+#sh{position:fixed;inset:0 0 var(--strip,0px);background:#0006;opacity:0;pointer-events:none;transition:opacity var(--t-slow) var(--ease);z-index:10}
+/* The scenes drawer slides over the page; #sh is the dimmed backdrop that closes it. Both stop above the storage strip, so a
+   warning is never dimmed and its button still answers. */
 #panel{position:fixed;top:0;left:0;bottom:var(--strip,0px);width:min(320px,86vw);background:var(--paper);border-right:1px solid var(--line);z-index:11;
   transform:translateX(-102%);transition:transform var(--t-slow) var(--ease);display:flex;flex-direction:column;padding-top:var(--sat)}
 .open #sh{opacity:1;pointer-events:auto}
@@ -173,7 +175,7 @@ main{flex:1;min-height:0;position:relative;background:color-mix(in srgb,var(--bg
    Infodrawer, the draft date, messages, a card on a phone) sits above it, by --strip: its height, set by space.js */
 #space{flex:none;position:relative;z-index:5;display:flex;align-items:center;gap:10px;margin-bottom:calc(-1*var(--sab));padding:7px 14px calc(7px + var(--sab));font-size:13px;line-height:1.4}
 #space[hidden]{display:none}
-#space.yellow{background:#ffe08a;color:#3a2a00}
+#space.yellow{background:var(--warn);color:var(--warn-ink)}
 #space.red{background:#9b1c14;color:#fff}
 #spMark{flex:none;width:18px;height:18px;border:1.5px solid currentColor;border-radius:var(--r);display:grid;place-items:center;font-size:11px;line-height:1}
 #spT{flex:1;min-width:0}
@@ -185,6 +187,10 @@ main{flex:1;min-height:0;position:relative;background:color-mix(in srgb,var(--bg
 body.focus #space.low{display:none}                         /* (running low can wait until you're out of Focus mode) */
 #toast{position:fixed;left:50%;bottom:calc(90px + var(--strip,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:var(--r);font-size:13px;opacity:0;pointer-events:none;transition:opacity var(--t) var(--ease),translate var(--t) var(--ease);translate:0 6px}
 #toast.on{opacity:1;translate:0 0}
+/* something failed or needs care (main.js toast, bad): yellow like the strip, with a ! so it doesn't rest on the color. The mark is
+   read out as nothing: the words say it */
+#toast.bad{background:var(--warn);color:var(--warn-ink);box-shadow:0 2px 10px #0003}
+#toast.bad::before{content:"!";content:"!" / "";display:inline-grid;place-items:center;width:16px;height:16px;margin-right:8px;border:1.5px solid currentColor;border-radius:var(--r);font-size:11px;font-weight:700;line-height:1;vertical-align:1px}
 
 /* CodeMirror brings its own box styles; these hand control back to the page (no extra padding or scroll box, so #sc does the scrolling). */
 /* CodeMirror inside the page column */
@@ -405,8 +411,8 @@ button.ttl[aria-expanded="true"]{border-color:var(--line)}@media (hover:hover){b
 .fr .tg{width:16px;color:var(--mute)}
 .fr .mo{padding:4px 8px;margin:-4px 0;min-width:24px;color:var(--mute)}   /* (padding in, margin out: a 24px target without moving the row) */
 @media (hover:hover){.fr .mo:hover{opacity:1}}
-/* a sync service's conflict copy: a small ! after the name (the tooltip says what to do) */
-.fr .cfl{flex:none;margin-left:6px;padding:0 5px;border-radius:var(--r);background:var(--accent);color:var(--paper);font:700 11px/16px system-ui,sans-serif}
+/* a sync service's conflict copy: a small ! after the name, in the warning yellow with an edge that shows on white (the tooltip says what to do) */
+.fr .cfl{flex:none;margin-left:6px;padding:0 5px;border-radius:var(--r);background:var(--warn);color:var(--warn-ink);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--warn-ink) 45%,transparent);font:700 11px/16px system-ui,sans-serif}
 #list .hint{display:flex;align-items:center;gap:6px;border-radius:var(--r)}
 #list .hint b{flex:1;font-weight:600;color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #list .mi{padding:3px 8px;border:1px solid var(--line);border-radius:var(--r);font-size:12px;color:var(--fg)}

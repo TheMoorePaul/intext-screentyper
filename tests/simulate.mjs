@@ -198,7 +198,7 @@ const nfs={
     if(e.isDirectory())out.push({name:e.name,rel:x,dir:true,children:await rt(r,x)});else if(/\.(fountain|md|markdown|txt)$/i.test(e.name))out.push({name:e.name,rel:x,dir:false})}
     return out.sort((a,b)=>(b.dir-a.dir)||a.name.localeCompare(b.name))},
 };
-const answers=[],asked=[],toasts=[],saved=[];
+const answers=[],asked=[],toasts=[],warned=[],saved=[];
 let docText='',marks=[],sizeMarks=[],colorMarks=[],fontsInstalled=[];
 let edMode='fountain';
 const lineAtP=pos=>{let from=0;for(const t of docText.split('\n')){if(pos<=from+t.length)return {from,to:from+t.length,text:t};from+=t.length+1}return {from,to:docText.length,text:''}};
@@ -229,7 +229,7 @@ const ctx=vm.createContext(Object.assign({
   $:el,ed:el('ed'),body:{classList:mkcl()},root:{classList:mkcl(),dataset:{}},document:{querySelectorAll:()=>[],querySelector:q=>el('q:'+q),addEventListener(){},hidden:false,createElement:tag=>tag==='canvas'?{getContext:()=>({measureText:s=>({width:6*String(s).length})})}:el('tmp'+Math.random())},window:{addEventListener(){}},getComputedStyle:()=>({fontWeight:'400',fontSize:'12px',fontFamily:'x'}),
   KEY:'k',TKEY:'t',mobile:false,items:[],confirmNew:false,view,aliases:{},loadAl(){},saveAl(){},renderDrawer(){},
   esc:s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'),store:(()=>{const m=new Map();return (k,v)=>v===undefined?(m.has(k)?m.get(k):null):void m.set(k,v)})(),
-  toast:(t)=>toasts.push(t),save:(n,d)=>saved.push(n),showCtx(){},ask:async o=>{asked.push(o.title);return answers.length?answers.shift():null},
+  toast:(t,ms,act,bad)=>{toasts.push(t);if(bad)warned.push(t)},save:(n,d)=>saved.push(n),showCtx(){},ask:async o=>{asked.push(o.title);return answers.length?answers.shift():null},
   ...cardsStub,...colorsStub,findComments:commentsStub.findComments,setCommentColors(){},recolor:{of:()=>null},commentInitials:t=>{const m=/^([\p{L}\p{N}.\-]{1,6}): /u.exec(t||'');return m?m[1]:''},
   getItems:st=>parserStub.parse(String(st&&st.doc!=null?st.doc.toString():'').split('\n')),...tpStub,...auditStub,...namesStub,...picsStub,...versStub,...mergeStub,isFull:spaceStub.isFull,saveBroke(e,kept){strip.save={msg:e.message,kept,full:spaceStub.isFull(e)};strip.said.push(spaceStub.notice(strip))},saveWorks(){strip.save=null},backupBroke(e){strip.backup={msg:e.message,full:spaceStub.isFull(e)}},backupWorks(){strip.backup=null},lookAtSpace(){},roomFor:async()=>{},loadRoles(){},titleChecks(){},
   // the merge panel (mergebox.js): the next answer is the list of choices, 'whole', or null; one choice stands for every place
@@ -2035,6 +2035,7 @@ section('Memory: files and folders too big to open');
   ok(C('fileRel')==='Small.fountain'&&toasts.some(t=>/“Huge\.fountain” is 20 MB, more than any screenplay or note InText opens \(20 MB\)/.test(t)),'a screenplay too big to open (over 20 MB, about 19,000 pages) is passed over, with a word, and the Binder opens on another');
   toasts.length=0;await call('openScript("Huge.fountain").catch(failed)');await sleep(30);
   ok(C('fileRel')==='Small.fountain'&&toasts.some(t=>/Was it the right file\?/.test(t)),'opening it from the Binder tab is refused too, before any of it is read');
+  ok(warned.some(t=>/Was it the right file\?/.test(t))&&!warned.some(t=>/^(Saved|Moved|Copied “[^”]*” to \S+$)/.test(t)),'a message that something failed is marked as a warning; one that it worked isn\'t');
   toasts.length=0;await call('loadFile(new File([new Uint8Array('+(limitsStub.MAX_TEXT+1)+')],"Big note.md"))');
   ok(toasts.some(t=>/“Big note\.md” is 20 MB/.test(t)),'and so is one dropped or picked in the web app');
   const nsrc=fs.readFileSync(path.join(root,'src/native.js'),'utf8'),msrc=fs.readFileSync(path.join(root,'src/main.js'),'utf8');
@@ -2042,7 +2043,7 @@ section('Memory: files and folders too big to open');
   ok(/if\(\+\+budget\.files>TREE_FILES\)\{budget\.over=true;break\}/.test(nsrc)&&/if\(t\.over&&!quietOpen\)/.test(msrc),'the desktop app stops reading a folder past 20,000 screenplays and notes or 5,000 folders, and asks if it\'s the right one');
   // picture previews: their memory is let go when a picture changes or goes (it used to be just forgotten)
   ok(!/delete imgUrls\[(?!n\]\}$)/.test(msrc.replace('function dropImgUrl(n){if(imgUrls[n])URL.revokeObjectURL(imgUrls[n]);delete imgUrls[n]}',''))&&/url:imageUrl\(n\)\|\|\(imgUrls\[n\]=URL\.createObjectURL/.test(msrc),'picture previews are let go when a picture changes or goes, and the PDF\'s are kept with the rest (no leak per export)');
-  ok(/if\(!okS\)\{pruneStore\(\);okS=storeTry\(KEY,t\)\}/.test(msrc)&&/storage is full, so this screenplay isn’t being saved/.test(msrc),'in a browser with no Binders, a save that runs out of room makes room and tries again, and says so if it still can\'t');
+  ok(/if\(!okS\)\{pruneStore\(\);okS=storeTry\(KEY,t\)\}/.test(msrc)&&/if\(!okS\)\{browserFull=true;saveBroke\(/.test(msrc)&&/else if\(browserFull\)\{browserFull=false;saveWorks\(\)/.test(msrc),'in a browser with no Binders, a save that runs out of room makes room and tries again, and if it still can\'t the strip says so until one works');
   await call('openBinder('+JSON.stringify(tmp)+')');await sleep(80);await call("$('auditd').hidden||closeAudit()");
 }
 

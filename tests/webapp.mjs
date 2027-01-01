@@ -1624,6 +1624,8 @@ try{
     await put('Clash/.binder/backups/Clash '+stampB(new Date(Date.now()-9e6))+'.fountain',f.replace('A bus idles.','Nothing.'));await put('Clash/.binder/backups/Clash '+stampB(new Date(Date.now()-8e6))+'.fountain',f);
     const cp2='Clash/Clash.sync-conflict-20261231-013000-ABCDEFG.fountain';await put(cp2,f.replace('A bus idles.','A tram idles.'));await put('Clash/Clash.fountain',grew);
     await js(`window.dispatchEvent(new Event('focus'))`);await sleep(1200);await infobar('f');await js(`document.getElementById('bbRef').click()`);await sleep(900);
+    {const c=await js(`(()=>{const g=e=>{const c=getComputedStyle(e);return c.backgroundColor+c.color},t=document.getElementById('toast'),was=t.className;t.className='bad';const r=[g(document.querySelector('#list .fr.conflict .cfl')),g(t),getComputedStyle(t,'::before').content];t.className=was;return r})()`);
+     ok(c[0]==='rgb(255, 224, 138)rgb(58, 42, 0)'&&c[1]===c[0]&&/!/.test(c[2]),'a conflict copy\'s ! and a message that something failed are both the warning yellow '+JSON.stringify(c))}
     await js(`document.querySelector('#list .fr.conflict .cfl').click()`);await until(`!document.getElementById('cmpd').hidden`);await press('Merge');await sleep(700);
     const rv=await js(`({h:document.getElementById('cmpH').textContent,n:document.getElementById('cmpNote').textContent,o:document.getElementById('cmpOut').innerText})`);
     ok(rv.h==='Check the Merged Version'&&/^Going by the backup from/.test(rv.n)&&/A tram idles/.test(rv.o)&&!/−\s*[^\n]*slowly/.test(rv.o),'Merge… finds the backup the two grew from, and shows the result before saving ('+rv.n+')');
@@ -1655,6 +1657,12 @@ try{
     await type('Not a drawer, not a shelf. '.repeat(400));await until(`!document.getElementById('space').hidden&&document.getElementById('space').className==='red'`,15000);x=await strip();
     ok(x.on&&x.tone==='red'&&/^Storage is full, /.test(x.text)&&x.mark==='✕'&&x.copy&&!x.close&&x.role==='alert','storage full: the strip turns red, and stays ('+x.text+')');
     ok(contrast(x)>=7,'and reads easily too ('+contrast(x).toFixed(1)+':1)');
+    // the open Infodrawer's shade once dimmed it, and took the clicks meant for its button
+    await send('Emulation.setDeviceMetricsOverride',{width:1000,height:760,deviceScaleFactor:1,mobile:false});await infobar('s');
+    ok(await js(`document.body.classList.contains('open')`)&&(x=await over())==='','with the Infodrawer open nothing dims it, and its button still answers'+(x?': '+x:''));
+    await send('Input.dispatchMouseEvent',{type:'mousePressed',x:800,y:300,button:'left',clickCount:1});await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:800,y:300,button:'left',clickCount:1});await sleep(500);
+    ok(!(await js(`document.body.classList.contains('open')`)),'and a click on the shade still closes the Infodrawer');
+    await send('Emulation.clearDeviceMetricsOverride');await sleep(300);
     ok(await get('Tight/Tight.fountain')===before,'the file on disk is the last good save, whole');
     ok(!/^Saved/.test(await js(`document.getElementById('stSaved')?document.getElementById('stSaved').textContent:''`)),'and nothing claims it was saved');
     await send('Emulation.setDeviceMetricsOverride',{width:390,height:780,deviceScaleFactor:1,mobile:true});await sleep(500);
