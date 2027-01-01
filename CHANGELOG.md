@@ -8,36 +8,8 @@ Versions before 0.15.0 were assigned afterwards, by retracing the project's revi
 delivered. Dates are local (Pacific time). Separate from the app version, three file formats carry their own version numbers:
 the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, format 1) and the Bible (`.bible/bible.json`, format 1).
 
-## [Unreleased]
-
-### Changed
-- Running out of storage: a strip along the bottom of the window. Yellow when there's less than 200 MB left where the Binder is,
-  when backups can't be made, or when a save fails and InText holds a safety copy; red when storage is full, or your latest
-  changes aren't safely kept. It stays until the trouble is over. (Chrome and Edge don't tell web apps how much room is left, so
-  there it speaks up when something can't be saved.)
-- When a save fails, InText only says it keeps a copy once that copy is really written (in the apps, to a file of its own), and
-  **Save a copy elsewhere…** puts one wherever you like. On a phone, it copies the text. Closing the window offers it too.
-- Timed backups say when they stop working, and when they work again.
-- A Scene or Character Card that can't be saved is looked after like the screenplay: the strip says so by name, a safety copy is
-  kept, it's tried again every 15 seconds, and closing it asks first. After a crash, opening the card offers what wasn't saved.
-- The installed apps wait until a save is really on the disk before it replaces the old file, so a power cut just after one can't
-  leave an empty file.
-- Copying a Binder or bringing in a Bible checks there's room first, rather than stopping halfway.
-
-### Fixed
-- The desktop apps couldn't save, or rename from the Binder tab, a screenplay opened on its own from outside a Binder (Open
-  Screenplay…) unless it was in Documents › InText, or somewhere InText already had access to.
-- The installed apps didn't write words added to Your Dictionary to disk.
-- Changes to a card that couldn't be saved were lost when the card, or InText, was closed.
-- Very long titles in languages whose letters take more room (Russian, Japanese, Hindi and many more) made names Linux, Android
-  and most servers refuse, so the screenplay couldn't be saved.
-- Saving a screenplay that's a symbolic link replaced the link with a separate file. Now the file it stands for is saved.
-- Saving reset a file's permissions and, on a Mac, its Finder tags and creation date.
-- Save (Ctrl/Cmd+S) said "Saved" when the save had been called off, and stopped trying after one that failed.
-- A save cut short by a full disk no longer leaves part of the text behind in its hidden .saving file.
-
 ## [0.49.0] - 2026-12-31
-> **The Kuleshov Update:** two versions of a screenplay put together into one, pictures in notes, character facts, a quiet count of today's words, and scene bookmarks in PDFs.
+> **The Kuleshov Update:** two versions of a screenplay put together into one, pictures in notes, character facts, a quiet count of today's words, scene bookmarks in PDFs, and safer saving.
 
 ### Added
 - Pictures in notes: right-click in a note or a card › Insert picture here… adds one, kept in the Binder's (or the Bible's)
@@ -57,8 +29,20 @@ the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, fo
   ⋯ › Compare with the original…) and merged into it, or take its place.
 - Choosing between two whole versions, See what's different… shows them together first.
 - PDFs list their scenes as bookmarks, shown in a PDF reader's sidebar (with their numbers when scene numbers are printed).
+- Running out of storage: a strip along the bottom of the window. Yellow when there's less than 200 MB left where the Binder is,
+  when backups can't be made, or when a save fails and InText holds a safety copy; red when storage is full, or your latest
+  changes aren't safely kept. It stays until the trouble is over. (Chrome and Edge don't tell web apps how much room is left, so
+  there it speaks up when something can't be saved.)
 
 ### Changed
+- When a save fails, InText only says it keeps a copy once that copy is really written (in the apps, to a file of its own), and
+  **Save a copy elsewhere…** puts one wherever you like. On a phone, it copies the text. Closing the window offers it too.
+- Timed backups say when they stop working, and when they work again.
+- A Scene or Character Card that can't be saved is looked after like the screenplay: the strip says so by name, a safety copy is
+  kept, it's tried again every 15 seconds, and closing it asks first. After a crash, opening the card offers what wasn't saved.
+- The installed apps wait until a save is really on the disk before it replaces the old file, so a power cut just after one can't
+  leave an empty file.
+- Copying a Binder or bringing in a Bible checks there's room first, rather than stopping halfway.
 - A backup of a note keeps the pictures it shows, as a screenplay's does, and the Binder check, Binder Settings, Move or Copy to
   Binder, Promote to Bible and copies taken from a Bible all follow pictures in notes and cards.
 - The full guide is a guide now (docs/GUIDE.md), arranged by what you're trying to do, and Help opens it. The README is short;
@@ -66,6 +50,16 @@ the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, fo
 - The export panel's code is in a file of its own (src/exports.js), out of main.js. Nothing about exporting changed.
 
 ### Fixed
+- The desktop apps couldn't save, or rename from the Binder tab, a screenplay opened on its own from outside a Binder (Open
+  Screenplay…) unless it was in Documents › InText, or somewhere InText already had access to.
+- The installed apps didn't write words added to Your Dictionary to disk.
+- Changes to a card that couldn't be saved were lost when the card, or InText, was closed.
+- Very long titles in languages whose letters take more room (Russian, Japanese, Hindi and many more) made names Linux, Android
+  and most servers refuse, so the screenplay couldn't be saved.
+- Saving a screenplay that's a symbolic link replaced the link with a separate file. Now the file it stands for is saved.
+- Saving reset a file's permissions and, on a Mac, its Finder tags and creation date.
+- Save (Ctrl/Cmd+S) said "Saved" when the save had been called off, and stopped trying after one that failed.
+- A save cut short by a full disk no longer leaves part of the text behind in its hidden .saving file.
 - When two versions of a file clash, the one that isn't kept always goes to Backups first. Before, a version loaded from outside
   InText could replace up to 30 minutes of saved writing that no backup had yet, and Keep my version and Use the version on disk
   kept nothing of the other side.
