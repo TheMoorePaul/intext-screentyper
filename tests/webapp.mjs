@@ -402,6 +402,9 @@ try{
   await js(`document.querySelector('#updMode [data-um="auto"]').click()`);await sleep(200);
   ok(await js(`localStorage.getItem('fountain:updmode')==='auto'&&document.querySelector('#updMode [data-um="auto"]').classList.contains('on')&&/your permission/.test(document.getElementById('updModeT').textContent)`),'choosing Automatic updates keeps it, and says it is your permission');
   await js(`document.querySelector('#updMode [data-um="scan"]').click();localStorage.removeItem('fountain:updmode')`);await sleep(100);
+  {const ev=()=>js(`[document.getElementById('updEarlyS').textContent,document.getElementById('updEarly').getAttribute('aria-checked'),localStorage.getItem('fountain:updearly')||''].join()`),a=await ev();
+   await js(`document.getElementById('updEarly').click()`);const b=await ev();await js(`document.getElementById('updEarly').click()`);const c=await ev();await js(`localStorage.removeItem('fountain:updearly')`);
+   ok(a==='Off,false,'&&b==='On,true,1'&&c==='Off,false,','Early Versions is off until turned on, and turns off again '+JSON.stringify([a,b,c]));}
   ok(await js(`document.getElementById('imgOptS').textContent==='On'`),'Settings › Saving: Optimize pictures as they\'re added is on by default');
   await js(`document.getElementById('imgOptB').click()`);
   ok(await js(`localStorage.getItem('fountain:imgopt')==='off'&&document.getElementById('imgOptS').textContent==='Off'`),'and can be turned off');

@@ -17,10 +17,14 @@ update to get, it downloads like this: Android's own download manager puts it in
 over this copy when you tap it (the first time, Android asks to allow installing apps from Downloads or Files). Your Binders stay
 where they are. If the download can't start, InText says why and offers the link to copy, or the release page.
 
+**Early versions:** Settings › Updates › **Early Versions** also offers versions still being tried out. Android can't go back to an
+earlier version without removing InText first.
+
 **Updating with Obtainium instead:** [Obtainium](https://github.com/ImranR98/Obtainium) installs and updates apps straight from
 their GitHub releases. When it's on the phone, InText hands its updates over to it:
 1. In InText, Settings › Updates › **Update With Obtainium…** (or **Update with Obtainium** when InText offers a new version).
-   Obtainium opens with InText already set up: this repository, only the phone's file of each release, no pre-releases.
+   Obtainium opens with InText already set up: this repository, only the phone's file of each release, and pre-releases only
+   if Early Versions is on. (Later, that's **Include prereleases** for InText in Obtainium.)
 2. In Obtainium, confirm the import. It recognizes the InText you have (same app, same signing key) and takes over from there.
 3. That's all. InText stops looking for updates itself, so you aren't asked twice; **Check for Updates…** (Settings, or the
    start page) asks Obtainium to look now. **Stop Using Obtainium** gives the updates back to InText, on the schedule you had.

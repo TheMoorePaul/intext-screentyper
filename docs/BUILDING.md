@@ -135,6 +135,11 @@ Every update is signed, and the app only installs files whose signature matches 
    Google Play Protect scan the draft's APK on emulated phones, so fewer people are asked to. Its summary says whether it's ready
    ([ANDROID.md](../ANDROID.md) has the details). It can't stop or change a release.
 
+**Trying a release out first.** Tick **Set as a pre-release** before you publish the draft. Only people with **Early Versions** on
+(Settings › Updates) are offered it. Fine? Edit the release, untick that and tick **Set as the latest release**: the same files go
+to everyone. Something wrong? Fix it in the next version number, since an installed copy isn't offered its own version again. Keep
+to plain version numbers: InText doesn't list a tag like `v1.2.3-beta.1`.
+
 Local `npm run tauri build` works fine without the private key: signed update bundles are only switched on in CI
 (`src-tauri/tauri.updater.conf.json`). Operating-system code signing (Apple notarization, a Windows certificate) is separate and
 optional. Without it, macOS and Windows show a scary warning on first install, but updates work either way.

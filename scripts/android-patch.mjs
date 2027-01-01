@@ -183,7 +183,7 @@ class MainActivity : TauriActivity() {
   // install). When it's on the phone, InText can hand its updates over to it (main.js, "Obtainium"). This bridge does only
   // three things, and builds every link itself, so the page can't send Obtainium anything else:
   //   installed(): whether anything on the phone opens obtainium: links (Obtainium from GitHub or F-Droid, or a fork of it)
-  //   add(tag, file): opens Obtainium's import for InText, set up already (below); Obtainium asks before it adds it
+  //   add(tag, file, early): opens Obtainium's import for InText, set up already (below); Obtainium asks before it adds it
   //   check():     asks Obtainium to look for a new version of InText now (obtainium://refresh; older Obtainiums say they don't know it)
   // Each returns false if Obtainium couldn't be opened.
   inner class Obtainium {
@@ -198,7 +198,7 @@ class MainActivity : TauriActivity() {
     // InText as Obtainium's own "share app" links describe an app (Obtainium: lib/pages/home.dart, obtainium://app/<JSON>):
     // - id is this app's package name, so Obtainium sees which version is installed and installs over it (same signing key)
     // - only the phone's file of each release: the same test on its name as main.js (APK), written without backslashes
-    // - no pre-releases (drafts are never public anyway)
+    // - pre-releases only when Early Versions is on in InText (drafts are never public anyway)
     // - the newest version and its phone file, as Obtainium's first look would find them (main.js useObtainium: the newest
     //   release with one). An import doesn't look: without these, Obtainium recorded the newest version as "Unknown" until its
     //   next scheduled check, and since "Unknown" isn't the installed version, showed an update to an unknown version with no
@@ -206,9 +206,9 @@ class MainActivity : TauriActivity() {
     //   built here from them, so the page still can't point Obtainium anywhere else; anything else is left out, as before.
     // Everything else is left to Obtainium's defaults, which it fills in on import.
     @JavascriptInterface
-    fun add(tag: String?, file: String?): Boolean {
+    fun add(tag: String?, file: String?, early: Boolean): Boolean {
       val settings = JSONObject()
-        .put("includePrereleases", false)
+        .put("includePrereleases", early)
         .put("apkFilterRegEx", "_droid_[A-Za-z0-9_.-]*[.]apk$")
         .put("invertAPKFilter", false)
       val app = JSONObject()

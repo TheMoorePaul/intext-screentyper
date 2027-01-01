@@ -841,7 +841,7 @@ section('Binders found on this computer, and the All binders view');
   const removed=await shelfM.scanShelf(async p=>!p.startsWith('/x/zeta'));
   ok(removed.includes('/x/zeta')&&!shelfM.shelf().includes('/x/zeta'),'a found binder that disappears is dropped at the next launch too');
   const bsrc=fs.readFileSync(path.join(root,'src/boot.js'),'utf8'),rs=fs.readFileSync(path.join(root,'src-tauri/src/lib.rs'),'utf8');
-  ok(/invoke\('find_binders'\)/.test(bsrc)&&/setFound/.test(bsrc)&&/fn find_binders/.test(rs)&&/generate_handler!\[set_dock_icon, allow_saving, finish_save, free_space, find_binders(, make_bible(, rename_shelf_item, duplicate_shelf_item, trash_shelf_item, show_in_folder)?, trash_moved_binder)?(, leave_bible, trash_bible)?(, email_file)?(, move_to_trash)?(, trash_moved_loose)?(, binder_trash, empty_binder_trash)?(, report_problem)?(, open_guide)?(, open_releases)?(, install_version)?\]/.test(rs),'launch runs the binder search in the background and puts what it finds on the shelf');
+  ok(/invoke\('find_binders'\)/.test(bsrc)&&/setFound/.test(bsrc)&&/fn find_binders/.test(rs)&&/generate_handler!\[set_dock_icon, allow_saving, finish_save, free_space, find_binders(, make_bible(, rename_shelf_item, duplicate_shelf_item, trash_shelf_item, show_in_folder)?, trash_moved_binder)?(, leave_bible, trash_bible)?(, email_file)?(, move_to_trash)?(, trash_moved_loose)?(, binder_trash, empty_binder_trash)?(, report_problem)?(, open_guide)?(, open_releases)?(, install_version, find_version)?\]/.test(rs),'launch runs the binder search in the background and puts what it finds on the shelf');
   // the app's view of the shelf and the All binders view
   const other=fs.mkdtempSync(path.join(os.tmpdir(),'intext-other-'));fs.mkdirSync(path.join(other,'.binder'));fs.mkdirSync(path.join(other,'Act 1'));
   fs.writeFileSync(path.join(other,'Act 1','Pilot.fountain'),'INT. A - DAY\n');fs.writeFileSync(path.join(other,'Ideas.md'),'# x\n');
@@ -2246,7 +2246,7 @@ console.log('\nAndroid update offer');
   const obtCode=src.slice(src.indexOf("var OBT='fountain:obtainium'"),src.indexOf("$('updObGo').onclick"));   // checkAndroid asks it
   const code=src.slice(src.indexOf('var APK=/_droid_'),src.indexOf('/* --- The web app\'s Trash --- */'))+'\n'+obtCode+'\n'+src.match(/function semverCmp\(a,b\)\{[^\n]*\}/)[0];
   const st=new Map(),asks=[],answers2=[];
-  const sb={__APP_VERSION__:'0.46.4',updBusy:false,apkPending:null,toast(){},failed(e){throw e},updMode:()=>'scan',notesText:s=>s,
+  const sb={earlyOn:()=>st.get('fountain:updearly')==='1',__APP_VERSION__:'0.46.4',updBusy:false,apkPending:null,toast(){},failed(e){throw e},updMode:()=>'scan',notesText:s=>s,
     store:(k,v)=>v===undefined?(st.has(k)?st.get(k):null):void st.set(k,v),
     ask:async o=>{asks.push(o.title);return answers2.length?answers2.shift():null},
     fetch:async()=>({ok:true,json:async()=>[{tag_name:'v0.46.5',draft:false,prerelease:false,html_url:'u',body:'',assets:[{name:'InText_0.46.5_droid_aarch64.apk',browser_download_url:'https://github.com/TheMoorePaul/intext-screentyper/releases/download/v0.46.5/InText_0.46.5_droid_aarch64.apk'}]}]}),
@@ -2262,6 +2262,25 @@ console.log('\nAndroid update offer');
   ok(offered.length===1&&/0\.46\.5 is out/.test(offered[0])&&st.get('fountain:apkgot')==='0.46.5'&&quiet.length===0&&/0\.46\.5 is downloaded/.test(asks[0]||''),
     'after Download, the quiet check doesn\'t offer the same version again (it did, seconds later, from the start page); checking by hand says it\'s downloaded '+JSON.stringify([offered,quiet,asks]));
 
+  // Early Versions: a pre-release is offered only with it on, and says what it is
+  {
+    const rf=sb.fetch,keep=new Map(st);st.clear();asks.length=0;
+    const rel=(v,pre)=>({tag_name:'v'+v,draft:false,prerelease:pre,html_url:'u',body:'',assets:[{name:'InText_'+v+'_droid_aarch64.apk',browser_download_url:'x'}]});
+    sb.fetch=async()=>({ok:true,json:async()=>[rel('0.47.0',true),rel('0.46.5',false),rel('0.46.9-beta.1',true)]});
+    await vm.runInContext('checkAndroid(false)',sb);const off=asks.slice();asks.length=0;st.clear();st.set('fountain:updearly','1');
+    await vm.runInContext('checkAndroid(false)',sb);const on=asks.slice();
+    ok(off.join()==='InText 0.46.5 is out'&&on.join()==='InText 0.47.0 (early version) is ready to try','Early Versions off: a pre-release is never offered. On: it is, and called one '+JSON.stringify([off,on]));
+    // the desktop's quiet check (findUpdate): the usual feed, or the early release's own
+    const fu=src.slice(src.indexOf('async function findUpdate('),src.indexOf('async function checkForUpdate(')).replace(/await import\('@tauri-apps\/plugin-updater'\)/,'UP').replace(/\(await import\('@tauri-apps\/api\/core'\)\)/,'core');
+    const calls=[];sb.UP={check:async()=>{calls.push('latest');return {version:'0.46.5'}},Update:class{constructor(m){Object.assign(this,m)}}};sb.core={invoke:async(c,a)=>{calls.push(c+' '+a.version);return {rid:7,version:a.version}}};
+    const drel=(v,pre)=>({...rel(v,pre),assets:[{name:'latest.json'}]}),look=async list=>{calls.length=0;sb.fetch=async()=>({ok:true,json:async()=>list});return vm.runInContext('findUpdate()',sb)};
+    vm.runInContext(fu,sb);const A=[drel('0.47.0',true),drel('0.46.5',false)];
+    let u=await look(A);ok(calls.join()==='find_version 0.47.0'&&u.early&&u.rid===7&&u.version==='0.47.0','on the desktop, an early version is found at its own release');
+    u=await look([drel('0.47.0',false),drel('0.46.9',true)]);ok(calls.join()==='latest'&&!u.early,'once a newer full release is out, that one is used');
+    sb.fetch=async()=>{throw new Error('offline')};calls.length=0;await vm.runInContext('findUpdate()',sb);ok(calls.join()==='latest','if the list can’t be had, the usual check still runs');
+    st.set('fountain:updearly','');await look(A);ok(calls.join()==='latest','and with Early Versions off, only the usual check runs');
+    sb.fetch=rf;st.clear();keep.forEach((v,k)=>st.set(k,v));asks.length=0;
+  }
   // Obtainium on the phone: the offer can hand InText's updates to it; after that Obtainium does the looking
   const obt={here:true,adds:0,checks:0,checkOk:true,gave:[],installed(){return this.here},add(t,f){this.adds++;this.gave.push([t,f]);return this.here},check(){this.checks++;return this.checkOk}};
   sb.window.InTextObtainium=obt;st.clear();asks.length=0;let lastAsk=null,fetches=0;
@@ -2300,7 +2319,7 @@ console.log('\nAndroid update offer');
   const pm=fs.readFileSync(path.join(root,'scripts/android-patch.mjs'),'utf8');
   ok(/apkFilterRegEx", "_droid_\[A-Za-z0-9_\.-\]\*\[\.\]apk\$"/.test(pm)&&new RegExp('_droid_[A-Za-z0-9_.-]*[.]apk$').test('InText_0.46.5_droid_aarch64.apk')&&!new RegExp('_droid_[A-Za-z0-9_.-]*[.]apk$').test('InText_0.46.5_x64-setup.exe'),
     'Obtainium\'s setup picks only the phone\'s file of each release');
-  ok(/fun add\(tag: String\?, file: String\?\): Boolean/.test(pm)&&/Regex\("\^v\[0-9\]\+\[\.\]\[0-9\]\+\[\.\]\[0-9\]\+\$"\)\.matches\(t\)/.test(pm)&&/f\.startsWith\("InText_" \+ t\.substring\(1\) \+ "_droid_"\)/.test(pm)&&/app\.put\("latestVersion", t\)/.test(pm)&&/JSONArray\(\)\.put\(JSONArray\(\)\.put\(f\)\.put\(REPO \+ "\/releases\/download\/" \+ t \+ "\/" \+ f\)\)\.toString\(\)/.test(pm)&&/import org\.json\.JSONArray/.test(pm),
+  ok(/fun add\(tag: String\?, file: String\?, early: Boolean\): Boolean/.test(pm)&&/Regex\("\^v\[0-9\]\+\[\.\]\[0-9\]\+\[\.\]\[0-9\]\+\$"\)\.matches\(t\)/.test(pm)&&/f\.startsWith\("InText_" \+ t\.substring\(1\) \+ "_droid_"\)/.test(pm)&&/app\.put\("latestVersion", t\)/.test(pm)&&/JSONArray\(\)\.put\(JSONArray\(\)\.put\(f\)\.put\(REPO \+ "\/releases\/download\/" \+ t \+ "\/" \+ f\)\)\.toString\(\)/.test(pm)&&/import org\.json\.JSONArray/.test(pm),
     'the bridge takes only a release tag and a phone file of InText\'s own shape, of one version, and builds the address itself (on InText\'s repository)');
   ok(/\.put\("id", packageName\)/.test(pm)&&/android:scheme="obtainium"/.test(pm)&&/"obtainium:\/\/refresh\?id=" \+ Uri\.encode\(packageName\)/.test(pm),
     'Obtainium tracks InText by its package name (so it sees the installed version), and InText may see it (manifest queries)');

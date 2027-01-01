@@ -562,9 +562,22 @@ function fillUpdates(){
   $('updVer').textContent='You have InText '+__APP_VERSION__+'.';
   pickSeg($('updMode'),'um',m);
   $('updModeT').textContent=m==='auto'&&tauri&&isAndroid()?'InText looks when it opens and once a day, and downloads a new version by itself once you’ve been away for 30 minutes. Android then asks you to install it (it never lets an app install itself). Choose another schedule to stop this.':UPD_HINT[m];
+  $('updEarlyS').textContent=earlyOn()?'On':'Off';syncSwitches();$('updEarlyD').hidden=!(tauri&&isAndroid());
   var sk=store(SKIP_V);$('updSkip').hidden=!sk;if(sk)$('updSkipT').textContent='You chose to skip version '+sk+'.';
   var pin=store(UPD_PIN);$('updPin').hidden=!pin||m==='manual';if(pin)$('updPinT').textContent='You went back to '+pin+', so InText doesn’t update it by itself.';
 }
+/* Early Versions (fountain:updearly, off unless turned on; this device only): the releases marked "pre-release" on GitHub, which a
+   few people try before everyone gets them. Off, they're left out everywhere: GitHub's "latest" release, which the quiet check
+   asks for, never is one, and releasesWith skips them. On, they count like any other. When one turns out fine, the same release
+   is marked as the latest, so whoever has it already has the version everyone else then gets. */
+var UPD_EARLY='fountain:updearly';
+function earlyOn(){return store(UPD_EARLY)==='1'}
+$('updEarly').onclick=function(){
+  var on=!earlyOn();store(UPD_EARLY,on?'1':'');fillUpdates();
+  // an early version found and waiting to be installed is let go; whatever is newest without them is found by the next look
+  if(!on){if(autoPending&&autoPending.early){if(autoPending.close)autoPending.close().catch(function(){});autoPending=null}if(apkPending&&apkPending.early)apkPending=null}
+  if(updMode()!=='manual')checkForUpdate(false);
+};
 $('updSkipX').onclick=function(){store(SKIP_V,'');fillUpdates()};
 $('updPinX').onclick=function(){store(UPD_PIN,'');fillUpdates();checkForUpdate(false)};
 // Going back to an earlier version (Check for updates…) holds there: neither schedule updates it again until you choose a
@@ -605,7 +618,7 @@ async function useObtainium(sure,rel){
   if(!rel){try{rel=(await releasesWith(function(n){return APK.test(n)},30))[0]}catch(e){rel=null}}
   var apk=rel&&(rel.assets||[]).filter(function(a){return APK.test(a.name)})[0];
   var tag=apk?rel.tag_name:'v'+__APP_VERSION__,file=apk?apk.name:'InText_'+__APP_VERSION__+'_droid_aarch64.apk';
-  var opened=false;try{opened=!!window.InTextObtainium.add(tag,file)}catch(e){}
+  var opened=false;try{opened=!!window.InTextObtainium.add(tag,file,earlyOn())}catch(e){}
   if(!opened){toast('Couldn’t open Obtainium. Is it still on this phone?',5000);fillObtainium();return false}
   store(OBT,'1');apkPending=null;                        // a download waiting for the idle half hour is Obtainium's now
   toast('In Obtainium, confirm the import. Obtainium keeps InText updated from now on.',7000);
@@ -619,7 +632,7 @@ function stopObtainium(){
 function fillObtainium(){
   var andr=tauri&&isAndroid(),here=andr&&obtainiumHere(),gave=store(OBT)==='1',on=here&&gave;
   $('updOb').hidden=!here;if(on)$('updApp').hidden=true;        // InText's own schedule and check make way for Obtainium's
-  $('updObT').textContent=on?'Obtainium keeps InText updated: it looks for new versions and installs them, so InText doesn’t look itself. Check for Updates… asks Obtainium to look now.'
+  $('updObT').textContent=on?'Obtainium keeps InText updated: it looks for new versions and installs them, so InText doesn’t look itself. Check for Updates… asks Obtainium to look now. For early versions, turn on Include prereleases for InText in Obtainium.'
     :'Obtainium is on this phone. It can keep InText updated instead: it looks for new versions and installs them (Android asks you first), and InText stops looking itself.';
   $('updObGo').hidden=on;$('updObChk').hidden=!on;$('updObOff').hidden=!on;$('updObAgain').hidden=!on;
   // without Obtainium here: how to get the hand-over, or (handed over before) that InText is looking for itself again
@@ -6175,13 +6188,13 @@ async function signOut(){
 // by the automatic check; Check for updates… always looks.
 var APK=/_droid_[\w.-]*\.apk$/;
 // The published releases on GitHub that carry a given file (has: a test on an asset's name), newest first. The one place the
-// list is fetched and filtered (drafts, pre-releases and odd tags left out), for the Android check and Check for updates….
+// list is fetched and filtered (drafts and odd tags left out, and pre-releases unless Early Versions is on), for the Android check and Check for updates….
 // Throws a sentence fit to show the writer.
 async function releasesWith(has,n){
   var r;try{r=await fetch('https://api.github.com/repos/TheMoorePaul/intext-screentyper/releases?per_page='+n,{headers:{Accept:'application/vnd.github+json'}})}
   catch(e){throw new Error('Couldn’t reach GitHub to look for versions (are you online?).')}
   if(!r.ok)throw new Error('GitHub didn’t answer ('+r.status+'). Try again in a little while.');
-  return (await r.json()).filter(function(x){return !x.draft&&!x.prerelease&&/^v\d+\.\d+\.\d+$/.test(x.tag_name)&&(x.assets||[]).some(function(a){return has(a.name)})})
+  return (await r.json()).filter(function(x){return !x.draft&&(!x.prerelease||earlyOn())&&/^v\d+\.\d+\.\d+$/.test(x.tag_name)&&(x.assets||[]).some(function(a){return has(a.name)})})
     .sort(function(a,b){return semverCmp(b.tag_name.slice(1),a.tag_name.slice(1))});
 }
 // "Not now" or "Later" on an update's offer skips that version: the quiet check doesn't offer it again (the next one, it does).
@@ -6215,9 +6228,9 @@ async function checkAndroid(manual){
       if(again==='again')await getApk(v,apk,rel.html_url);
       return;
     }
-    if(!manual&&updMode()==='auto'){apkPending={v:v,apk:apk,page:rel.html_url};return}   // downloaded once the phone's been idle 30 minutes (apkAutoGet)
+    if(!manual&&updMode()==='auto'){apkPending={v:v,apk:apk,page:rel.html_url,early:!!rel.prerelease};return}   // downloaded once the phone's been idle 30 minutes (apkAutoGet)
     var obt=obtainiumHere();                                 // (not handed over, or we'd have stopped above)
-    var go=await ask({title:'InText '+v+' is out',message:'You have '+__APP_VERSION__+'. The new version downloads to your phone’s Downloads; Android says when it’s done, and tapping that installs it over this one. Your Binders stay as they are.'+
+    var go=await ask({title:'InText '+v+(rel.prerelease?' (early version) is ready to try':' is out'),message:'You have '+__APP_VERSION__+'. The new version downloads to your phone’s Downloads; Android says when it’s done, and tapping that installs it over this one. Your Binders stay as they are.'+
       (obt?' Or let Obtainium install it, and keep InText updated from now on.':'')+'\n\n'+notesText(rel.body||'').slice(0,600),
       // (with choices the dialog shows no OK button, so Download is one of them)
       choices:obt?[{label:'Download',value:'dl'},{label:'Update with Obtainium',value:'obt'}]:null,ok:'Download'});
@@ -6310,6 +6323,21 @@ async function readyToRestart(version,auto){
   store('fountain:resume',JSON.stringify(at));
   try{var ws=await import('@tauri-apps/plugin-window-state');await ws.saveWindowState(ws.StateFlags.ALL)}catch(e){}
 }
+// The quiet check's answer: the update there is, or null. Without early versions that's the release GitHub calls the latest (the feed
+// in tauri.conf.json). With them, it's the newest in the list, and if that's an early one, its own feed (find_version in lib.rs,
+// the same signature check). Either way the same kind of object: it downloads, and installs.
+async function findUpdate(){
+  var U=await import('@tauri-apps/plugin-updater');
+  if(earlyOn()){
+    var r=(await releasesWith(function(n){return n==='latest.json'},30).catch(function(){return []}))[0],v=r&&r.tag_name.slice(1);
+    if(r&&r.prerelease&&semverCmp(v,__APP_VERSION__)>0){
+      var m=await (await import('@tauri-apps/api/core')).invoke('find_version',{version:v});
+      if(!m)return null;
+      var up=new U.Update(m);up.early=true;return up;
+    }
+  }
+  return U.check();
+}
 async function checkForUpdate(manual){
   // the quiet check (at start-up and once a day) only on the Scan or Automatic schedule; Check for updates… works on any
   if(!manual){if(updMode()==='manual')return;store(UPD_LAST,String(Date.now()))}
@@ -6322,9 +6350,9 @@ async function checkForUpdate(manual){
   updBusy=true;
   var agreed=false,failedAt=null;
   try{
-    var up=await (await import('@tauri-apps/plugin-updater')).check();
+    var up=await findUpdate();
     if(!up||store(SKIP_V)===up.version)return;              // (a version you said Later to: see SKIP_V)
-    var go=await ask({title:'InText '+up.version+' is available',message:'You have '+up.currentVersion+'.'+(up.body?'\n\n'+notesText(up.body):''),ok:'Install and restart'});
+    var go=await ask({title:'InText '+up.version+(up.early?' (early version)':'')+' is available',message:'You have '+up.currentVersion+'.'+(up.body?'\n\n'+notesText(up.body):''),ok:'Install and restart'});
     if(!go){store(SKIP_V,up.version);return}
     agreed=true;
     await readyToRestart(up.version);
@@ -6360,7 +6388,7 @@ async function autoUpdate(){
   if(updBusy||autoPending)return;
   updBusy=true;
   try{
-    var up=await (await import('@tauri-apps/plugin-updater')).check();
+    var up=await findUpdate();
     if(!up||updMode()!=='auto'||store(SKIP_V)===up.version)return;
     autoPending=up;                                          // downloaded when you're away (autoInstall)
   }catch(e){}                                                // offline, say: tried again at the next check
@@ -6395,7 +6423,7 @@ function apkAutoGet(){
 }
 
 /* --- Choosing a version (⋯ → Check for updates…) ---
-   Every published release from UPD_OLDEST on, newest first. Older ones are left out: they can't choose a version themselves,
+   Every published release from UPD_OLDEST on, newest first (pre-releases only with Early Versions on). Older ones are left out: they can't choose a version themselves,
    so going back to one would leave the writer with only "update to the newest" until the next release. The newest is chosen
    by default; any other can be picked, older ones included, for example to go back if a new version misbehaves. The list
    comes from GitHub's public release list; the install itself is done by the app (install_version in lib.rs), which only
@@ -6408,13 +6436,13 @@ async function openUpdates(){
   $('updd').hidden=false;
   var list;try{list=await releasesWith(function(n){return n==='latest.json'},50)}catch(e){$('updNow').textContent=e.message;return}
   updReleases=list.filter(function(x){return semverCmp(x.tag_name.slice(1),UPD_OLDEST)>=0})
-    .map(function(x){return {v:x.tag_name.slice(1),date:x.published_at,notes:x.body||''}});
+    .map(function(x){return {v:x.tag_name.slice(1),date:x.published_at,notes:x.body||'',early:!!x.prerelease}});
   if(!updReleases.length){$('updNow').textContent='You have InText '+__APP_VERSION__+'. No published versions were found.';return}
   var latest=updReleases[0].v,cmp=semverCmp(latest,__APP_VERSION__);
-  $('updNow').textContent='You have InText '+__APP_VERSION__+'. '+(cmp>0?'InText '+latest+' is the newest.':'That’s the newest version.')+' You can also go back to an earlier one.';
+  $('updNow').textContent='You have InText '+__APP_VERSION__+'. '+(cmp>0?'InText '+latest+(updReleases[0].early?' (an early version)':'')+' is the newest.':cmp<0?'That’s an early version; the newest for everyone is '+latest+'.':'That’s the newest version.')+' You can also go back to an earlier one.';
   $('updList').innerHTML=updReleases.map(function(x,i){
     var d=x.date?new Date(x.date).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'}):'',tags=[];
-    if(i===0)tags.push('newest');if(x.v===__APP_VERSION__)tags.push('yours');
+    if(i===0)tags.push('newest');if(x.early)tags.push('early version');if(x.v===__APP_VERSION__)tags.push('yours');
     return '<label class="upd-row"><input type="radio" name="updv" value="'+esc(x.v)+'"'+(i===0?' checked':'')+'><span><b>'+esc(x.v)+'</b>'+(tags.length?' <em>'+tags.join(' · ')+'</em>':'')+'<small>'+esc(d)+'</small></span></label>';
   }).join('');
   showUpdChoice();

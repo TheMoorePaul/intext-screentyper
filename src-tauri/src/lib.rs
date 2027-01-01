@@ -1109,19 +1109,15 @@ fn refresh_icon_after_update(app: &tauri::App) {
 // version number alone, which must look like 1.2.3, so the page can't point the updater anywhere else.
 #[tauri::command]
 async fn install_version(app: tauri::AppHandle, version: String) -> Result<(), String> {
-    let ok = version.split('.').count() == 3 && version.split('.').all(|p| !p.is_empty() && p.len() <= 4 && p.chars().all(|c| c.is_ascii_digit()));
-    if !ok {
+    if !is_version(&version) {
         return Err("that isn't a version number".into());
     }
     #[cfg(desktop)]
     {
         use tauri_plugin_updater::UpdaterExt;
-        let url: tauri::Url = format!("https://github.com/TheMoorePaul/intext-screentyper/releases/download/v{version}/latest.json")
-            .parse()
-            .map_err(|e| format!("{e}"))?;
         let updater = app
             .updater_builder()
-            .endpoints(vec![url])
+            .endpoints(vec![feed_of(&version)?])
             .map_err(|e| e.to_string())?
             .version_comparator(|current, release| release.version != current)
             .build()
@@ -1135,6 +1131,40 @@ async fn install_version(app: tauri::AppHandle, version: String) -> Result<(), S
     {
         let _ = app;
         Err("on phones and tablets, updates come with the app".into())
+    }
+}
+
+fn is_version(v: &str) -> bool {
+    v.split('.').count() == 3 && v.split('.').all(|p| !p.is_empty() && p.len() <= 4 && p.chars().all(|c| c.is_ascii_digit()))
+}
+// The update feed of one release. InText's own repository is part of the address, so a version is all the page can choose.
+#[cfg(desktop)]
+fn feed_of(version: &str) -> Result<tauri::Url, String> {
+    format!("https://github.com/TheMoorePaul/intext-screentyper/releases/download/v{version}/latest.json").parse().map_err(|e| format!("{e}"))
+}
+
+// An early version (Settings > Updates > Early Versions): looks at that release's own feed, since GitHub's "latest" never is a
+// pre-release, and answers what the updater plugin's own check answers, so the page downloads and installs it the same way, with
+// the same signature check. Only a newer version than this one is an update; going back is install_version's.
+#[tauri::command]
+async fn find_version(webview: tauri::Webview, version: String) -> Result<Option<serde_json::Value>, String> {
+    if !is_version(&version) {
+        return Err("that isn't a version number".into());
+    }
+    #[cfg(desktop)]
+    {
+        use tauri::Manager;
+        use tauri_plugin_updater::UpdaterExt;
+        let updater = webview.updater_builder().endpoints(vec![feed_of(&version)?]).map_err(|e| e.to_string())?.build().map_err(|e| e.to_string())?;
+        let Some(up) = updater.check().await.map_err(|e| e.to_string())? else { return Ok(None) };
+        let (current, found, body, raw) = (up.current_version.clone(), up.version.clone(), up.body.clone(), up.raw_json.clone());
+        let rid = webview.resources_table().add(up);
+        Ok(Some(serde_json::json!({ "rid": rid, "currentVersion": current, "version": found, "body": body, "rawJson": raw })))
+    }
+    #[cfg(mobile)]
+    {
+        let _ = webview;
+        Ok(None) // (phones get their updates as a new APK: main.js checkAndroid)
     }
 }
 
@@ -1217,7 +1247,7 @@ pub fn run() {
             refresh_icon_after_update(_app);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![set_dock_icon, allow_saving, finish_save, free_space, find_binders, make_bible, rename_shelf_item, duplicate_shelf_item, trash_shelf_item, show_in_folder, trash_moved_binder, leave_bible, trash_bible, email_file, move_to_trash, trash_moved_loose, binder_trash, empty_binder_trash, report_problem, open_guide, open_releases, install_version])
+        .invoke_handler(tauri::generate_handler![set_dock_icon, allow_saving, finish_save, free_space, find_binders, make_bible, rename_shelf_item, duplicate_shelf_item, trash_shelf_item, show_in_folder, trash_moved_binder, leave_bible, trash_bible, email_file, move_to_trash, trash_moved_loose, binder_trash, empty_binder_trash, report_problem, open_guide, open_releases, install_version, find_version])
         .run(tauri::generate_context!())
         .expect("error while running InText");
 }
@@ -1225,7 +1255,7 @@ pub fn run() {
 // same_files decides whether the original of a Binder moved across drives may go to the Trash, so it's checked on real folders
 #[cfg(all(test, desktop))]
 mod tests {
-    use super::{as_given, copy_new, disk_room, is_saving, plain_name, same_files, swap_in};
+    use super::{as_given, copy_new, disk_room, is_saving, plain_name, same_files, swap_in, is_version};
     #[test]
     fn room_on_a_drive() {
         let (free, total) = disk_room(&std::env::temp_dir()).expect("the temporary folder is on a drive");
@@ -1299,6 +1329,13 @@ mod tests {
         let mut v = [0u8; 16];
         let n = unsafe { libc::getxattr(c.as_ptr(), k.as_ptr(), v.as_mut_ptr().cast(), v.len()) };
         assert_eq!((n, &v[..5]), (5, &b"Draft"[..]));
+    }
+    #[test]
+    fn only_plain_version_numbers() {
+        assert!(is_version("0.49.0") && is_version("1.10.3"));
+        for bad in ["", "0.49", "0.49.0-beta.1", "v0.49.0", "0.49.0/../../x", "0..1", "0.49.12345"] {
+            assert!(!is_version(bad), "{bad}");
+        }
     }
     // Rename and Make a Bible: only a plain name, trimmed
     #[test]

@@ -33,6 +33,8 @@ the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, fo
   when backups can't be made, or when a save fails and InText holds a safety copy; red when storage is full, or your latest
   changes aren't safely kept. It stays until the trouble is over. (Chrome and Edge don't tell web apps how much room is left, so
   there it speaks up when something can't be saved.)
+- Settings › Updates › **Early Versions** (the installed apps; off unless you turn it on) also offers versions still being tried out,
+  before everyone gets them.
 
 ### Changed
 - When a save fails, InText only says it keeps a copy once that copy is really written (in the apps, to a file of its own), and

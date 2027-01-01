@@ -836,6 +836,10 @@ has three choices:
   that was waiting is then not installed. (On Android, which never lets an app install itself, it downloads the new version
   after 30 idle minutes and Android asks you to install it.)
 
+**Early Versions** (off unless you turn it on, on this device) also offers versions still being tried out, marked "early version".
+They may have problems, so keep your backups on. When one turns out fine, everyone gets that same version. Turn it off and InText
+stays on the version it has until a newer one is out for everyone, or go back with Check for Updates….
+
 If you go back to an earlier version with Check for Updates…, InText stays on it: neither schedule updates it by itself until
 you choose a version again or press **Update It Again** in Settings › Updates. Every update is verified against InText's signing
 key before it's installed, whichever schedule you choose. An automatic update waits while any panel is open, and a computer
