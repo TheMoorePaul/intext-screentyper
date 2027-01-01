@@ -2353,8 +2353,8 @@ console.log('\nAndroid update offer');
 console.log('\nBibles');
 {
   const B=await import(pathToFileURL(path.join(root,'src/bible.js')).href);
-  ok(B.binderLabel('series',{season:2})==='Season 2'&&B.binderLabel('series',{})==='Season'&&B.binderLabel('franchise',{kind:'short'})==='Film'&&B.binderLabel('mixed',{kind:'short'})==='Short'&&B.binderLabel('mixed',{})==='Undefined',
-    'a Binder in a Bible shows "Season 2" (Series), "Film" (Franchise), or its own label (Mixed)');
+  ok(B.binderLabel('series',{season:2})==='Season 2'&&B.binderLabel('series',{})==='Season'&&B.binderLabel('franchise',{kind:'short'})==='Film'&&B.binderLabel('mixed',{kind:'short'})==='Short'&&B.binderLabel('mixed',{})==='Undefined'&&B.binderLabel('mixed',{kind:'series',season:3})==='Season 3'&&B.binderLabel('mixed',{kind:'series'})==='Season'&&B.binderLabel('mixed',{kind:'feature',season:3})==='Feature',
+    'a Binder in a Bible shows "Season 2" (Series), "Film" (Franchise), or its own label (Mixed, where a Series is a Season)');
   ok(B.labelFromKinds(['series','series'])==='series'&&B.labelFromKinds(['feature','feature'])==='franchise'&&B.labelFromKinds(['series','feature'])==='mixed'&&B.labelFromKinds([])==='mixed',
     'a new Bible is a Series if its Binders are all Series, a Franchise if all Features, otherwise Mixed');
   ok(B.mixedKind('series',{})==='series'&&B.mixedKind('franchise',{kind:'undefined'})==='feature'&&B.mixedKind('series',{kind:'short'})===null&&B.mixedKind('mixed',{})===null,

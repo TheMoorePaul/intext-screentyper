@@ -600,7 +600,7 @@ Bible's name for the Bible view.
   Trash. In the web app, a folder chosen on your computer can't be moved, so it can't join a Bible.
 - **What It Is** (Bible Settings, at the bottom of the Bible view): a **Series** (each Binder a season, numbered in its Binder
   Settings, each screenplay an episode), a **Franchise** (each Binder a film), or **Mixed** (Binders of every kind, each with its own
-  label). A Binder's own label is only set aside in a Series or a Franchise, and comes back when the Bible is Mixed again. A Series
+  label; a Series Binder is called a **Season** there, and its Binder Settings has the season's number). A Binder's own label is only set aside in a Series or a Franchise, and comes back when the Bible is Mixed again. A Series
   also chooses how new episodes are numbered: Season 2's as 201, 202…, or counting on through the whole show. A Series Bible
   becoming anything else asks once about its screenplays' episode titles, like a Series Binder does.
 - **Getting around.** The ▾ beside the breadcrumb switches to another Binder in the Bible. In the Characters tab, **This Season /

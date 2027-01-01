@@ -7,7 +7,9 @@
 // What a Bible is (bible.json "label"), and what that makes its Binders:
 //   series     each Binder is a season: shown as "Season 2" (its number typed in Binder Settings, binder.json "season")
 //   franchise  each Binder is a film: shown as "Film"
-//   mixed      Binders of every kind together, each with its own label (Feature, Series, Short, Undefined), as outside a Bible
+//   mixed      Binders of every kind together, each with its own label (Feature, Series, Short, Undefined), as outside a Bible,
+//              except that a Series Binder is called a Season there too: one Binder of several is a season of something. That's
+//              only what it's called ("kind" stays "series"), so taken out of the Bible it's a Series again.
 // A Binder's own label (binder.json "kind") is never changed by its Bible's: in a Series or a Franchise it's only set aside,
 // and comes back when the Bible is Mixed again (one that never had one gets Series or Feature then: see mixedKind).
 import {join,exists,readJson,writeJson,listDir,ensureDir} from './native.js';
@@ -68,10 +70,12 @@ export async function bibleBinders(b){
   return out.sort((x,y)=>x.localeCompare(y,undefined,{numeric:true,sensitivity:'base'}));
 }
 
+// Whether a Binder in a Bible is a season: every one in a Series, and a Mixed Bible's Series Binders
+export function isSeason(bibleLabel,kind){return bibleLabel==='series'||bibleLabel==='mixed'&&kind==='series'}
 // What a Binder in a Bible is shown as. info: its binder.json ({kind, season}).
 export function binderLabel(bibleLabel,info){
   info=info||{};
-  if(bibleLabel==='series'){const n=parseInt(info.season,10);return n>0?'Season '+n:'Season'}
+  if(isSeason(bibleLabel,info.kind)){const n=parseInt(info.season,10);return n>0?'Season '+n:'Season'}
   if(bibleLabel==='franchise')return 'Film';
   return KIND_LABELS[info.kind]||'Undefined';
 }

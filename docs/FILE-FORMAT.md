@@ -150,7 +150,7 @@ Night Owl/                 the Bible
 - `.bible/dictionary.json`: spelling words every Binder in the Bible shares (a list, like a Binder's `dictionary.json`; a Binder's
   own words still count too).
 - In a Series Bible each Binder is a season, shown as "Season 2" from `"season": 2` in its `binder.json`; in a Franchise, each is
-  a film. A Binder's own `"kind"` is never changed by its Bible's label, only set aside; when a Series or Franchise Bible becomes
+  a film. In a Mixed Bible a Binder whose `"kind"` is `series` is shown as a season too. A Binder's own `"kind"` is never changed by its Bible's label, only set aside; when a Series or Franchise Bible becomes
   Mixed, a Binder without one gets `series` or `feature`.
 - **Make a Bible** makes the folder beside the first Binder picked and moves the Binders into it. On the same drive that's a
   rename. A Binder on another drive is copied in, every file checked, and only then is the original sent to the Trash (never

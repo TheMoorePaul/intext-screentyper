@@ -28,7 +28,7 @@ import {splitMeta,joinMeta,draftDateLike,plain,liftSubtitle} from './meta.js';
 import {EP,EPT,episodeLines,episodeToSubtitle,subtitleToEpisode,retitle,hasEpisode} from './episode.js';
 import {ask,showCtx,hideCtx,initUi} from './ui.js';
 import {groupShelf,shelfHtml,wireShelf,isScriptPath,rememberKind,rememberBible,forgetBible,readBibles,isBiblePath,notHidden,hideFromShelf,unhideShelf,HIDDEN} from './shelf.js';
-import {BIBLE_LABELS,BIBLE_NOTES,nextEpisode,parentOf,readBible,saveBible,bibleIsCurrent,bibleOf,forgetBibleOf,bibleBinders,binderLabel,labelFromKinds,mixedKind,holdsEpisodes,bibleFolderName} from './bible.js';
+import {BIBLE_LABELS,BIBLE_NOTES,nextEpisode,parentOf,readBible,saveBible,bibleIsCurrent,bibleOf,forgetBibleOf,bibleBinders,binderLabel,isSeason,labelFromKinds,mixedKind,holdsEpisodes,bibleFolderName} from './bible.js';
 import {cueName,characterFacts,cardFact,setCardRole,isCharacterCard,missingQuestions,addQuestions,isCardList,listLinks,setCardColor,removeCardLine,cardList,cardSummary,characterListFile,sceneListFile,CARDS_DIR,CARD_FOLDERS,cardHref,listKind,legacyList,relinkList,resolveRel,leadCharacter,charactersOf,scenesOf,isProperName,titleCase,renameCardLink,characterFile,sceneFile,characterCard,sceneCard,screenplayTitle} from './cards.js';
 import {WEB_ROOT,hasDiskFolders,pickDiskFolder,keepStorage,trashList,restoreFromTrash,onServer} from './webfs.js';
 import {chooseBinder} from './movepanel.js';
@@ -1401,7 +1401,10 @@ function fillTitlePanel(){
   wraps={};
   var fields=tpFields(isSeries()),known=fields.map(function(f){return f[0].toLowerCase()}).concat(['authors','draft date']);
   // any other fields the file already has stay editable too
-  var extra=Object.keys(meta).filter(function(x){var c=canonKey(x);return known.indexOf(x.toLowerCase())<0&&!(c&&c.how!=='same')}).map(function(x){return [x,/\n/.test(meta[x]),'']});
+  // (but not an empty Subtitle in a Series, where Episode and Episode Title take its place, nor those two outside one: the file can
+  // still have the key, with nothing in it. One with text in it shows, since it prints.)
+  var other=tpFields(!isSeries()).map(function(f){return f[0].toLowerCase()});
+  var extra=Object.keys(meta).filter(function(x){var c=canonKey(x),l=x.toLowerCase();return known.indexOf(l)<0&&!(c&&c.how!=='same')&&!(other.indexOf(l)>-1&&!String(meta[x]).trim())}).map(function(x){return [x,/\n/.test(meta[x]),'']});
   $('tpF').innerHTML=fields.concat(extra).map(function(f){
     var k=f[0],v=mget(tpKey(k)),p=v.indexOf('\n')>-1?{text:v,wrap:''}:plain(v);wraps[k]=p.wrap;
     var a=' data-k="'+esc(k)+'" placeholder="'+esc(f[2])+'" autocomplete="off"';
@@ -2670,6 +2673,8 @@ async function saveBinderInfo(b,more){
    label beside the Binder's name under On Your Shelf; later it can shape what InText offers for each kind of project. */
 // 'undefined' is a choice too ("not saying yet"), and what a Binder without a kind is shown as
 var KINDS={feature:'Feature',series:'Series',short:'Short',undefined:'Undefined'},binderKinds={};   // binder path -> kind
+// What a kind is called for Binder b: a Series inside a Mixed Bible is a Season (bible.js)
+function kindName(b,k){return k==='series'&&readBibles()[parentOf(b)]==='mixed'?'Season':KINDS[k]}
 async function kindOf(b){var info=await readJson(join(join(b,'.binder'),'binder.json'),null);var k=info&&typeof info.kind==='string'&&Object.prototype.hasOwnProperty.call(KINDS,info.kind)?info.kind:'undefined';binderKinds[b]=k;if(rememberKind(b,k)&&!$('splash').classList.contains('closed'))spKindsLater();return k}
 // The start page's Binder covers say what each is for: the Binders on it are looked at once it shows, and it's redrawn if any
 // label changed (shelf.js remembers them, so the next start shows them straight away)
@@ -2699,7 +2704,7 @@ $('bsSeason').addEventListener('change',function(){
 $('bsDrafts').addEventListener('change',function(){if(!binder||loose)return;store('fountain:keepdrafts:'+binder,this.checked?'':'*')});
 $('bsKinds').addEventListener('click',function(e){
   var x=e.target.closest('[data-kind]');if(!x||!binder||loose)return;var b=binder,k=x.dataset.kind,was=binderKinds[b]||'undefined';
-  showKinds('bsKinds',k);binderKinds[b]=k;rememberKind(b,k);
+  showKinds('bsKinds',k);binderKinds[b]=k;rememberKind(b,k);showSeason(bible&&bibleInfo?bibleInfo.label:'');
   saveBinderInfo(b,{kind:k}).then(function(){renderDrawer();return episodesForKind(b,was,k)}).catch(failed);
 });
 // Right-click a Binder's label under On Your Shelf: choose what it's for, for any Binder on the Shelf (open or not). The same
@@ -2707,7 +2712,7 @@ $('bsKinds').addEventListener('click',function(e){
 function kindMenu(b){
   var cur=binderKinds[b]||'undefined';
   return [{header:'What '+baseName(b)+' is for'}].concat(Object.keys(KINDS).map(function(k){
-    return {label:KINDS[k],hint:k===cur?'✓':'',run:function(){setKind(b,k).catch(failed)}};
+    return {label:kindName(b,k),hint:k===cur?'✓':'',run:function(){setKind(b,k).catch(failed)}};
   }));
 }
 async function setKind(b,k){
@@ -2715,7 +2720,7 @@ async function setKind(b,k){
   var was=binderKinds[b]||await kindOf(b);
   binderKinds[b]=k;rememberKind(b,k);
   await saveBinderInfo(b,{kind:k});
-  if(b===binder&&!loose&&!$('bsetd').hidden)showKinds('bsKinds',k);     // Binder Settings open on it: follow
+  if(b===binder&&!loose&&!$('bsetd').hidden){showKinds('bsKinds',k);showSeason(bible&&bibleInfo?bibleInfo.label:'')}     // Binder Settings open on it: follow
   renderDrawer();
   await episodesForKind(b,was,k);
 }
@@ -2726,7 +2731,7 @@ async function setKind(b,k){
 // open one changes in place, through the usual save.
 async function episodesForKind(b,was,now){
   if((was==='series')===(now==='series'))return;
-  await episodesAcross([b],was==='series','“'+baseName(b)+'”',was==='series'?' isn’t a Series anymore, and ':' is a Series now, and ');
+  await episodesAcross([b],was==='series','“'+baseName(b)+'”',' is'+(was==='series'?'n’t':'')+' a '+kindName(b,'series')+(was==='series'?' anymore, and ':' now, and '));
 }
 // The question itself, once for several Binders (a whole Bible changing label, or one Binder): out of a Series (out) or into one.
 // nm: what changed ("“Night Owl”"), phrase: how it changed.
@@ -2796,7 +2801,9 @@ async function loadBibleKids(){
 }
 // A menu item's shortcut, shown on its right: none on a phone or a touch screen, where there's usually no keyboard to press it on
 function keyHint(id){return mobile||matchMedia('(hover: none) and (pointer: coarse)').matches?'':keyText(getKey(id))}
-function binderLabelOf(k){return binderLabel(bibleInfo&&bibleInfo.label,binderInfos[k]||{kind:binderKinds[k]})}
+function binderLabelOf(k){var i=binderInfos[k]||{};return binderLabel(bibleInfo&&bibleInfo.label,Object.assign({},i,{kind:binderKinds[k]||i.kind}))}
+// The open Binder is a season of its Bible (isSeason)
+function inSeason(){return !!(bible&&bibleInfo&&!loose&&isSeason(bibleInfo.label,binderKinds[binder]))}
 // Its label and its folder's name ("Season 2 · Night Owl S2"), or the label alone when the folder is already called that, so a
 // Binder named "Season 2" doesn't read "Season 2 · Season 2"
 function sameAsLabel(k){return binderLabelOf(k).trim().toLowerCase()===baseName(k).trim().toLowerCase()}
@@ -2856,7 +2863,7 @@ async function bibleStart(){
   if(!bible||!bibleInfo||!binder||loose)return {};
   var tp=bibleInfo.titlePage||{},out={};
   ['Title','Credit','Contact','Copyright'].forEach(function(k){if(typeof tp[k]==='string'&&tp[k].trim())out[k]=tp[k]});
-  if(bibleInfo.label==='series')try{out[EP]=await nextEpisodeHere()}catch(e){}
+  if(inSeason())try{out[EP]=await nextEpisodeHere()}catch(e){}
   return out;
 }
 async function episodesIn(b){
@@ -2868,7 +2875,9 @@ async function episodesIn(b){
 }
 async function nextEpisodeHere(){
   var season=(binderInfos[binder]||{}).season,mine=await episodesIn(binder),before=0;
-  if(bibleInfo.numbering==='show'){
+  // (through the show only makes sense where every Binder is one show's; a Mixed Bible's seasons number as season + episode)
+  var how=bibleInfo.label==='series'?bibleInfo.numbering:'season';
+  if(how==='show'){
     // the highest number in the seasons before this one (every other season when they aren't numbered)
     for(var k of bibleKids){
       if(k===binder)continue;var s2=parseInt((binderInfos[k]||{}).season,10),s1=parseInt(season,10);
@@ -2876,7 +2885,7 @@ async function nextEpisodeHere(){
       (await episodesIn(k)).forEach(function(n){var v=parseInt(String(n).replace(/\D+/g,''),10);if(v>before)before=v});
     }
   }
-  return nextEpisode(bibleInfo.numbering,season,mine,before);
+  return nextEpisode(how,season,mine,before);
 }
 /* The Characters tab in a Bible: This season (the open screenplay's characters, as anywhere) or Whole show: every character in
    every Binder of the Bible, with how many speeches each has in each, read in the background (each screenplay read once, again
@@ -2885,8 +2894,8 @@ async function nextEpisodeHere(){
 var charView='season',showCast=null,castRead={},castBusy=false;   // castRead: path -> {len, hash, counts}
 function strHash(t){var h=0x811c9dc5;for(var i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,0x01000193)>>>0}return h}
 function castToggle(){
-  var s=bibleInfo.label==='series';
-  return '<div class="tv cv" role="group" aria-label="Whose characters"><button data-cv="season"'+onBtn(charView==='season')+'>'+(s?'This Season':'This Binder')+'</button><button data-cv="show"'+onBtn(charView==='show')+'>'+(s?'Whole Show':'Whole Bible')+'</button></div>';
+  var s=bibleInfo.label==='series',here=s||inSeason();
+  return '<div class="tv cv" role="group" aria-label="Whose characters"><button data-cv="season"'+onBtn(charView==='season')+'>'+(here?'This Season':'This Binder')+'</button><button data-cv="show"'+onBtn(charView==='show')+'>'+(s?'Whole Show':'Whole Bible')+'</button></div>';
 }
 async function readShowCast(){
   if(castBusy||!bible)return;castBusy=true;
@@ -3455,6 +3464,12 @@ $('bbRef').onclick=async function(){
 // Where a Binder or Bible is, for the top of its Settings: the real folder in the app; in the browser or on a server, its place
 // there ("In this browser/Sunset Nights")
 function placeOf(p){return isTauri()?p:p.replace(/^\/(web|srv)\/?/,fbName+'/').replace(/^\/disk\/[^\/]+\//,'')}
+// The season number, for a Binder that is one: in a Series Bible, or marked Season in a Mixed one (where Series is called that)
+function showSeason(bl){
+  var s=!!bl&&isSeason(bl,binderKinds[binder]);
+  $('bsSeasonL').hidden=!s;$('bsBible').hidden=!s&&bl!=='franchise';
+  var b=$('bsKinds').querySelector('[data-kind="series"]');if(b)b.textContent=kindName(binder,'series');
+}
 async function openBinderSettings(){
   if(!binder||loose)return;
   $('bsWhere').textContent=placeOf(binder);
@@ -3462,10 +3477,10 @@ async function openBinderSettings(){
   showKinds('bsKinds',await kindOf(binder));
   // In a Series or a Franchise Bible, what it is comes from the Bible: a season (its number here) or a film (bible.js)
   var bl=bible&&bibleInfo?bibleInfo.label:'',fromBible=bl==='series'||bl==='franchise';
-  $('bsBible').hidden=!fromBible;$('bsKinds').hidden=fromBible;$('bsSeasonL').hidden=bl!=='series';
-  if(fromBible){
+  $('bsKinds').hidden=fromBible;showSeason(bl);
+  if(bl){
     var bi=await readJson(join(bpath(),'binder.json'),{})||{};binderInfos[binder]=bi;
-    $('bsBibleT').textContent=bl==='series'?'A season of “'+baseName(bible)+'”, a Series (Bible Settings says what the Bible is).':'A film of “'+baseName(bible)+'”, a Franchise (Bible Settings says what the Bible is).';
+    $('bsBibleT').textContent=bl==='mixed'?'A season in “'+baseName(bible)+'”.':bl==='series'?'A season of “'+baseName(bible)+'”, a Series (Bible Settings says what the Bible is).':'A film of “'+baseName(bible)+'”, a Franchise (Bible Settings says what the Bible is).';
     $('bsSeason').value=parseInt(bi.season,10)>0?parseInt(bi.season,10):'';
   }
   $('bsDrafts').checked=store('fountain:keepdrafts:'+binder)!=='*';
@@ -4166,9 +4181,9 @@ function shelfBinderHtml(b,bib){
   var kids=!open?'':t==='loading'?'<div class="empty sm">Opening…</div>':t==='error'?'<div class="empty sm">Can’t read this Binder right now.</div>':Array.isArray(t)?(otherHtml(b,t,d)||'<div class="empty sm">No screenplays or notes yet.</div>'):'';
   // what the Binder is for, read from its binder.json the first time it's shown (then drawn again with the label)
   if(binderKinds[b]===undefined){binderKinds[b]='undefined';kindOf(b).then(function(k){if(k!=='undefined'&&treeView==='all')renderDrawer()}).catch(function(){})}
-  var k=binderKinds[b],fixed=bib&&bib.label!=='mixed'?binderLabel(bib.label,bib.info||{kind:k}):'',same=fixed&&fixed.trim().toLowerCase()===baseName(b).trim().toLowerCase();
+  var k=binderKinds[b],kn=bib&&bib.label==='mixed'?binderLabel('mixed',Object.assign({},bib.info,{kind:k})):KINDS[k],fixed=bib&&bib.label!=='mixed'?binderLabel(bib.label,bib.info||{kind:k}):'',same=fixed&&fixed.trim().toLowerCase()===baseName(b).trim().toLowerCase();
   // (a season or a film is what its Bible makes it; any other label is the writer's choice: press it. Undefined is tinted, a nudge)
-  var lab=fixed?(same?'':'<span class="bkind">'+esc(fixed)+'</span>'):'<button class="bkind'+(k==='undefined'?' undef':'')+'" data-bkind="'+esc(b)+'" aria-haspopup="menu" aria-label="What '+esc(baseName(b))+' is for: '+KINDS[k]+'" title="What this Binder is for (click to change it)">'+KINDS[k]+'</button>';
+  var lab=fixed?(same?'':'<span class="bkind">'+esc(fixed)+'</span>'):'<button class="bkind'+(k==='undefined'?' undef':'')+'" data-bkind="'+esc(b)+'" aria-haspopup="menu" aria-label="What '+esc(baseName(b))+' is for: '+kn+'" title="What this Binder is for (click to change it)">'+kn+'</button>';
   return '<div class="bh'+(bib?' in':'')+(open?' open':'')+(here?' here':'')+'" data-bh="'+esc(b)+'" title="'+esc(b)+'"><span class="tg"></span>'
     +rowName('data-bhn',b,'Binder',open,here,[bib?'in '+baseName(bib.path):'',fixed&&!same?fixed:''].filter(Boolean).join(', '))+lab+(here?'<em aria-hidden="true">open</em>':'')+binderMo(b)+'</div>'+kids;
 }
@@ -5398,7 +5413,7 @@ async function cardSides(rel,onBible){
   if(!cardp||cardp.rel!==rel)return;
   if(onBible){
     var n=bibleKids.length;sh.textContent=n>1?'Shared by '+n+' '+(bibleInfo&&bibleInfo.label==='series'?'seasons':'Binders'):'In the Bible';sh.hidden=false;
-    if(haveSeason){sw.textContent=bibleInfo&&bibleInfo.label==='series'?'This Season':'This Binder';sw.dataset.go='season';sw.hidden=false}
+    if(haveSeason){sw.textContent=inSeason()?'This Season':'This Binder';sw.dataset.go='season';sw.hidden=false}
   }else if(haveBible){sw.textContent='Bible Card';sw.dataset.go='bible';sw.hidden=false}
   else{sw.textContent='Promote to Bible…';sw.dataset.go='promote';sw.hidden=false}
 }
@@ -5416,7 +5431,7 @@ async function promoteCard(rel){
   if(!ok||!(await closeCardPanel()))return;
   await promoteCardFile(binder,rel,bible,bibleInfo.label);
   await openCardPanel(rel,'bible');
-  toast(head+'’s card is in the Bible now; this Binder keeps a short card for '+(bibleInfo.label==='series'?'this season':'here')+'.',5000);
+  toast(head+'’s card is in the Bible now; this Binder keeps a short card for '+(inSeason()?'this season':'here')+'.',5000);
 }
 function cardHead(text,rel){return (String(text).match(/^#\s+(.+)$/m)||[])[1]||baseName(rel).replace(/\.md$/i,'')}
 // A short card left behind by a promote: it links up to the Bible's card, and says nothing else of its own yet
@@ -5446,7 +5461,7 @@ async function promoteCardFile(b,rel,bib,bl){
   var bt=bible0==null?text:bible0.replace(/\s+$/,'')+'\n\n## From '+where+'\n\n'+body;
   await ensureDir(dirPart(bp));await writeText(bp,bt.replace(/\n/g,eol));
   var link='../'.repeat(rel.split('/').length)+rel;
-  var season='# '+head+(bl==='mixed'?'':' — '+label)+'\n\nWhat lasts about '+head+' is on the Bible’s card: ['+head+' in '+baseName(bib)+'](<'+link+'>)\n\n## '+(bl==='series'?'This season':'Here')+'\n\n';
+  var season='# '+head+(bl==='mixed'?'':' — '+label)+'\n\nWhat lasts about '+head+' is on the Bible’s card: ['+head+' in '+baseName(bib)+'](<'+link+'>)\n\n## '+(isSeason(bl,info.kind)?'This season':'Here')+'\n\n';
   await writeText(sp,season.replace(/\n/g,eol));
 }
 // Right-click (or long-press) in the card: its spelling, then the editing basics. Nothing that only makes sense in a screenplay

@@ -1099,7 +1099,7 @@ try{
     ok(await seen(`document.getElementById('splash').classList.contains('closed')&&!!document.querySelector('.crumb')`,10000),'it opens the new Bible, with the breadcrumb at the top of the Binder tab');
     const tree=await js(`(async()=>{const r=await navigator.storage.getDirectory(),b=await r.getDirectoryHandle('Night Owl'),out=[];for await(const k of b.keys())out.push(k);let gone=true;try{await r.getDirectoryHandle('Alpha');gone=false}catch(e){}return [out.sort().join('|'),gone]})()`);
     ok(tree[0]==='.bible|Alpha|Beta|Bible Notes'&&tree[1],'the Binders moved into the Bible\'s folder, beside .bible and Bible Notes ('+tree[0]+')');
-    ok(await js(`[...document.querySelectorAll('#list .bbin')].map(r=>r.innerText.replace(/\\n/g,' ')).join('|')==='Alpha Series ⋯|Beta Feature ⋯'`),'the Bible view lists its Binders with their own labels (Mixed)');
+    ok(await js(`[...document.querySelectorAll('#list .bbin')].map(r=>r.innerText.replace(/\\n/g,' ')).join('|')==='Alpha Season ⋯|Beta Feature ⋯'`),'the Bible view lists its Binders with their own labels, the Series one as a Season (Mixed)');
     // Series: Binders are seasons; the season number is typed in Binder Settings
     await js(`document.querySelector('#list [data-bset]').click()`);await sleep(400);
     await js(`document.querySelector('#biKinds [data-kind="series"]').click()`);await sleep(1200);
@@ -1186,7 +1186,14 @@ try{
     await js(`document.getElementById('biX').click()`);
     ok(await seen(`!document.getElementById('ask').hidden&&document.getElementById('askT').textContent==='Keep the episode titles?'`),'a Series Bible becoming Mixed asks once about the episode titles');
     await js(`[...document.querySelectorAll('#askL button')].find(b=>b.textContent==='Keep as subtitles').click()`);await sleep(1500);
-    ok(await js(`[...document.querySelectorAll('#list .bbin')].map(r=>r.innerText.replace(/\\n/g,' ')).join('|')==='Alpha Series ⋯|Beta Feature ⋯'`),'back to Mixed, the Binders have their own labels again');
+    ok(await js(`[...document.querySelectorAll('#list .bbin')].map(r=>r.innerText.replace(/\\n/g,' ')).join('|')==='Alpha Season 2 ⋯|Beta Feature ⋯'`),'back to Mixed, the Binders have their own labels again, a Series Binder as the season it is');
+    // a Season in a Mixed Bible: its number stays in Binder Settings; marked anything else, there's none
+    await js(`document.querySelector('.tv [data-tv="this"]').click()`);await sleep(300);await js(`document.getElementById('bbSet').click()`);await until(`!document.getElementById('bsetd').hidden`);await sleep(300);
+    const bsSee=()=>js(`[!document.getElementById('bsKinds').hidden,document.querySelector('#bsKinds [data-kind="series"]').textContent,document.querySelector('#bsKinds .on').textContent,getComputedStyle(document.getElementById('bsBible')).display!=='none'&&!document.getElementById('bsSeasonL').hidden,document.getElementById('bsSeason').value].join()`);
+    const bs1=await bsSee();await js(`document.querySelector('#bsKinds [data-kind="short"]').click()`);await sleep(700);const bs2=await bsSee();await js(`(()=>{const x=document.getElementById('askX');if(x.getClientRects().length)x.click()})()`);
+    await js(`document.querySelector('#bsKinds [data-kind="series"]').click()`);await sleep(700);await js(`(()=>{const x=document.getElementById('askX');if(x.getClientRects().length)x.click()})()`);const bs3=await bsSee();
+    ok(bs1==='true,Season,Season,true,2'&&/^true,Season,Short,false/.test(bs2)&&bs3===bs1,'its Binder Settings offers Season in place of Series, with the season’s number ('+[bs1,bs2].join(' / ')+')');
+    await js(`document.getElementById('bsetX').click()`);await sleep(200);await js(`document.querySelector('.tv [data-tv="bible"]').click()`);await sleep(300);
     // a Bible note
     await js(`document.querySelector('#list [data-newbnote]').click()`);await until(`!document.getElementById('ask').hidden`);
     await js(`document.getElementById('askI').value='Show Rules';document.getElementById('askOk').click()`);
@@ -1710,6 +1717,13 @@ try{
     await js(`['auditX','bkX','askX'].forEach(i=>{const e=document.getElementById(i);if(e&&e.getClientRects().length)e.click()})`);await infobar('f');await js(`document.querySelector('#list [data-tv="all"]').click()`);await sleep(600);/*shot*/
     await js(`document.querySelector('#list .bib.here .bmo').click()`);await sleep(200);ok(await js(`[...document.querySelectorAll('#ctx button')].map(b=>b.textContent).join()==='Open,Rename…,Bible Settings…'`),'a Bible’s ⋯: Open, Rename…, Bible Settings…');
     await js(`[...document.querySelectorAll('#ctx button')][0].click()`);await sleep(600);ok(await js(`document.querySelector('#list .tv .on').textContent==='This Bible'`),'and Open shows This Bible');
+    // an episode whose file has an empty Subtitle: the title page panel doesn't show it; one with text in it, it does
+    const labels=async sub=>{await put('Shelf Other/Season 1/Ep.fountain','Title: Show\nSubtitle:'+sub+'\nEpisode: 101\nEpisode Title: Pilot\n\nINT. A - DAY\n\nx\n');await js(`document.querySelector('#list .tv [data-tv="all"]').click()`);await sleep(600);
+      await js(`[...document.querySelectorAll('#list .fr[data-ob$="/Shelf Other/Season 1"],#list .bh.in.here ~ .fr')].find(r=>/^Ep/.test(r.textContent)).click()`);await sleep(1500);await js(`['auditX','bkX','askX'].forEach(i=>{const e=document.getElementById(i);if(e&&e.getClientRects().length)e.click()})`);await js(`document.getElementById('ttlBox').click()`);await sleep(200);
+      const l=await js(`[...document.querySelectorAll('#tpF label>span')].map(x=>x.textContent).join()`);await js(`document.getElementById('ttlBox').click()`);await infobar('f');return l};
+    await js(`document.querySelector('#list .tv [data-tv="all"]').click()`);await sleep(500);await js(`(()=>{const r=document.querySelector('#list [data-bhn$="/Shelf Other/Season 1"]');if(r&&r.getAttribute('aria-expanded')==='false')r.click()})()`);await sleep(500);
+    const e1=await labels('');await js(`(()=>{const o=[...document.querySelectorAll('#list .fr')].find(r=>/^Pilot 1/.test(r.textContent));if(o)o.click()})()`);await sleep(1200);await infobar('f');const e2=await labels(' A Real One');
+    ok(/Title,Episode,Episode Title,Credit/.test(e1)&&!/Subtitle/.test(e1)&&/Subtitle/.test(e2),'an episode’s title page panel leaves out an empty Subtitle, and shows one with text ('+e1+' / '+e2+')');
   }
   // Running out of storage (space.js), with the browser's own limit turned down around what's stored
   {

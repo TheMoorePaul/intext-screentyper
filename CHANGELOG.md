@@ -8,6 +8,16 @@ Versions before 0.15.0 were assigned afterwards, by retracing the project's revi
 delivered. Dates are local (Pacific time). Separate from the app version, three file formats carry their own version numbers:
 the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, format 1) and the Bible (`.bible/bible.json`, format 1).
 
+## [Unreleased]
+
+### Changed
+- In a Mixed Bible, a Series Binder is called a **Season** ("Season 2" once it has a number, in its Binder Settings), as in a Series
+  Bible, and New Screenplay suggests its next episode number. Taken out of the Bible, it's a Series again.
+
+### Fixed
+- Title page panel: an empty Subtitle no longer shows at the bottom in a Series, where Episode and Episode Title take its place (nor
+  those two, empty, anywhere else).
+
 ## [0.49.3] - 2027-01-01
 
 ### Added
