@@ -1200,6 +1200,8 @@ try{
     await js(`document.querySelector('#spRecent .rc.bible').click()`);
     ok(await seen(`document.getElementById('splash').classList.contains('closed')&&(document.querySelector('.tv .on')||{}).textContent==='This Bible'`,8000),'opening the stack opens the Bible, on its Bible view');
     // The season switcher (▾ in the breadcrumb): another Binder in the Bible, in one click
+    // (once the screenplay behind has scrolled to where it was: a scroll closes any open menu, and on a slow machine it came just after)
+    await sleep(1200);
     await js(`document.querySelector('.crumb [data-seasons]').click()`);await sleep(250);
     const swi=await js(`[...document.querySelectorAll('#ctx button')].map(b=>b.textContent)`);
     ok(swi.some(x=>/Beta/.test(x))&&swi.some(x=>/Alpha.*✓|✓.*Alpha/.test(x)),'the breadcrumb\'s ▾ lists the Bible\'s Binders, the open one ticked ('+swi.join('|')+')');
