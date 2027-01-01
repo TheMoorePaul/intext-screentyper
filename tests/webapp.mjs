@@ -509,7 +509,7 @@ try{
   await infobar('f');
   const scriptRel=await js(`(document.querySelector('#list .fr.cur')||{dataset:{}}).dataset.rel`);   // the screenplay just written in
   await click('#list .hint .bmo');await sleep(200);
-  ok(await js(`[...document.querySelectorAll('#ctx button')].map(b=>b.textContent).join('|')==='Create Character Cards…|Create Scene Cards…|Make a Bible…'`),'a Binder\'s ⋯ in the Infodrawer offers Create Character Cards…, Create Scene Cards… and (not in a Bible) Make a Bible… and Create Scene Cards…');
+  ok(await js(`[...document.querySelectorAll('#ctx button')].map(b=>b.textContent).join('|')==='Rename…|Create Character Cards…|Create Scene Cards…|Make a Bible…'`),'a Binder\'s ⋯ in the Infodrawer offers Rename…, Create Character Cards…, Create Scene Cards… and (not in a Bible) Make a Bible… and Create Scene Cards…');
   // The backup schedule, in Binder Settings (the gear): by age or by number, kept in the Binder's .binder/binder.json
   await js(`document.body.click()`);await sleep(200);await click('#bbSet');await until(`!document.getElementById('bsetd').hidden`);await sleep(300);
   ok(await js(`getComputedStyle(document.getElementById('bsBible')).display==='none'&&!document.getElementById('bsKinds').hidden`),'Binder Settings for a Binder that isn’t in a Bible shows no season number (hidden means hidden)');
@@ -1099,7 +1099,7 @@ try{
     ok(await seen(`document.getElementById('splash').classList.contains('closed')&&!!document.querySelector('.crumb')`,10000),'it opens the new Bible, with the breadcrumb at the top of the Binder tab');
     const tree=await js(`(async()=>{const r=await navigator.storage.getDirectory(),b=await r.getDirectoryHandle('Night Owl'),out=[];for await(const k of b.keys())out.push(k);let gone=true;try{await r.getDirectoryHandle('Alpha');gone=false}catch(e){}return [out.sort().join('|'),gone]})()`);
     ok(tree[0]==='.bible|Alpha|Beta|Bible Notes'&&tree[1],'the Binders moved into the Bible\'s folder, beside .bible and Bible Notes ('+tree[0]+')');
-    ok(await js(`[...document.querySelectorAll('#list .bbin')].map(r=>r.innerText.replace(/\\n/g,' ')).join('|')==='Alpha Series|Beta Feature'`),'the Bible view lists its Binders with their own labels (Mixed)');
+    ok(await js(`[...document.querySelectorAll('#list .bbin')].map(r=>r.innerText.replace(/\\n/g,' ')).join('|')==='Alpha Series ⋯|Beta Feature ⋯'`),'the Bible view lists its Binders with their own labels (Mixed)');
     // Series: Binders are seasons; the season number is typed in Binder Settings
     await js(`document.querySelector('#list [data-bset]').click()`);await sleep(400);
     await js(`document.querySelector('#biKinds [data-kind="series"]').click()`);await sleep(1200);
@@ -1186,7 +1186,7 @@ try{
     await js(`document.getElementById('biX').click()`);
     ok(await seen(`!document.getElementById('ask').hidden&&document.getElementById('askT').textContent==='Keep the episode titles?'`),'a Series Bible becoming Mixed asks once about the episode titles');
     await js(`[...document.querySelectorAll('#askL button')].find(b=>b.textContent==='Keep as subtitles').click()`);await sleep(1500);
-    ok(await js(`[...document.querySelectorAll('#list .bbin')].map(r=>r.innerText.replace(/\\n/g,' ')).join('|')==='Alpha Series|Beta Feature'`),'back to Mixed, the Binders have their own labels again');
+    ok(await js(`[...document.querySelectorAll('#list .bbin')].map(r=>r.innerText.replace(/\\n/g,' ')).join('|')==='Alpha Series ⋯|Beta Feature ⋯'`),'back to Mixed, the Binders have their own labels again');
     // a Bible note
     await js(`document.querySelector('#list [data-newbnote]').click()`);await until(`!document.getElementById('ask').hidden`);
     await js(`document.getElementById('askI').value='Show Rules';document.getElementById('askOk').click()`);
@@ -1639,6 +1639,33 @@ try{
       const o=[...h.querySelectorAll('.rc')].map(e=>{const b=e.querySelector('b'),x=b.getBoundingClientRect(),c=e.getBoundingClientRect(),s=getComputedStyle(b),l=e.classList.contains('bible')?8:0;
         return {side:s.textOrientation==='sideways',up:s.writingMode==='sideways-lr'&&s.transform==='none'||s.transform!=='none',off:Math.abs((x.left-c.left-l)-(c.right-x.right)),whole:Number.isInteger(x.width)}});h.remove();return o})()`);
     ok(r.length===4&&r.every(x=>x.side&&x.up&&x.off<.01&&x.whole),'names on the Shelf’s spines run up the spine with no letter upside down, centered '+(r.every(x=>x.off<.01)?'':JSON.stringify(r)));
+  }
+  // Renaming what's open, from the Infodrawer: the Binder, a Binder in a Bible, and the Bible; the same file, spot and view after
+  {
+    const put=(p,text)=>js(`(async()=>{let d=await navigator.storage.getDirectory();const s=${JSON.stringify(p)}.split('/');const f=s.pop();for(const x of s)d=await d.getDirectoryHandle(x,{create:true});const h=await d.getFileHandle(f,{create:true}),w=await h.createWritable();await w.write(${JSON.stringify(text)});await w.close()})()`);
+    const has=p=>js(`(async()=>{let d=await navigator.storage.getDirectory();const s=${JSON.stringify(p)}.split('/');const f=s.pop();try{for(const x of s)d=await d.getDirectoryHandle(x);return await (await (await d.getFileHandle(f)).getFile()).text()}catch(e){return null}})()`);
+    const rules='"backups":{"mode":"age","days":30}';
+    await put('Rename Show/.bible/bible.json','{"app":"InText","version":1,"label":"series","numbering":"season"}');await put('Rename Show/Bible Notes/World.md','# World\n');
+    for(const n of [1,2]){await put('Rename Show/S'+n+'/.binder/binder.json','{"app":"InText","version":1,"kind":"series","season":'+n+','+rules+'}');await put('Rename Show/S'+n+'/Pilot.fountain','Title: Pilot '+n+'\n\nINT. A - DAY\n\nRain falls.\n')}
+    await put('Rename Me/.binder/binder.json','{"app":"InText","version":1,"kind":"feature",'+rules+'}');await put('Rename Me/A.fountain','Title: A\n\nINT. A - DAY\n\nFirst.\n');await put('Rename Me/B.fountain','Title: B\n\nINT. B - DAY\n\nSecond one.\n');
+    await load();await sleep(1200);
+    const open=async n=>{await js(`document.querySelector('#spRecent .rc[data-p$="/${n}"]').click()`);await until(`document.getElementById('splash').classList.contains('closed')`);await sleep(1200);await js(`['auditX','bkX','askX'].forEach(i=>{const e=document.getElementById(i);if(e&&e.getClientRects().length)e.click()})`);await sleep(200)};
+    const menu=async q=>{await js(`document.querySelector(${JSON.stringify(q)}).click()`);await sleep(200);return js(`[...document.querySelectorAll('#ctx button')].map(b=>b.textContent)`)};
+    const rename=async(q,name)=>{const m=await menu(q);await js(`[...document.querySelectorAll('#ctx button')].find(b=>b.textContent==='Rename…').click()`);await until(`!document.getElementById('ask').hidden`);await js(`(()=>{const i=document.getElementById('askI');i.value=${JSON.stringify(name)};i.dispatchEvent(new Event('input',{bubbles:true}))})()`);await js(`document.querySelector('#ask .pri').click()`);await sleep(1800);return m};
+    const state=()=>js(`({text:document.querySelector('.cm-content').innerText,open:document.body.classList.contains('open'),head:[...document.querySelectorAll('#list .hint b,#list .crumb button')].map(b=>b.textContent).join('|'),view:(document.querySelector('#list .tv .on')||{}).textContent,splash:!document.getElementById('splash').classList.contains('closed'),ask:[...document.querySelectorAll('.modal')].filter(m=>!m.hidden).map(m=>m.id).join()})`);
+    await open('Rename Me');await infobar('f');await js(`[...document.querySelectorAll('#list .fr')].find(r=>/^B/.test(r.textContent)).click()`);await sleep(700);
+    await js(`document.querySelector('.cm-content').focus()`);await send('Input.insertText',{text:'Typed just now. '});await infobar('f');
+    let m=await rename('#list .hint[data-bin] .bmo','Renamed Here'),x=await state();
+    ok(m.includes('Rename…')&&/Typed just now/.test(x.text)&&/Second one/.test(x.text)&&x.open&&!x.splash&&!x.ask&&/Renamed Here/.test(x.head),'Rename… in the Binder’s ⋯ renames the open Binder, and it stays open on the same screenplay');
+    ok(/Typed just now/.test(await has('Renamed Here/B.fountain')||'')&&await has('Rename Me/B.fountain')===null,'what was just typed is saved, in the renamed folder, and nothing is left at the old name');
+    await js(`document.querySelector('.cm-content').focus()`);await send('Input.insertText',{text:'And after. '});await sleep(2500);ok(/And after/.test(await has('Renamed Here/B.fountain')||'')&&await has('Rename Me/B.fountain')===null,'and the next save goes there too');
+    await js(`document.getElementById('bHome').click()`);await sleep(900);await open('Rename Show');await infobar('f');await js(`document.querySelector('#list [data-tv="bible"]').click()`);await sleep(500);
+    m=await rename('#list .bbh .bmo','Better Show');x=await state();
+    ok(m.join()==='Rename…,Bible Settings…'&&x.view==='This Bible'&&/Better Show/.test(x.head)&&/Rain falls/.test(x.text)&&!x.splash&&await has('Better Show/S2/Pilot.fountain')&&await has('Rename Show/S1/Pilot.fountain')===null,'a Bible is renamed from This Bible the same way, with its Binders, and stays open');
+    m=await rename('#list .bbin.cur .bmo','First Season');x=await state();ok(m.includes('Take out of Bible')&&x.view==='This Bible'&&/Rain falls/.test(x.text)&&await has('Better Show/First Season/Pilot.fountain')&&await js(`/First Season/.test(document.querySelector('#list .bbin.cur').textContent)`),'so is the open Binder in it');
+    await rename('#list .bbin:not(.cur) .bmo','Second Season');x=await state();ok(await has('Better Show/Second Season/Pilot.fountain')&&await js(`/Second Season/.test(document.querySelector('#list .bbin:not(.cur)').textContent)`)&&/Rain falls/.test(x.text),'and one that isn’t open');
+    const before=await state();m=await rename('#list .bbin:not(.cur) .bmo','First Season');ok(await has('Better Show/Second Season/Pilot.fountain')&&/already/.test(await js(`document.getElementById('toast').textContent`))&&(await state()).text===before.text,'a name that’s taken is refused, and nothing moves');
+    await rename('#list .bbin.cur .bmo','Second Season');x=await state();ok(await has('Better Show/First Season/Pilot.fountain')&&!x.splash&&/Rain falls/.test(x.text),'also for the open one, which stays open');
   }
   // Running out of storage (space.js), with the browser's own limit turned down around what's stored
   {

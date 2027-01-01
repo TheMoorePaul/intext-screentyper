@@ -103,6 +103,9 @@ The Binder tab in the Infodrawer is a file manager: folders, new screenplay/note
 works too), delete. A rename or move never replaces another file, and a file's backups and styling go with it. A folder's
 marker sits beside it: a small round dot while it's open, a short line while it's closed.
 
+To rename the Binder itself, or its Bible, press the ⋯ beside its name (or right-click the name) and choose **Rename…**. Its folder is
+renamed too, and what you have open stays open.
+
 **The bottom of the Binder tab** (This Binder), four buttons, evenly spaced, from left to right:
 - **Backups**: every backup of the Binder's screenplays and notes, one group per file (the open one first), newest
   first; a file's ten newest show, and **Show all** lists the rest. Choosing one opens that file in **Compare With a Backup**

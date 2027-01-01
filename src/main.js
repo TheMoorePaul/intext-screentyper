@@ -2795,10 +2795,10 @@ function bibleCrumb(){
 // The Bible view: its Binders (each with what it is: Season 2, Film, or its own label in a Mixed Bible), then Bible Notes
 function bibleHtml(){
   if(!bible)return '<div class="empty">This Binder isn’t in a Bible.</div>';
-  var h='<div class="hint bbh"><b>'+esc(baseName(bible))+'</b><span class="bkind" data-bset="1" role="button" tabindex="0" title="What this Bible is (click for Bible Settings)">'+BIBLE_LABELS[bibleInfo.label]+'</span></div>';
+  var h='<div class="hint bbh" data-bib="'+esc(bible)+'"><b>'+esc(baseName(bible))+'</b><span class="bkind" data-bset="1" role="button" tabindex="0" title="What this Bible is (click for Bible Settings)">'+BIBLE_LABELS[bibleInfo.label]+'</span>'+binderMo(bible)+'</div>';
   h+='<h4 class="bsec">Binders</h4>'+(bibleKids.map(function(k){
     var cur=k===binder&&!loose;
-    return '<div class="fr bbin'+(cur?' cur':'')+'" data-bbin="'+esc(k)+'" title="'+esc(k)+'"><span class="tg"></span><span class="ficon dir">'+ICON_FOLDER+'</span><span class="fn">'+esc(baseName(k))+'</span>'+(sameAsLabel(k)?'':'<em class="blab">'+esc(binderLabelOf(k))+'</em>')+'</div>';
+    return '<div class="fr bbin'+(cur?' cur':'')+'" data-bbin="'+esc(k)+'" title="'+esc(k)+'"><span class="tg"></span><span class="ficon dir">'+ICON_FOLDER+'</span><span class="fn">'+esc(baseName(k))+'</span>'+(sameAsLabel(k)?'':'<em class="blab">'+esc(binderLabelOf(k))+'</em>')+binderMo(k)+'</div>';
   }).join('')||'<div class="empty sm">No Binders in this Bible.</div>');
   h+='<h4 class="bsec">'+BIBLE_NOTES+'</h4>'+(bibleNotes.map(function(r){
     var p=r.split('/').reduce(join,join(bible,BIBLE_NOTES)),cur=loose&&filePath===p;
@@ -3059,6 +3059,25 @@ async function centralHome(){return centralBinder||join(await appConfigPath(),'.
 function looseStyle(cb,p){return join(join(cb,'styles'),looseKey(p)+'.json')}
 function swapPath(x,from,to){return x===from?to:(x.indexOf(from+'/')===0||x.indexOf(from+'\\')===0)?to+x.slice(from.length):x}
 function redrawShelf(){if(!$('splash').classList.contains('closed'))$('spRecent').innerHTML=shelfHtml(shelfAll())}
+// From the Infodrawer: the same, for a Binder or Bible that may be open. It has to be let go of while its folder takes the new name;
+// then it opens again at its new place, on the same file, spot and view, with the Infodrawer as it was.
+async function renameHere(p){
+  var was=shelfOpenNow(p)?{b:binder,rel:fileRel,path:filePath,loose:loose}:null,view0=treeView,inBible=bible;
+  if(was)savePos();
+  var to=null,err=null;
+  try{to=await renameShelf(p)}catch(e){err=e}
+  // (let go of, then refused by the system, a folder in use on Windows say: what was open comes back at its old place)
+  var now=function(x){return to?swapPath(x,p,to):x};
+  if(was&&!filePath){
+    if(was.loose)await openPath(now(was.path));
+    else{store(LAST+now(was.b),was.rel);quietOpen=true;try{await openBinder(now(was.b))}finally{quietOpen=false}}
+  }else if(to&&inBible&&parentOf(p)===inBible)await loadBibleKids();
+  if(to){var o={};Object.keys(allOpen).forEach(function(k){o[now(k)]=allOpen[k]});allOpen=o;otherTrees={};
+    // (the Binders left open in the list are read again, at their new places)
+    for(var k of Object.keys(allOpen))if(allOpen[k]&&!(k===binder&&!loose))otherTrees[k]=await readTree(k).catch(function(){return 'error'})}
+  treeView=view0;tab='f';renderDrawer();
+  if(err)throw err;
+}
 async function renameShelf(p){
   var k=shelfKind(p),ext=k==='script'?extOf(baseName(p)):'',base=baseName(p).slice(0,baseName(p).length-ext.length);
   var name=cleanName(await ask({title:'Rename “'+base+'”',input:true,value:base,ok:'Rename'})||'');if(!name||name===base)return;
@@ -3067,6 +3086,7 @@ async function renameShelf(p){
   await shelfMoved(p,to,k);
   redrawShelf();
   toast('Renamed “'+base+'” to “'+baseName(to).slice(0,baseName(to).length-ext.length)+'”.',4000);
+  return to;
 }
 async function duplicateShelf(p){
   var k=shelfKind(p);
@@ -4129,11 +4149,17 @@ function allBindersHtml(){
 }
 /* --- A Binder's own menu (⋯ beside its name in the Infodrawer's Binder tab, or a right-click on the name) --- */
 // Create Character Cards and Create Scene Cards, in every version (Android too)
-function binderMo(b){return b?'<button class="mo bmo" data-bm="'+esc(b)+'" aria-label="Actions for the Binder '+esc(baseName(b))+'" title="Binder actions">⋯</button>':''}
+function binderMo(b){return b?'<button class="mo bmo" data-bm="'+esc(b)+'" aria-label="Actions for the '+(isBiblePath(b)?'Bible ':'Binder ')+esc(baseName(b))+'" title="'+(isBiblePath(b)?'Bible':'Binder')+' actions">⋯</button>':''}
+// Rename… for a Binder or Bible (not a folder chosen on this computer in a browser, which can't be renamed from there)
+function renameHereItem(p){return native&&!shelfFixed(p)?[{label:'Rename…',run:function(){renameHere(p).catch(failed)}}]:[]}
+function bibleMenu(b){return [{header:baseName(b)}].concat(renameHereItem(b),b===bible?[{label:'Bible Settings…',run:function(){openBibleSettings().catch(failed)}}]:[])}
+// A Binder in the This Bible view
+function bibleBinderMenu(b){return [{header:baseName(b)},{label:'Open',run:function(){openBinder(b).catch(failed)}}].concat(renameHereItem(b),[{sep:1},{label:'Take out of Bible',run:function(){takeOutOfBible(b).catch(failed)}}])}
 function binderMenu(b){
-  var items=[{header:baseName(b)},
+  if(isBiblePath(b))return bibleMenu(b);
+  var items=[{header:baseName(b)}].concat(renameHereItem(b),[
     {label:'Create Character Cards…',run:function(){openCards('characters',b).catch(failed)}},
-    {label:'Create Scene Cards…',run:function(){openCards('scenes',b).catch(failed)}}];
+    {label:'Create Scene Cards…',run:function(){openCards('scenes',b).catch(failed)}}]);
   // (a Binder not yet in a Bible: make one with it, bible.js)
   if(canJoinBible(b)&&!(b===binder&&bible)){items.push({sep:1},{label:'Make a Bible…',run:function(){openMakeBible([b]).catch(failed)}});intoBibleItems(b).forEach(function(x){items.push(x)})}
   else if(readBiblesParent(b)||(b===binder&&bible))items.push({sep:1},{label:'Take out of Bible',run:function(){takeOutOfBible(b).catch(failed)}});
@@ -4383,7 +4409,7 @@ function rowMenu(rel,isDir){
 function treeClick(e){
   var tv=e.target.closest('[data-tv]');
   var bm=e.target.closest('[data-bm]');
-  if(bm){var br=bm.getBoundingClientRect();showCtx(br.left,br.bottom,binderMenu(bm.dataset.bm));return true}   // a Binder's ⋯
+  if(bm){var br=bm.getBoundingClientRect();showCtx(br.left,br.bottom,(bm.closest('[data-bbin]')?bibleBinderMenu:binderMenu)(bm.dataset.bm));return true}   // a Binder's ⋯
   if(tv){
     treeView=tv.dataset.tv;if(treeView==='all'){otherTrees={}}           // re-read other binders each time the view opens
     if(treeView==='this'&&loose&&bible){treeView='bible'}               // (a Bible note has no Binder of its own)
@@ -4594,13 +4620,16 @@ $('list').addEventListener('contextmenu',function(e){
   if(rn&&tab==='c'&&!merging){e.preventDefault();charMenu(rn.dataset.rn,e.clientX,e.clientY);return}
   // a Binder in the Bible view: open it, or take it out of the Bible
   var bbr=tab==='f'&&treeView==='bible'&&e.target.closest('[data-bbin]');
-  if(bbr){e.preventDefault();var bp=bbr.dataset.bbin;showCtx(e.clientX,e.clientY,[{header:baseName(bp)},{label:'Open',run:function(){openBinder(bp).catch(failed)}},{sep:1},{label:'Take out of Bible',run:function(){takeOutOfBible(bp).catch(failed)}}]);return}
+  if(bbr){e.preventDefault();var bp=bbr.dataset.bbin;showCtx(e.clientX,e.clientY,bibleBinderMenu(bp));return}
   // a Binder's label (Feature, Series…) under On Your Shelf: what it's for
   var bk=tab==='f'&&e.target.closest('[data-bkind]');
   if(bk){e.preventDefault();showCtx(e.clientX,e.clientY,kindMenu(bk.dataset.bkind));return}
   // a Binder's name (This Binder's header, or any Binder in All binders): the Binder's own menu
-  var bh=tab==='f'&&e.target.closest('[data-bh],.hint[data-bin]');
-  if(bh){e.preventDefault();showCtx(e.clientX,e.clientY,binderMenu(bh.dataset.bh||bh.dataset.bin));return}
+  var bh=tab==='f'&&e.target.closest('[data-bh],.hint[data-bin],.hint[data-bib]');
+  if(bh){e.preventDefault();showCtx(e.clientX,e.clientY,binderMenu(bh.dataset.bh||bh.dataset.bin||bh.dataset.bib));return}
+  // the line above the list, "Night Owl › Season 2": the Bible's menu, or the Binder's
+  var cr=tab==='f'&&e.target.closest('.crumb [data-tv]');
+  if(cr){e.preventDefault();var cb=cr.getBoundingClientRect();showCtx(e.clientX||cb.left,e.clientY||cb.bottom,binderMenu(cr.dataset.tv==='bible'?bible:binder));return}
   var row=e.target.closest('.fr');if(!row)return;
   e.preventDefault();showCtx(e.clientX,e.clientY,rowMenu(row.dataset.rel,!!row.dataset.dir));
 });

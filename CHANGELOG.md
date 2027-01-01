@@ -10,6 +10,10 @@ the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, fo
 
 ## [Unreleased]
 
+### Added
+- Rename a Binder or a Bible from the Infodrawer, open or not: **Rename…** in its ⋯ (or a right-click on its name) in This Binder, This
+  Bible and On Your Shelf. What's open stays open, on the same screenplay and spot. Binders in This Bible have a ⋯ now too.
+
 ### Fixed
 - Android: pictures couldn't be added to notes, screenplays or the background; every one was refused as the wrong kind of file. The
   phone's file chooser doesn't pass on a file's name, and InText went by the name. It asks the phone now, and knows a picture by
