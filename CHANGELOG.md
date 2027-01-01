@@ -14,7 +14,17 @@ the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, fo
 - Rename a Binder or a Bible from the Infodrawer, open or not: **Rename…** in its ⋯ (or a right-click on its name) in This Binder, This
   Bible and On Your Shelf. What's open stays open, on the same screenplay and spot. Binders in This Bible have a ⋯ now too.
 
+### Changed
+- Infodrawer, On Your Shelf: a Bible is one row, as it's one stack on the start page, with its Binders inside and a ⋯ of its own
+  (Open, Rename…). Press a Binder's label (Feature, Series…) to change it; it took a right-click before.
+- Infodrawer, with a keyboard or a screen reader: every Binder and Bible under On Your Shelf can be reached and opened, and says
+  whether it's open; the keyboard keeps its place when the list changes; the view buttons say which one is chosen.
+
 ### Fixed
+- A duplicated Bible was listed in the Infodrawer as if it were a Binder, and opening a screenplay under it set the whole Bible up as
+  one, adding Binder files to it. A Bible's folder now always opens as a Bible, chosen with Open Binder too.
+- Infodrawer, On Your Shelf: a right-click on a file in another Binder did nothing but cause an error. Binders left open in the list
+  came back empty the next time it was shown.
 - Android: pictures couldn't be added to notes, screenplays or the background; every one was refused as the wrong kind of file. The
   phone's file chooser doesn't pass on a file's name, and InText went by the name. It asks the phone now, and knows a picture by
   what's in it.

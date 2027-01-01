@@ -92,7 +92,7 @@ what InText promises about it from 1.0 on, and how to get work back after a cras
 
 **Setting up a new Binder.** When InText creates a Binder it opens **Set Up** (with the Binder's name) with the usual choices already picked:
 what it's for (**Feature**, **Series**, **Short** or **Undefined**; Feature picked), shown as a label beside its name under
-On Your Shelf (a Binder that was never labeled shows **Undefined**, tinted a quiet red as a nudge; right-click any Binder's
+On Your Shelf (a Binder that was never labeled shows **Undefined**, tinted a quiet red as a nudge; press any Binder's
 label there to change it),
 and the backup schedule (By Age, 30 days). **Use these settings** chooses them; **Later** leaves them unchosen, and
 Binder Settings can choose them any time.
@@ -869,7 +869,7 @@ waking from sleep counts as you coming back.
   aren't looked into.
 - Every launch, the Shelf is also checked: a Binder whose `.binder` folder is gone, or a loose screenplay that no longer exists, is
   dropped from "On Your Shelf". Anything it can't check (say, access to that folder was revoked) is left alone.
-- The Infodrawer's Binder tab has its own **On Your Shelf** view (every Binder, each opening in place), ending in **Create Binder…**,
+- The Infodrawer's Binder tab has its own **On Your Shelf** view (every Binder, each opening in place, with a Bible as one row and its Binders inside), ending in **Create Binder…**,
   the same as the start page's.
 - Every time a Binder opens, its `.binder` folder gets a checkup and any repairs it needs: unreadable JSON files are rebuilt
   (dictionary words are rescued from a broken file), a file sitting where a folder belongs (or the reverse) is fixed, invalid entries

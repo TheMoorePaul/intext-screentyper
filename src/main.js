@@ -27,7 +27,7 @@ import {PROFILE_KEYS,EXT as PROF_EXT,initialsOf,cleanInitials,cleanName as clean
 import {splitMeta,joinMeta,draftDateLike,plain,liftSubtitle} from './meta.js';
 import {EP,EPT,episodeLines,episodeToSubtitle,subtitleToEpisode,retitle,hasEpisode} from './episode.js';
 import {ask,showCtx,hideCtx,initUi} from './ui.js';
-import {shelfHtml,wireShelf,isScriptPath,rememberKind,rememberBible,forgetBible,readBibles,isBiblePath,notHidden,hideFromShelf,unhideShelf,HIDDEN} from './shelf.js';
+import {groupShelf,shelfHtml,wireShelf,isScriptPath,rememberKind,rememberBible,forgetBible,readBibles,isBiblePath,notHidden,hideFromShelf,unhideShelf,HIDDEN} from './shelf.js';
 import {BIBLE_LABELS,BIBLE_NOTES,nextEpisode,parentOf,readBible,saveBible,bibleIsCurrent,bibleOf,forgetBibleOf,bibleBinders,binderLabel,labelFromKinds,mixedKind,holdsEpisodes,bibleFolderName} from './bible.js';
 import {cueName,characterFacts,cardFact,setCardRole,isCharacterCard,missingQuestions,addQuestions,isCardList,listLinks,setCardColor,removeCardLine,cardList,cardSummary,characterListFile,sceneListFile,CARDS_DIR,CARD_FOLDERS,cardHref,listKind,legacyList,relinkList,resolveRel,leadCharacter,charactersOf,scenesOf,isProperName,titleCase,renameCardLink,characterFile,sceneFile,characterCard,sceneCard,screenplayTitle} from './cards.js';
 import {WEB_ROOT,hasDiskFolders,pickDiskFolder,keepStorage,trashList,restoreFromTrash,onServer} from './webfs.js';
@@ -126,6 +126,20 @@ function factsHtml(name){
       +(all?'':'<button class="cfm" data-more="'+esc(name)+'">'+(f.with.length-5)+' more</button>')+'</dd>':'<dt>With</dt><dd>No one yet</dd>')+'</dl>';
 }
 // One renderer for both tabs. It restores scrollTop afterwards, otherwise picking a character would jump the list to the top.
+// Drawing the list again throws away what had the keyboard's focus in it, and the next Tab started from the top of the page. The
+// same row or button (the same data on it, in the same part of the list) gets it back.
+function focusKey(L){
+  var a=document.activeElement;if(!a||a===L||!L.contains||!L.contains(a)||!Object.keys(a.dataset||{}).length)return null;
+  return {tag:a.tagName,data:JSON.stringify(a.dataset),box:a.parentElement.className.split(' ')[0]};
+}
+function keepFocus(L,k){
+  // (a beat later: a11y.js gives rows their place in the Tab order once it sees them)
+  Promise.resolve().then(function(){
+    var f=Array.prototype.filter.call(L.querySelectorAll(k.tag),function(e){return JSON.stringify(e.dataset)===k.data});
+    var e=f.find(function(x){return x.parentElement.className.split(' ')[0]===k.box})||f[0];
+    if(e&&!L.contains(document.activeElement))e.focus({preventScroll:true});
+  });
+}
 function renderDrawer(){
   var L=$('list'),st=L.scrollTop,h='',n=0;
   if(tab==='s'&&mdMode){
@@ -185,7 +199,7 @@ function renderDrawer(){
     });
   }
   if(tab==='c'&&bible&&!loose&&!merging)h=castToggle()+h;   // in a Bible: this season's characters, or the whole show's
-  L.innerHTML=h;L.scrollTop=st;
+  var keep=focusKey(L);L.innerHTML=h;L.scrollTop=st;if(keep)keepFocus(L,keep);
   Array.prototype.forEach.call(document.querySelectorAll('.tabs button'),function(b){b.classList.toggle('on',b.dataset.t===tab)});
   $('mbar').hidden=!(tab==='c'&&merging);
   $('stats').hidden=tab!=='s'||mdMode;$('stTime').textContent=fmtTime(Date.now()-t0);drawToday();
@@ -2027,7 +2041,9 @@ function recents(){return storeJson(RECENT,[])}
 // The whole shelf: recently opened first, then the binders the launch-time search found (shelf.js keeps the same order)
 var FOUND='fountain:found';
 function shelfAll(){var r=recents(),f=storeJson(FOUND,[]);return notHidden(r.concat(f.filter(function(p){return r.indexOf(p)<0})))}
-function shelfBinders(){return shelfAll().filter(function(p){return !SCRIPTX.test(p)})}
+// (never a Bible itself, which can be on the list too, a duplicated one for instance: taken for a Binder, its files opened as one and
+// Binder files were made in it)
+function shelfBinders(){return shelfAll().filter(function(p){return !SCRIPTX.test(p)&&!isBiblePath(p)})}
 function addRecent(p){unhideShelf(p);store(RECENT,JSON.stringify([p].concat(recents().filter(function(x){return x!==p})).slice(0,6)))}
 function dropRecent(p){var r=recents();if(r.indexOf(p)>-1)store(RECENT,JSON.stringify(r.filter(function(x){return x!==p})))}
 // Before the web app kept screenplays as files (0.36), a browser kept one screenplay in its own storage (fountain:doc), and
@@ -2423,6 +2439,8 @@ var storageOkBefore=allFilesOk(),askedAllFiles=false;   // (asked about it once 
 var tooBigSaid={};                                           // Binders already said to be too big to list (scanTree), this session
 async function openBinder(path){
   try{
+    // a Bible's own folder (chosen in the folder chooser, say) opens as the Bible it is, never set up as a Binder
+    if(await exists(join(path,'.bible')).catch(function(){return false})&&(await bibleBinders(path)).length){await openBible(path);return}
     await flush();
     var t=await readTree(path);                             // fails here if the folder is gone or access was lost
     // Android without All files access: a folder another app keeps in sync shows nothing InText didn't make itself
@@ -2472,7 +2490,7 @@ $('spOpen').onclick=$('spNew').onclick=function(){pickFolder().then(function(p){
 // read now, a Binder's (Feature, Series…) and a Bible's (Series, Franchise, Mixed), and the Shelf redrawn if one changed
 function refreshShelfLabels(){
   if($('splash').classList.contains('closed'))return;
-  shelfBinders().filter(function(p){return !isBiblePath(p)}).forEach(function(p){kindOf(p).catch(function(){})});
+  shelfBinders().forEach(function(p){kindOf(p).catch(function(){})});
   pruneBibles().then(function(ch){if(ch)spKindsLater()}).catch(function(){});
 }
 if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('intext:shelf',refreshShelfLabels);
@@ -2868,7 +2886,7 @@ var charView='season',showCast=null,castRead={},castBusy=false;   // castRead: p
 function strHash(t){var h=0x811c9dc5;for(var i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,0x01000193)>>>0}return h}
 function castToggle(){
   var s=bibleInfo.label==='series';
-  return '<div class="tv cv" role="tablist"><button data-cv="season" class="'+(charView==='season'?'on':'')+'">'+(s?'This Season':'This Binder')+'</button><button data-cv="show" class="'+(charView==='show'?'on':'')+'">'+(s?'Whole Show':'Whole Bible')+'</button></div>';
+  return '<div class="tv cv" role="group" aria-label="Whose characters"><button data-cv="season"'+onBtn(charView==='season')+'>'+(s?'This Season':'This Binder')+'</button><button data-cv="show"'+onBtn(charView==='show')+'>'+(s?'Whole Show':'Whole Bible')+'</button></div>';
 }
 async function readShowCast(){
   if(castBusy||!bible)return;castBusy=true;
@@ -3072,10 +3090,10 @@ async function renameHere(p){
     if(was.loose)await openPath(now(was.path));
     else{store(LAST+now(was.b),was.rel);quietOpen=true;try{await openBinder(now(was.b))}finally{quietOpen=false}}
   }else if(to&&inBible&&parentOf(p)===inBible)await loadBibleKids();
-  if(to){var o={};Object.keys(allOpen).forEach(function(k){o[now(k)]=allOpen[k]});allOpen=o;otherTrees={};
-    // (the Binders left open in the list are read again, at their new places)
-    for(var k of Object.keys(allOpen))if(allOpen[k]&&!(k===binder&&!loose))otherTrees[k]=await readTree(k).catch(function(){return 'error'})}
+  if(to){var o={};Object.keys(allOpen).forEach(function(k){o[now(k)]=allOpen[k]});allOpen=o;await readOpenOnes()}
   treeView=view0;tab='f';renderDrawer();
+  // the keyboard stays where it was: on its ⋯, under the new name
+  var mo=document.querySelector('#list [data-bm="'+CSS.escape(to||p)+'"]');if(mo&&body.classList.contains('open'))mo.focus({preventScroll:true});
   if(err)throw err;
 }
 async function renameShelf(p){
@@ -4116,11 +4134,13 @@ function saveExpanded(){store(EXP+binder,JSON.stringify(expanded))}
 // A two-way switch at the top of the tab. "All binders" lists every binder on the shelf; each opens like a folder to show its
 // scripts (read when first opened), and clicking a script switches to that binder with that script open.
 var treeView='this',allOpen={},otherTrees={};     // otherTrees: binder path -> its tree, 'loading' or 'error'
+// One of a few buttons of which one is chosen: shown, and said (aria-pressed)
+function onBtn(on){return ' class="'+(on?'on':'')+'" aria-pressed="'+on+'"'}
 function viewSwitch(){
   // (in a Bible, a third: the Bible's Binders and Bible Notes)
-  return '<div class="tv'+(bible?' t3':'')+'" role="tablist"><button data-tv="this" class="'+(treeView==='this'?'on':'')+'">This Binder</button>'
-    +(bible?'<button data-tv="bible" class="'+(treeView==='bible'?'on':'')+'">This Bible</button>':'')
-    +'<button data-tv="all" class="'+(treeView==='all'?'on':'')+'">On Your Shelf</button></div>';
+  return '<div class="tv'+(bible?' t3':'')+'" role="group" aria-label="What to show"><button data-tv="this"'+onBtn(treeView==='this')+'>This Binder</button>'
+    +(bible?'<button data-tv="bible"'+onBtn(treeView==='bible')+'>This Bible</button>':'')
+    +'<button data-tv="all"'+onBtn(treeView==='all')+'>On Your Shelf</button></div>';
 }
 function otherHtml(b,nodes,depth){
   return nodes.map(function(n){
@@ -4130,31 +4150,63 @@ function otherHtml(b,nodes,depth){
     return '<div class="fr ro'+(b===binder&&n.rel===fileRel?' cur':'')+'"'+a+'><span class="tg"></span>'+fileIcon(n.name)+'<span class="fn">'+esc(isNoteName(n.name)?n.name:n.name.replace(/\.fountain$/i,''))+'</span></div>';
   }).join('');
 }
-// The "On Your Shelf" side of the Binder tab: every Binder on the Shelf, each one opening in place to show its files
+// The "On Your Shelf" side of the Binder tab: every Binder on the Shelf, each one opening in place to show its files. A Bible is one
+// row, as it's one stack on the start page, where the first of its Binders would stand; it opens to show its Binders (the one you're
+// in starts open).
+// Each name is a button of its own, beside the row's label and ⋯, so a keyboard and a screen reader reach all three.
 // Create Binder at the end: the same as on the start page (the folder chooser; a new folder made there becomes the Binder)
+var shelfKids={};                                            // Bible path -> {kids, infos} once read, or 'loading'
+function bibleOpenHere(b){return allOpen[b]===undefined?b===bible:!!allOpen[b]}
+function rowName(attr,p,kind,open,here,more){
+  return '<button class="bhn" '+attr+'="'+esc(p)+'" aria-expanded="'+open+'"'+(here?' aria-current="true"':'')+' aria-label="'+esc(kind+' '+baseName(p)+(more?', '+more:'')+(here?', the one you’re in':''))+'">'+esc(baseName(p))+'</button>';
+}
+// bib: {path, label, info} for a Binder inside a Bible's row
+function shelfBinderHtml(b,bib){
+  var here=b===binder&&!loose,open=!!allOpen[b],t=here?tree:otherTrees[b],d=bib?1:0;
+  var kids=!open?'':t==='loading'?'<div class="empty sm">Opening…</div>':t==='error'?'<div class="empty sm">Can’t read this Binder right now.</div>':Array.isArray(t)?(otherHtml(b,t,d)||'<div class="empty sm">No screenplays or notes yet.</div>'):'';
+  // what the Binder is for, read from its binder.json the first time it's shown (then drawn again with the label)
+  if(binderKinds[b]===undefined){binderKinds[b]='undefined';kindOf(b).then(function(k){if(k!=='undefined'&&treeView==='all')renderDrawer()}).catch(function(){})}
+  var k=binderKinds[b],fixed=bib&&bib.label!=='mixed'?binderLabel(bib.label,bib.info||{kind:k}):'',same=fixed&&fixed.trim().toLowerCase()===baseName(b).trim().toLowerCase();
+  // (a season or a film is what its Bible makes it; any other label is the writer's choice: press it. Undefined is tinted, a nudge)
+  var lab=fixed?(same?'':'<span class="bkind">'+esc(fixed)+'</span>'):'<button class="bkind'+(k==='undefined'?' undef':'')+'" data-bkind="'+esc(b)+'" aria-haspopup="menu" aria-label="What '+esc(baseName(b))+' is for: '+KINDS[k]+'" title="What this Binder is for (click to change it)">'+KINDS[k]+'</button>';
+  return '<div class="bh'+(bib?' in':'')+(open?' open':'')+(here?' here':'')+'" data-bh="'+esc(b)+'" title="'+esc(b)+'"><span class="tg"></span>'
+    +rowName('data-bhn',b,'Binder',open,here,[bib?'in '+baseName(bib.path):'',fixed&&!same?fixed:''].filter(Boolean).join(', '))+lab+(here?'<em aria-hidden="true">open</em>':'')+binderMo(b)+'</div>'+kids;
+}
+function shelfBibleHtml(b){
+  var open=bibleOpenHere(b),got=shelfKids[b],label=readBibles()[b]||'mixed',here=b===bible;
+  if(open&&!got)loadShelfBible(b);
+  var kids=!open?'':got&&got.kids?(got.kids.map(function(k){return shelfBinderHtml(k,{path:b,label:label,info:got.infos[k]})}).join('')||'<div class="empty sm">No Binders in this Bible.</div>'):'<div class="empty sm">Opening…</div>';
+  return '<div class="bh bib'+(open?' open':'')+(here?' here':'')+'" data-bbh="'+esc(b)+'" title="'+esc(b)+'"><span class="tg"></span>'
+    +rowName('data-bbn',b,'Bible',open,here,BIBLE_LABELS[label])+'<span class="bkind" aria-hidden="true">'+BIBLE_LABELS[label]+'</span>'+(here&&!open?'<em aria-hidden="true">open</em>':'')+binderMo(b)+'</div>'+kids;
+}
+async function loadShelfBible(b){
+  shelfKids[b]='loading';
+  var kids=await bibleBinders(b).catch(function(){return []}),infos={};
+  for(var k of kids){infos[k]=await readJson(join(join(k,'.binder'),'binder.json'),{}).catch(function(){return {}})||{};
+    if(Object.prototype.hasOwnProperty.call(KINDS,infos[k].kind))binderKinds[k]=infos[k].kind}
+  shelfKids[b]={kids:kids,infos:infos};
+  if(treeView==='all')renderDrawer();
+}
 function allBindersHtml(){
-  var list=shelfBinders(),add='<button class="newbinder" data-newbinder>+ Create Binder…</button>';
+  var list=groupShelf(shelfAll().filter(function(p){return !SCRIPTX.test(p)})),add='<button class="newbinder" data-newbinder>+ Create Binder…</button>';
   if(!list.length)return '<div class="empty">No Binders on your Shelf yet.</div>'+add;
-  return list.map(function(b){
-    var open=!!allOpen[b],t=b===binder&&!loose?tree:otherTrees[b];
-    var kids=!open?'':t==='loading'?'<div class="empty sm">Opening…</div>':t==='error'?'<div class="empty sm">Can’t read this Binder right now.</div>':Array.isArray(t)?(otherHtml(b,t,0)||'<div class="empty sm">No screenplays or notes yet.</div>'):'';
-    // what the Binder is for, read from its binder.json the first time it's shown (then drawn again with the label)
-    if(binderKinds[b]===undefined){binderKinds[b]='undefined';kindOf(b).then(function(k){if(k!=='undefined'&&treeView==='all')renderDrawer()}).catch(function(){})}
-    // (right-click it to change it; Undefined is tinted, a nudge to pick one)
-    var kd=binderKinds[b]?'<span class="bkind'+(binderKinds[b]==='undefined'?' undef':'')+'" data-bkind="'+esc(b)+'" title="What this Binder is for (right-click to change it)">'+KINDS[binderKinds[b]]+'</span>':'';
-    // (a Binder in a Bible: the Bible's name beside it, bible.js)
-    var inb=readBiblesParent(b);if(inb)kd='<span class="bkind" title="In the Bible “'+esc(baseName(inb))+'”">'+esc(baseName(inb))+'</span>';
-    return '<div class="bh'+(open?' open':'')+(b===binder&&!loose?' here':'')+'" data-bh="'+esc(b)+'" title="'+esc(b)+'"><span class="tg"></span><b>'+esc(baseName(b))+'</b>'+kd+(b===binder&&!loose?'<em>open</em>':'')+binderMo(b)+'</div>'+kids;
-  }).join('')+add;
+  return list.map(function(p){return isBiblePath(p)?shelfBibleHtml(p):shelfBinderHtml(p)}).join('')+add;
+}
+// The Binders left open in the list, read (again): as the view opens, and after something in it was renamed
+async function readOpenOnes(){
+  otherTrees={};shelfKids={};
+  for(var k of Object.keys(allOpen))if(allOpen[k]&&!isBiblePath(k)&&!(k===binder&&!loose))otherTrees[k]=await readTree(k).catch(function(){return 'error'});
 }
 /* --- A Binder's own menu (⋯ beside its name in the Infodrawer's Binder tab, or a right-click on the name) --- */
 // Create Character Cards and Create Scene Cards, in every version (Android too)
 function binderMo(b){return b?'<button class="mo bmo" data-bm="'+esc(b)+'" aria-label="Actions for the '+(isBiblePath(b)?'Bible ':'Binder ')+esc(baseName(b))+'" title="'+(isBiblePath(b)?'Bible':'Binder')+' actions">⋯</button>':''}
 // Rename… for a Binder or Bible (not a folder chosen on this computer in a browser, which can't be renamed from there)
 function renameHereItem(p){return native&&!shelfFixed(p)?[{label:'Rename…',run:function(){renameHere(p).catch(failed)}}]:[]}
-function bibleMenu(b){return [{header:baseName(b)}].concat(renameHereItem(b),b===bible?[{label:'Bible Settings…',run:function(){openBibleSettings().catch(failed)}}]:[])}
+function bibleMenu(b){return [{header:baseName(b)},{label:'Open',run:function(){showBible(b).catch(failed)}}].concat(renameHereItem(b),b===bible?[{label:'Bible Settings…',run:function(){openBibleSettings().catch(failed)}}]:[])}
 // A Binder in the This Bible view
 function bibleBinderMenu(b){return [{header:baseName(b)},{label:'Open',run:function(){openBinder(b).catch(failed)}}].concat(renameHereItem(b),[{sep:1},{label:'Take out of Bible',run:function(){takeOutOfBible(b).catch(failed)}}])}
+// The Bible you're in: its view; another: opened, on its view
+async function showBible(b){if(b!==bible)return openBible(b);await loadBibleKids();treeView='bible';tab='f';renderDrawer()}
 function binderMenu(b){
   if(isBiblePath(b))return bibleMenu(b);
   var items=[{header:baseName(b)}].concat(renameHereItem(b),[
@@ -4411,7 +4463,7 @@ function treeClick(e){
   var bm=e.target.closest('[data-bm]');
   if(bm){var br=bm.getBoundingClientRect();showCtx(br.left,br.bottom,(bm.closest('[data-bbin]')?bibleBinderMenu:binderMenu)(bm.dataset.bm));return true}   // a Binder's ⋯
   if(tv){
-    treeView=tv.dataset.tv;if(treeView==='all'){otherTrees={}}           // re-read other binders each time the view opens
+    treeView=tv.dataset.tv;if(treeView==='all')readOpenOnes().then(function(){if(treeView==='all')renderDrawer()}).catch(failed);   // re-read other binders each time the view opens
     if(treeView==='this'&&loose&&bible){treeView='bible'}               // (a Bible note has no Binder of its own)
     if(treeView==='bible'){loadBibleKids().then(renderDrawer).catch(failed)}
     renderDrawer();return true;
@@ -4428,6 +4480,9 @@ function treeClick(e){
   if(e.target.closest('[data-newbnote]')){newBibleNote().catch(failed);return true}
   if(e.target.closest('[data-bset]')){openBibleSettings().catch(failed);return true}
   if(e.target.closest('[data-newbinder]')){pickFolder().then(function(p){if(p)openBinder(p)}).catch(failed);return true}   // Create Binder…
+  // a Binder's label: what it's for
+  var bkd=e.target.closest('button[data-bkind]');if(bkd){var kr=bkd.getBoundingClientRect();showCtx(kr.left,kr.bottom,kindMenu(bkd.dataset.bkind));return true}
+  var bbh=e.target.closest('[data-bbh]');if(bbh){var bb0=bbh.dataset.bbh;allOpen[bb0]=!bibleOpenHere(bb0);renderDrawer();return true}   // a Bible's row
   var bh=e.target.closest('[data-bh]');if(bh){toggleOtherBinder(bh.dataset.bh).catch(failed);return true}
   var ob=e.target.closest('[data-ob]');if(ob&&ob.dataset.dir)return true;
   if(ob){body.classList.remove('open');openInBinder(ob.dataset.ob,ob.dataset.orel).catch(failed);return true}
@@ -4623,14 +4678,19 @@ $('list').addEventListener('contextmenu',function(e){
   if(bbr){e.preventDefault();var bp=bbr.dataset.bbin;showCtx(e.clientX,e.clientY,bibleBinderMenu(bp));return}
   // a Binder's label (Feature, Series…) under On Your Shelf: what it's for
   var bk=tab==='f'&&e.target.closest('[data-bkind]');
-  if(bk){e.preventDefault();showCtx(e.clientX,e.clientY,kindMenu(bk.dataset.bkind));return}
+  if(bk){e.preventDefault();var bkr=bk.getBoundingClientRect();showCtx(e.clientX||bkr.left,e.clientY||bkr.bottom,kindMenu(bk.dataset.bkind));return}
   // a Binder's name (This Binder's header, or any Binder in All binders): the Binder's own menu
-  var bh=tab==='f'&&e.target.closest('[data-bh],.hint[data-bin],.hint[data-bib]');
-  if(bh){e.preventDefault();showCtx(e.clientX,e.clientY,binderMenu(bh.dataset.bh||bh.dataset.bin||bh.dataset.bib));return}
+  var bh=tab==='f'&&e.target.closest('[data-bh],[data-bbh],.hint[data-bin],.hint[data-bib]');
+  if(bh){e.preventDefault();showCtx(e.clientX,e.clientY,binderMenu(bh.dataset.bh||bh.dataset.bbh||bh.dataset.bin||bh.dataset.bib));return}
   // the line above the list, "Night Owl › Season 2": the Bible's menu, or the Binder's
   var cr=tab==='f'&&e.target.closest('.crumb [data-tv]');
   if(cr){e.preventDefault();var cb=cr.getBoundingClientRect();showCtx(e.clientX||cb.left,e.clientY||cb.bottom,binderMenu(cr.dataset.tv==='bible'?bible:binder));return}
   var row=e.target.closest('.fr');if(!row)return;
+  // a file in another Binder (On Your Shelf): open it there. Its other actions are in its own Binder; a folder here has none.
+  if(row.classList.contains('ro')){
+    e.preventDefault();var ob=row.dataset.ob,or=row.dataset.orel;if(row.dataset.dir||!ob)return;
+    showCtx(e.clientX,e.clientY,[{header:baseName(or)},{label:'Open',run:function(){body.classList.remove('open');openInBinder(ob,or).catch(failed)}}]);return;
+  }
   e.preventDefault();showCtx(e.clientX,e.clientY,rowMenu(row.dataset.rel,!!row.dataset.dir));
 });
 // Drag a script or folder onto a folder (or onto the binder name at the top) to move it

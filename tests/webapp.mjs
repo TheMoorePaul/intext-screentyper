@@ -1661,11 +1661,53 @@ try{
     await js(`document.querySelector('.cm-content').focus()`);await send('Input.insertText',{text:'And after. '});await sleep(2500);ok(/And after/.test(await has('Renamed Here/B.fountain')||'')&&await has('Rename Me/B.fountain')===null,'and the next save goes there too');
     await js(`document.getElementById('bHome').click()`);await sleep(900);await open('Rename Show');await infobar('f');await js(`document.querySelector('#list [data-tv="bible"]').click()`);await sleep(500);
     m=await rename('#list .bbh .bmo','Better Show');x=await state();
-    ok(m.join()==='Rename…,Bible Settings…'&&x.view==='This Bible'&&/Better Show/.test(x.head)&&/Rain falls/.test(x.text)&&!x.splash&&await has('Better Show/S2/Pilot.fountain')&&await has('Rename Show/S1/Pilot.fountain')===null,'a Bible is renamed from This Bible the same way, with its Binders, and stays open');
+    ok(m.join()==='Open,Rename…,Bible Settings…'&&x.view==='This Bible'&&/Better Show/.test(x.head)&&/Rain falls/.test(x.text)&&!x.splash&&await has('Better Show/S2/Pilot.fountain')&&await has('Rename Show/S1/Pilot.fountain')===null,'a Bible is renamed from This Bible the same way, with its Binders, and stays open');
     m=await rename('#list .bbin.cur .bmo','First Season');x=await state();ok(m.includes('Take out of Bible')&&x.view==='This Bible'&&/Rain falls/.test(x.text)&&await has('Better Show/First Season/Pilot.fountain')&&await js(`/First Season/.test(document.querySelector('#list .bbin.cur').textContent)`),'so is the open Binder in it');
     await rename('#list .bbin:not(.cur) .bmo','Second Season');x=await state();ok(await has('Better Show/Second Season/Pilot.fountain')&&await js(`/Second Season/.test(document.querySelector('#list .bbin:not(.cur)').textContent)`)&&/Rain falls/.test(x.text),'and one that isn’t open');
     const before=await state();m=await rename('#list .bbin:not(.cur) .bmo','First Season');ok(await has('Better Show/Second Season/Pilot.fountain')&&/already/.test(await js(`document.getElementById('toast').textContent`))&&(await state()).text===before.text,'a name that’s taken is refused, and nothing moves');
     await rename('#list .bbin.cur .bmo','Second Season');x=await state();ok(await has('Better Show/First Season/Pilot.fountain')&&!x.splash&&/Rain falls/.test(x.text),'also for the open one, which stays open');
+  }
+  // On Your Shelf in the Infodrawer, with a Bible in it: one row each, and all of it by keyboard
+  {
+    const put=(p,text)=>js(`(async()=>{let d=await navigator.storage.getDirectory();const s=${JSON.stringify(p)}.split('/');const f=s.pop();for(const x of s)d=await d.getDirectoryHandle(x,{create:true});const h=await d.getFileHandle(f,{create:true}),w=await h.createWritable();await w.write(${JSON.stringify(text)});await w.close()})()`);
+    const has=p=>js(`(async()=>{let d=await navigator.storage.getDirectory();const s=${JSON.stringify(p)}.split('/');const f=s.pop();try{for(const x of s)d=await d.getDirectoryHandle(x);return await (await (await d.getFileHandle(f)).getFile()).text()}catch(e){return null}})()`);
+    const key=async(k,shift)=>{const c={Enter:13,Tab:9,F10:121,ArrowDown:40}[k];for(const type of ['keyDown','keyUp'])await send('Input.dispatchKeyEvent',{type,key:k,code:k,windowsVirtualKeyCode:c,modifiers:shift?8:0,...(type==='keyDown'&&k==='Enter'?{text:'\r'}:{})});await sleep(150)};
+    const at=()=>js(`(()=>{const a=document.activeElement;return [a.tagName,a.className,a.getAttribute('aria-label')||a.textContent,a.getAttribute('aria-expanded'),a.getAttribute('aria-current')].join('|')})()`);
+    const rows=()=>js(`[...document.querySelectorAll('#list .bh')].map(r=>(r.classList.contains('bib')?'BIBLE ':r.classList.contains('in')?'- ':'')+r.querySelector('.bhn').textContent+(r.classList.contains('open')?'*':''))`);
+    const rules='"backups":{"mode":"age","days":30}';
+    for(const sh of ['Shelf Show','Shelf Other']){await put(sh+'/.bible/bible.json','{"app":"InText","version":1,"label":"series","numbering":"season"}');
+      for(const n of [1,2]){await put(sh+'/Season '+n+'/.binder/binder.json','{"app":"InText","version":1,"kind":"series","season":'+n+','+rules+'}');await put(sh+'/Season '+n+'/Pilot '+n+'.fountain','Title: Pilot '+n+'\n\nINT. A - DAY\n\nRain falls.\n')}}
+    await put('Shelf Solo/.binder/binder.json','{"app":"InText","version":1,"kind":"feature",'+rules+'}');await put('Shelf Solo/Solo.fountain','Title: Solo\n\nINT. B - DAY\n\nSun.\n');await put('Shelf Solo/Act/Two.fountain','INT. C - DAY\n\nx\n');
+    // (the second Bible itself on the list, as duplicating one puts it)
+    await js(`localStorage.setItem('fountain:recent',JSON.stringify(['/web/Shelf Solo','/web/Shelf Other']));localStorage.setItem('fountain:bibles',JSON.stringify({...JSON.parse(localStorage['fountain:bibles']||'{}'),'/web/Shelf Other':'series'}))`);
+    await load();await sleep(1200);await js(`document.querySelector('#spRecent .rc[data-p$="/Shelf Solo"]').click()`);await until(`document.getElementById('splash').classList.contains('closed')`);await sleep(1500);
+    await js(`['auditX','bkX','askX'].forEach(i=>{const e=document.getElementById(i);if(e&&e.getClientRects().length)e.click()})`);await sleep(200);
+    await infobar('f');await js(`document.querySelector('#list [data-tv="all"]').click()`);await sleep(600);
+    let r=await rows();ok(r.includes('BIBLE Shelf Show')&&r.includes('BIBLE Shelf Other')&&r.includes('Shelf Solo')&&!r.some(x=>/^-? ?Season/.test(x)),'On Your Shelf shows a Bible as one row, closed, and its Binders aren’t loose in the list');
+    ok(await js(`(()=>{const t=document.querySelector('#list .tv');return t.getAttribute('role')==='group'&&[...t.querySelectorAll('button')].map(b=>b.textContent+b.getAttribute('aria-pressed')).join()==='This Binderfalse,On Your Shelftrue'})()`),'the view buttons say which is chosen');
+    // Tab from the view buttons: the name, its label, its ⋯, then the next name
+    await js(`document.querySelector('#list [data-tv="all"]').focus()`);const walk=[];for(let i=0;i<40;i++){await key('Tab');const a=await at();walk.push(a);if(/newbinder/.test(a))break}
+    const names=walk.filter(x=>/\|bhn\|/.test(x));
+    ok(names.length===r.length&&names.some(x=>/Bible Shelf Show, Series\|false/.test(x))&&names.some(x=>/Binder Shelf Solo, the one you’re in\|false\|true/.test(x))&&walk.some(x=>/bkind\|What Shelf Solo is for: Feature/.test(x))&&walk.some(x=>/bmo\|Actions for the Bible Shelf Show/.test(x)),'Tab reaches every name, label and ⋯, and each says what it is and whether it’s open');
+    // opened with Enter: its Binders, and the keyboard stays on its name
+    await js(`document.querySelector('#list [data-bbn$="/Shelf Other"]').focus()`);await key('Enter');await sleep(700);r=await rows();let a=await at();
+    ok(r.join().includes('BIBLE Shelf Other*,- Season 1,- Season 2')&&/Bible Shelf Other, Series\|true/.test(a),'Enter opens a Bible to its Binders, and the keyboard stays there');
+    await js(`document.querySelector('#list [data-bhn$="/Shelf Other/Season 2"]').focus()`);await key('Enter');await sleep(700);a=await at();
+    ok(/Binder Season 2, in Shelf Other\|true/.test(a)&&await js(`!!document.querySelector('#list .fr[data-ob$="/Shelf Other/Season 2"]')`),'and a Binder in it to its files');
+    await key('ArrowDown');ok(/Pilot 2/.test(await at()),'the arrow keys go on to its files');
+    await key('F10',true);ok(await js(`!document.getElementById('ctx').hidden&&[...document.querySelectorAll('#ctx button')].map(b=>b.textContent).join()==='Open'`),'a file in another Binder has a menu: Open');await js(`document.getElementById('ctx').hidden=true`);
+    await js(`document.querySelector('#list [data-bhn$="/Shelf Solo"]').click()`);await sleep(500);
+    ok(await js(`(()=>{const d=document.querySelector('#list .fr.ro.dir');return !!d&&!d.hasAttribute('role')&&d.tabIndex<0})()`),'a folder there, which only shows what’s in it, isn’t a button');
+    await js(`document.querySelector('#list button[data-bkind$="/Shelf Solo"]').focus()`);await key('Enter');ok(await js(`/^What Shelf Solo is for/i.test(document.getElementById('ctx').innerText.trim())`),'a label opens its choices from the keyboard');await js(`[...document.querySelectorAll('#ctx button')].find(b=>/^Short/.test(b.textContent)).click()`);await sleep(600);
+    ok(await js(`document.querySelector('#list button[data-bkind$="/Shelf Solo"]').textContent==='Short'`)&&/"kind":\s*"short"/.test(await has('Shelf Solo/.binder/binder.json')),'and changes');
+    await js(`document.querySelector('#list [data-tv="this"]').click()`);await sleep(300);await js(`document.querySelector('#list [data-tv="all"]').click()`);await sleep(700);
+    ok(await js(`!!document.querySelector('#list .fr[data-ob$="/Shelf Other/Season 2"]')`),'what was left open is still filled in when the list comes back');
+    // the one that did harm: a screenplay in a Bible that's on the list itself
+    await js(`document.querySelector('#list .fr[data-ob$="/Shelf Other/Season 2"]').click()`);await sleep(1800);
+    ok(await has('Shelf Other/.binder/binder.json')===null&&await js(`/Rain falls/.test(document.querySelector('.cm-content').innerText)&&document.getElementById('bkd').hidden`),'a screenplay in it opens in its own Binder: the Bible is never set up as one');
+    await js(`['auditX','bkX','askX'].forEach(i=>{const e=document.getElementById(i);if(e&&e.getClientRects().length)e.click()})`);await infobar('f');await js(`document.querySelector('#list [data-tv="all"]').click()`);await sleep(600);/*shot*/
+    await js(`document.querySelector('#list .bib.here .bmo').click()`);await sleep(200);ok(await js(`[...document.querySelectorAll('#ctx button')].map(b=>b.textContent).join()==='Open,Rename…,Bible Settings…'`),'a Bible’s ⋯: Open, Rename…, Bible Settings…');
+    await js(`[...document.querySelectorAll('#ctx button')][0].click()`);await sleep(600);ok(await js(`document.querySelector('#list .tv .on').textContent==='This Bible'`),'and Open shows This Bible');
   }
   // Running out of storage (space.js), with the browser's own limit turned down around what's stored
   {

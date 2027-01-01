@@ -113,7 +113,9 @@ export function initA11y({editor}){
   });
   // Rows in the list (scenes, headings, characters, files and folders) are drawn as plain blocks; give each one a place in the Tab
   // order and a role, every time the list is redrawn.
-  const ROWS='.sb,.ch,.fr';
+  // (.bhn: a Binder's or Bible's name under On Your Shelf, already a button. Folders inside other Binders there only show what's in
+  // them, always open, so they're not something to press.)
+  const ROWS='.sb,.ch,.fr:not(.ro.dir),.bhn';
   const label=r=>{
     if(r.classList.contains('fr')){const n=r.querySelector('.fn'),dir=r.dataset.dir;return (dir?'Folder ':'')+(n?n.textContent:'')+(r.classList.contains('conflict')?', sync conflict copy':'')+(r.classList.contains('cur')?', open':'')}
     return null;
