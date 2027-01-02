@@ -126,6 +126,24 @@ try{
     ok(/MAYA \(V\.O\.\)\|Hello\./.test(await js(`[...document.querySelectorAll('.cm-line')].map(l=>l.textContent).join('|')`)),'Enter between a name and its extension finishes the cue instead of splitting it');
   }
 
+  // -- a parenthetical left open is closed when the caret leaves its line
+  {
+    const lines=()=>js(`[...document.querySelectorAll('.cm-line')].map(l=>l.textContent.replace(/^[▾▸]/,'')).join('|')`);
+    const cue=async()=>{await click('.cm-content');await key('a',['Control']);await key('Backspace');await type('INT. DINER - NIGHT');await key('Enter');await type('MAYA');await key('Escape');await key('Enter')};
+    await cue();await type('(quietly');await key('Enter');await type('Closed.');let t=await lines();
+    ok(/MAYA\|\(quietly\)\|Closed\.$/.test(t),'Enter closes a parenthetical, and the speech goes on right under it ('+t+')');
+    await cue();await type('(quietly ');await key('ArrowUp');t=await lines();
+    ok(/MAYA\|\(quietly\)$/.test(t),'an arrow key out of the line closes it too, without the space at the end ('+t+')');
+    await key('z',['Control']);t=await lines();await key('ArrowUp');const t2=await lines();
+    ok(/\(quietly ?$/.test(t)&&t2===t,'one Undo takes the ) back, and moving away doesn’t put it back ('+t+' / '+t2+')');
+    await cue();await type('(quietly Closed.');for(let i=0;i<8;i++)await key('ArrowLeft');await key('Enter');t=await lines();
+    ok(/MAYA\|\(quietly\)\| ?Closed\.$/.test(t),'Enter inside the line closes the part that stays ('+t+')');
+    await cue();await type('(quietly');await key('ArrowLeft');await key('End');t=await lines();
+    ok(/\(quietly$/.test(t),'moving within the line changes nothing');
+    await cue();await type('Well (sort of');await key('Enter');await key('Enter');await type('(aside');await key('Enter');t=await lines();
+    ok(/Well \(sort of\|/.test(t)&&/\(aside(\||$)/.test(t),'a ( inside dialogue, and action in parentheses, are left alone ('+t+')');
+  }
+
   // -- typing and Enter
   await click('.cm-content');await key('a',['Control']);await key('Backspace');
   await type('INT. DINER - NIGHT');await key('Enter');

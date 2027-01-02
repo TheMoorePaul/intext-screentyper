@@ -15,6 +15,8 @@ the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, fo
   everyone who only has one in a Binder, each saying whose it is. **Scenes** opens the Scene Cards of any screenplay in the Bible.
 
 ### Changed
+- A parenthetical left without its `)` gets it when you leave the line, and Enter after it goes straight to the dialogue. Only on a
+  line you were just writing in; one Undo takes it back.
 - Scene Cards are named after the screenplay and the scene, `Night Shift Scn 12.md`. The ones you have are renamed when their Binder
   opens, and their list, colors, styling and backups follow. A file that's already there is never replaced.
 - Infodrawer, Binder tab: resting the pointer for five seconds on a name that's cut short shows all of it.

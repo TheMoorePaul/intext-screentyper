@@ -192,6 +192,9 @@ line in two or is pressed on an empty line. Shift+Enter is always a single line 
 the blank line. Enter always starts a new line, even
 while name suggestions are showing; Tab accepts a suggestion.
 
+A parenthetical you leave open, `(quietly`, is closed for you when you leave the line. InText only does this on a line you were
+just writing in, and not when a later line of the speech closes it. Undo takes it back.
+
 A blank screenplay (a title page at most) offers its usual first lines on the line the caret is on: **INT.** and **EXT.**
 start a scene heading, and **OVER BLACK** writes `OVER BLACK` and a blank line, with the caret on the line after for what's
 heard before the first picture (the blank line keeps that from reading as dialogue; no colon, which at the top of a script would make it a title page field). ↑ and ↓ choose, Space or Tab

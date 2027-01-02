@@ -107,6 +107,17 @@ export function marks(it,t){
   return [p,q];
 }
 
+// A parenthetical left open: how many ) a line of a speech still needs, or 0. Only when the ( it starts with is never closed:
+// "(quietly" needs one; "(beat) I said (well" is dialogue after a parenthetical, and a lone "(" has nothing in it yet.
+// after: the lines below it. One that closes the parenthetical before the speech ends means it was written over several lines.
+export function openParens(text,after=[]){
+  const t=text.trim();if(t[0]!=='('||!/[^\s(]/.test(t))return 0;
+  const walk=(s,d)=>{for(const c of s){if(c==='(')d++;else if(c===')'&&--d===0)return 0}return d};
+  const need=walk(t,0);let d=need;
+  for(const l of after){if(!d||!l.trim())break;d=walk(l,d)}
+  return d?need:0;
+}
+
 // How many line breaks Enter should make: 1 where the next element follows directly (after a character cue or a parenthetical),
 // where Enter splits a line (text after the caret), or on an empty line (so extra presses add space one line at a time instead
 // of in pairs); otherwise 2, a blank line between elements. A scene heading gets 2: Fountain wants a blank line after it (other
@@ -116,7 +127,7 @@ export function enterBreaksFor(text,col,it,prevBlank){
   if(text.slice(col).trim())return 1;                                   // breaking a line apart
   const t=text.trim(),ty=it&&it.type;
   if(!t)return 1;                                                       // an empty line: one more line, not two
-  if(ty==='char'||ty==='par')return 1;
+  if(ty==='char'||ty==='par'||(ty==='dia'&&openParens(t)))return 1;      // (one left open is closed as the caret leaves: editor.js)
   // A cue being typed: the parser only calls a line a character once a line follows it, so an all-caps line after a blank line
   // (or one starting with @) counts as a cue here. Transitions (CUT TO:) are left out: a blank line follows them.
   if(ty==='action'&&!it.f&&prevBlank&&t&&(t[0]==='@'||(t===t.toUpperCase()&&/[A-Z]/.test(t)&&!/TO:$/.test(t))))return 1;

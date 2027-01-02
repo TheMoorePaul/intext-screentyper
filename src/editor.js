@@ -7,7 +7,7 @@ const editorDefaults=defaultKeymap.filter(k=>k.key!=='Mod-['&&k.key!=='Mod-]');
 import {search,searchKeymap,openSearchPanel,closeSearchPanel,searchPanelOpen,findNext,findPrevious} from '@codemirror/search';
 import {getKey} from './keys.js';
 import {autocompletion,completionKeymap,acceptCompletion,completionStatus,closeCompletion,startCompletion,selectedCompletion} from '@codemirror/autocomplete';
-import {parse,marks,enterBreaksFor} from './parser.js';
+import {parse,marks,enterBreaksFor,openParens} from './parser.js';
 import {SCENE_COLOR,sceneColorIn,withSceneColor,COLORS} from './colors.js';
 import {cycleElement} from './tools.js';
 import {tokens,isMisspelled,setKnown,knownFrom} from './spell.js';
@@ -611,6 +611,35 @@ const completion=[
   startOffer
 ];
 
+/* A parenthetical left without its ) gets it when the caret leaves the line, by Enter, an arrow key or a click: "(quietly" is
+   dialogue to Fountain until it's closed, so it would print as spoken. Only on a line that was just written in: moving through a
+   screenplay never changes it. The ) is part of the step that left the line, so one Undo takes back both, and isn't put back by
+   moving away again. */
+const written=StateField.define({                            // the start of the line being written in, or null
+  create:()=>null,
+  update(at,tr){
+    if(tr.isUserEvent('undo')||tr.isUserEvent('redo'))return null;
+    const line=tr.state.doc.lineAt(tr.state.selection.main.head);
+    if(byHand(tr))return line.from;
+    if(at!==null&&tr.docChanged)at=tr.changes.mapPos(at,1);
+    return at!==null&&tr.state.doc.lineAt(at).from===line.from?line.from:null;
+  }
+});
+const byHand=tr=>tr.docChanged&&!tr.annotation(fromOutside)&&(tr.isUserEvent('input')||tr.isUserEvent('delete'))
+  &&!['input.paste','input.drop','input.replace'].some(e=>tr.isUserEvent(e));
+const closeParens=EditorState.transactionFilter.of(tr=>{
+  if(!tr.docChanged&&!tr.selection)return tr;
+  if(tr.isUserEvent('undo')||tr.isUserEvent('redo')||tr.annotation(fromOutside))return tr;
+  const was=tr.startState,old=was.doc.lineAt(was.selection.main.head);
+  if(was.field(written)===null&&!byHand(tr))return tr;       // (Enter itself counts as writing in the line)
+  if(old.text.trim()[0]!=='('||(getItems(was)[old.number-1]||{}).type!=='dia')return tr;
+  const doc=tr.newDoc,line=doc.lineAt(tr.changes.mapPos(old.from,1));
+  if(doc.lineAt(tr.newSelection.main.head).from===line.from)return tr;             // still on it
+  const after=[];for(let n=line.number+1;n<=doc.lines&&doc.line(n).text.trim();n++)after.push(doc.line(n).text);
+  const need=openParens(line.text,after);if(!need)return tr;
+  return [tr,{changes:{from:line.from+line.text.trimEnd().length,to:line.to,insert:')'.repeat(need)},sequential:true}];
+});
+
 // Enter writes TWO line breaks (a blank line, which is what separates screenplay elements) and Shift+Enter writes one.
 // Enter writes just one where the next element follows directly: after a character cue or a parenthetical, when it splits a
 // line in two (there is text after the caret), and on an empty line. See enterBreaks.
@@ -678,7 +707,7 @@ function buildState(doc,{onChange,onEdit,onFocus,onBlur,onCaret,onRenamed,onFold
     ...(md?[pictureFile.of(picFile||(()=>null)),mdModel]:[model]),history(),
     search({top:true}),findExtras(onRenamed),                // keep capitalization, finding a character (findcase.js)
     FIND_WORDS,
-    ...(md?[]:completion),
+    ...(md?[]:[...completion,written,closeParens]),
     keepBlankLines,...(md?[]:[signTyped]),
     // Fountain: Enter/Shift+Enter as above, Tab / Shift+Tab change the line's element (all changeable, see writerKeys).
     // Markdown: ordinary Enter, and Tab indents (indentWithTab).

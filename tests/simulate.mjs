@@ -1021,6 +1021,9 @@ section('Enter: one line break or two');
   ok(at('She waits.\n',2)===1&&at('She waits.\n\n',3)===1&&at('',1)===1,'on an empty line: one (extra presses add one line at a time)');
   ok(at('INT. A - DAY\n\nMAYA',3)===1&&at('INT. A - DAY\n\nMAYA\nHi.',3)===1&&at('INT. A - DAY\n\n@McCOY',3)===1,'after a character cue, even one still being typed: one');
   ok(at('INT. A - DAY\n\nMAYA\n(beat)\nHi.',4)===1,'after a parenthetical: one');
+  ok(at('INT. A - DAY\n\nMAYA\n(beat',4)===1,'and after one still missing its ): one');
+  {const {openParens:o}=await import(path.join(root,'src/parser.js'));
+    ok(o('(quietly')===1&&o('(to Sam (quietly')===2&&!o('(beat)')&&!o('(beat) I said (well')&&!o('(')&&!o('Well (sort of')&&!o('(looking at her',['and sighing)'])&&o('(quietly',['(beat)','Hi.'])===1,'a parenthetical left open: how many ) it needs, none when a later line closes it')}
   ok(at('INT. A - DAY\n\nShe waits by the door.',3)===2&&at('INT. A - DAY\n\nMAYA\nHi.',4)===2&&at('INT. A - DAY\n\nCUT TO:',3)===2,'after action, dialogue or a transition: two (a blank line)');
   ok(at('INT. A - DAY\n\nShe waits by the door.',3,4)===1,'splitting a line in two: one');
 }
