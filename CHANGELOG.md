@@ -8,7 +8,7 @@ Versions before 0.15.0 were assigned afterwards, by retracing the project's revi
 delivered. Dates are local (Pacific time). Separate from the app version, three file formats carry their own version numbers:
 the InText Pack (`intext.json`, format 1), the binder (`.binder/binder.json`, format 1) and the Bible (`.bible/bible.json`, format 1).
 
-## [Unreleased]
+## [0.49.4] - 2027-01-02
 
 ### Added
 - Infodrawer, This Bible: **Cards**. **Characters** is one grid for the whole Bible: its own Character Cards, and the cards of
